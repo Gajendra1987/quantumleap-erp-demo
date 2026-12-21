@@ -18,7 +18,7 @@ import ParentView from './components/ParentView'
 import CrmView from './components/CrmView'
 import OpsView from './components/OpsView'
 
-const STORAGE_KEY = 'quantumleap_demo_state_v3'
+const STORAGE_KEY = 'quantumleap_demo_state_v4'
 
 const NAV_ITEMS = [
   { id: 'trustee', label: 'Command Center', icon: LayoutDashboard },
@@ -103,11 +103,12 @@ export default function App() {
   const navigate = (mod, tab = null) => { setActiveModule(mod); setSubTab(tab) }
 
   // Finance & Student handlers
-  const handleCollectFee = ({ studentId, studentName, amount, tuitionAmt, busAmt, mode, ref, gstClass }) => {
+  const handleCollectFee = ({ studentId, studentName, amount, fineAmt, tuitionAmt, busAmt, mode, ref, gstClass }) => {
     const receiptNo = `${gstClass === 'taxable' ? 'QL-TX' : 'QL-26'}-${4022 + state.receipts.length}`
     const st = state.students.find((x) => x.id === studentId)
     const newReceipt = {
       id: `rcpt-${Date.now()}`, receiptNo, studentId, studentName, amount,
+      fineAmt: fineAmt || 0,
       tuitionAmt: tuitionAmt ?? (gstClass === 'taxable' ? 0 : amount), busAmt: busAmt || 0, mode,
       ref: ref || (mode === 'UPI' ? `UTR${Math.floor(1000000000 + Math.random() * 8999999999)}` : mode === 'Cheque' ? `CHQ #${Math.floor(100000 + Math.random() * 899999)}` : 'COUNTER-CASH'),
       date: state.workingDate, gstClass,
@@ -117,7 +118,13 @@ export default function App() {
     setState((prev) => ({
       ...prev,
       receipts: [newReceipt, ...prev.receipts],
-      students: prev.students.map((s) => s.id === studentId && gstClass !== 'taxable' ? { ...s, pending: Math.max(0, s.pending - amount), fine: 0, paidTotal: (s.paidTotal || 0) + amount } : s),
+      students: prev.students.map((s) => {
+        if (s.id !== studentId || gstClass === 'taxable') return s
+        const nextFine = Math.max(0, (s.fine || 0) - (fineAmt || 0))
+        const nextTuition = Math.max(0, (s.tuition || 0) - (tuitionAmt || 0))
+        const nextBus = Math.max(0, (s.bus || 0) - (busAmt || 0))
+        return { ...s, pending: Math.max(0, s.pending - amount), fine: nextFine, tuition: nextTuition, bus: nextBus, paidTotal: (s.paidTotal || 0) + amount }
+      }),
       auditLogs: withAudit(prev, 'Accountant', `Collected ${formatINR(amount)} (${mode}) for ${studentName} (#${receiptNo})`),
       waOutbox: withWa(prev, `${st?.guardian || 'Parent'} (${st?.phone || ''})`, 'fee_receipt_ready', 'Push ₹0.00', `✅ Fee Receipt #${receiptNo} ready for ${studentName}: ${formatINR(amount)} paid via ${mode}.`),
     }))
@@ -294,7 +301,7 @@ export default function App() {
             )
           })}
           <div className="hidden md:block mt-auto pt-4 border-t border-slate-100 px-2 text-[10px] text-slate-400 space-y-1">
-            <p className="font-semibold text-slate-500">QuantumLeap v3 Demo</p>
+            <p className="font-semibold text-slate-500">QuantumLeap v4 Demo</p>
             <p>Balanced Tally XML · EN + i18n</p>
             <p>DPDP Act 2023 Compliant</p>
           </div>
@@ -437,6 +444,9 @@ export default function App() {
       )}
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} students={state.students} onNavigate={navigate} onSelectStudent={(sid) => { setFocusedStudentId(sid); navigate('finance', 'counter') }} />
+      <footer className="no-print border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-400">
+        QuantumLeap v4 Frozen UX Demo · Synthetic data stored locally in your browser · Production enforces PostgreSQL RLS & encrypted India-region storage (DPDP Act 2023).
+      </footer>
       <ReceiptModal receipt={receiptModal} onClose={() => setReceiptModal(null)} onNotify={notify} />
       <Student360Drawer student={student360} state={state} onClose={() => setStudent360(null)} onCollect={(sid) => { setFocusedStudentId(sid); navigate('finance', 'counter') }} onOpenHpc={setHpcStudent} onOpenReceipt={setReceiptModal} onArchive={handleArchiveStudent} />
       <HpcReportModal student={hpcStudent} mark={hpcStudent ? state.marks[hpcStudent.id] : null} onClose={() => setHpcStudent(null)} />

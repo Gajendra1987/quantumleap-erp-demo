@@ -18,7 +18,8 @@ export default function ParentView({ state, onPaySiblings, onAckCircular, onSubm
   const current = siblings.find((s) => s.id === activeSibling) || siblings[0]
   const combinedDue = siblings.reduce((sum, s) => sum + (s.pending || 0), 0)
   const payableAmount = payScope === 'combined' ? combinedDue : (current?.pending || 0)
-  const latestReceipt = state.receipts.find((r) => r.studentId === current?.id || r.studentId === 'ADM-101')
+  // Strict per-sibling receipt lookup (fixes cross-sibling taxable receipt leak!)
+  const latestReceipt = state.receipts.find((r) => r.studentId === current?.id || (r.studentName?.includes('Combined') && current?.siblingGroup === 'SHARMA-1'))
 
   const inner = (
     <div className="space-y-4">

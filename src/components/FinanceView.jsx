@@ -45,7 +45,7 @@ export default function FinanceView({
 
   useEffect(() => { setCfg(state.feeConfig) }, [state.feeConfig])
   useEffect(() => { if (initialTab) setTab(initialTab) }, [initialTab])
-  useEffect(() => { if (focusedStudentId) { setSelectedId(focusedStudentId); setTab('counter') } }, [focusedStudentId])
+  useEffect(() => { if (focusedStudentId) { setSelectedId(focusedStudentId); setSearch(''); setTab('counter') } }, [focusedStudentId])
   useEffect(() => { if (tab === 'counter') setTimeout(() => searchRef.current?.focus(), 40) }, [tab])
 
   const activeStudents = state.students.filter((s) => s.active !== false)
@@ -87,30 +87,47 @@ export default function FinanceView({
   const handleCollect = () => {
     const amt = Number(amountInput)
     if (!amt || amt <= 0) return
-    const busAmt = gstClass !== 'taxable' && includeBus ? Math.min(amt, selected.bus || 0) : 0
-    const tuitionAmt = gstClass !== 'taxable' ? Math.max(0, amt - busAmt) : 0
-    onCollectFee({ studentId: selected.id, studentName: selected.name, amount: amt, tuitionAmt, busAmt, mode, ref: payRef.trim(), gstClass })
+    // Indian school accounting priority: Fine -> Tuition (Education Trust A/C) -> Bus (Infra Society A/C)
+    let rem = amt
+    let fineAmt = 0
+    let tuitionAmt = 0
+    let busAmt = 0
+    if (gstClass !== 'taxable') {
+      if (includeFine) { fineAmt = Math.min(rem, selected.fine || 0); rem -= fineAmt }
+      if (includeTuition) { tuitionAmt = Math.min(rem, selected.tuition || 0); rem -= tuitionAmt }
+      if (includeBus) { busAmt = Math.min(rem, selected.bus || 0); rem -= busAmt }
+      if (rem > 0) tuitionAmt += rem // any advance/unallocated credits Tuition ledger
+    }
+    onCollectFee({ studentId: selected.id, studentName: selected.name, amount: amt, fineAmt, tuitionAmt, busAmt, mode, ref: payRef.trim(), gstClass })
     setPayRef('')
   }
 
-  // Balanced Double-Entry Tally Prime XML (Debit Bank/Cash = Credit Income Legs, sum = 0.00)
+  // Balanced Double-Entry Tally Prime XML — includes sequential Journal/Reversal vouchers for bounced/cancelled receipts!
   const handleExportTallyXml = () => {
-    const vouchers = validReceipts.map((r) => {
+    const vouchers = state.receipts.map((r) => {
       const bankLedger = r.mode === 'Cash' ? 'Cash-in-Hand Counter' : 'HDFC Bank Trust Current A/C'
+      const isRev = r.bounced || r.cancelled
       const legs = []
-      legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${bankLedger}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${r.amount}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-      if (r.gstClass === 'taxable') {
-        const base = Math.round((r.amount / 1.18) * 100) / 100
-        const tax = Math.round((r.amount - base) * 100) / 100
-        legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Ancillary Sales Taxable</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${base.toFixed(2)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-        legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output GST (CGST+SGST 18%)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${tax.toFixed(2)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-      } else {
-        const t = r.tuitionAmt ?? r.amount
-        const b = r.busAmt || 0
-        if (t > 0) legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Tuition Fee Income (Exempt 999293)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${t}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-        if (b > 0) legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Transport Fee Society A/C (Exempt 999294)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${b}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+      if (!isRev) {
+        legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${bankLedger}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${r.amount}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        if (r.gstClass === 'taxable') {
+          const base = Math.round((r.amount / 1.18) * 100) / 100
+          const tax = Math.round((r.amount - base) * 100) / 100
+          legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Ancillary Sales Taxable (GSTIN arm)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${base.toFixed(2)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+          legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output GST (CGST+SGST 18%)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${tax.toFixed(2)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        } else {
+          const t = (r.tuitionAmt ?? r.amount) + (r.fineAmt || 0)
+          const b = r.busAmt || 0
+          if (t > 0) legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Tuition Fee Income (Exempt 999293)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${t}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+          if (b > 0) legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Transport Fee Society A/C (Exempt 999294)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${b}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        }
+        return `  <TALLYMESSAGE><VOUCHER VCHTYPE="Receipt" ACTION="Create">\n    <DATE>${r.date.replace(/-/g, '')}</DATE>\n    <VOUCHERNUMBER>${r.receiptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${r.studentName}</PARTYLEDGERNAME>\n    <NARRATION>${r.mode} ${r.ref}</NARRATION>\n${legs.join('\n')}\n  </VOUCHER></TALLYMESSAGE>`
       }
-      return `  <TALLYMESSAGE><VOUCHER VCHTYPE="Receipt" ACTION="Create">\n    <DATE>${r.date.replace(/-/g, '')}</DATE>\n    <VOUCHERNUMBER>${r.receiptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${r.studentName}</PARTYLEDGERNAME>\n    <NARRATION>${r.mode} ${r.ref}</NARRATION>\n${legs.join('\n')}\n  </VOUCHER></TALLYMESSAGE>`
+      // Sequential Journal reversal preserves statutory audit trail
+      const creditBack = r.gstClass === 'taxable' ? 'Ancillary Sales Taxable (GSTIN arm)' : 'Tuition Fee Income (Exempt 999293)'
+      legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${creditBack}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${r.amount}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+      legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${bankLedger}</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${r.amount}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+      return `  <TALLYMESSAGE><VOUCHER VCHTYPE="Journal" ACTION="Create">\n    <DATE>${r.date.replace(/-/g, '')}</DATE>\n    <VOUCHERNUMBER>REV-${r.receiptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${r.studentName}</PARTYLEDGERNAME>\n    <NARRATION>REVERSAL (${r.bounced ? 'Cheque Bounced' : 'Cancelled'}) of ${r.receiptNo}</NARRATION>\n${legs.join('\n')}\n  </VOUCHER></TALLYMESSAGE>`
     }).join('\n')
     const xml = `<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME></REQUESTDESC><REQUESTDATA>\n${vouchers}\n</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`
     downloadBlob(xml, `quantumleap-tally-balanced-${state.workingDate}.xml`, 'application/xml')

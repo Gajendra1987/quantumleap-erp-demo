@@ -9,19 +9,27 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
   const [rejectTarget, setRejectTarget] = useState(null)
   const [rejectReason, setRejectReason] = useState('')
   const [showAudit, setShowAudit] = useState(false)
+  const [showPlans, setShowPlans] = useState(false)
 
   // Interactive ROI Estimator
   const [roiStudents, setRoiStudents] = useState(1200)
   const [roiAvgFee, setRoiAvgFee] = useState(60000)
 
   const campus = CAMPUSES.find((c) => c.id === campusId) || CAMPUSES[0]
-  const newReceiptNet = state.receipts.reduce((sum, r) => {
+  // Only core exempt education receipts reduce Pending Parent Tuition Dues (taxable store sales tracked separately!)
+  const exemptReceiptNet = state.receipts.reduce((sum, r) => {
+    if (r.gstClass === 'taxable') return sum
     if (r.isSeed) return (r.bounced || r.cancelled) ? sum - r.amount : sum
     return (!r.bounced && !r.cancelled) ? sum + r.amount : sum
   }, 0)
+  const taxableStoreNet = state.receipts.reduce((sum, r) => {
+    if (r.gstClass !== 'taxable' || r.bounced || r.cancelled) return sum
+    return sum + r.amount
+  }, 0)
 
-  const liveCollected = Math.max(0, campus.collected + (campusId === 'all' || campusId === 'pune' ? newReceiptNet : 0))
-  const livePending = Math.max(0, campus.pendingParent - (campusId === 'all' || campusId === 'pune' ? newReceiptNet : 0))
+  const liveCollected = Math.max(0, campus.collected + (campusId === 'all' || campusId === 'pune' ? exemptReceiptNet : 0))
+  const livePending = Math.max(0, campus.pendingParent - (campusId === 'all' || campusId === 'pune' ? exemptReceiptNet : 0))
+  const payrollPct = campusId === 'pune' ? '56.4%' : campusId === 'jaipur' ? '61.2%' : campusId === 'indore' ? '67.8%' : '59.6%'
   const pendingWaivers = state.waivers.filter((w) => w.status === 'pending')
   const openLeadsDelta = state.leads.filter((l) => l.stage !== 'Lost' && l.stage !== 'Enrolled').length - 5
   const activeStudentsCount = state.students.filter((s) => s.active !== false).length
@@ -73,10 +81,11 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <KpiCard title="Collected YTD" value={formatCompactINR(liveCollected)} sub={`of ${formatCompactINR(campus.target)} (${Math.round((liveCollected / campus.target) * 100)}%)`} tone="emerald" />
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <KpiCard title="Collected YTD (Exempt)" value={formatCompactINR(liveCollected)} sub={`of ${formatCompactINR(campus.target)} · +${formatINR(taxableStoreNet)} Store`} tone="emerald" />
         <KpiCard title="Pending Parent Dues" value={formatCompactINR(livePending)} sub={`Excludes ${formatCompactINR(campus.rteGovtDue)} RTE Govt.`} tone="amber" />
-        <KpiCard title="Attendance Today" value={`${campus.attendancePct}%`} sub={`${(campus.students + (campusId === 'all' ? headcountDelta : 0)).toLocaleString('en-IN')} active students`} tone="indigo" />
+        <KpiCard title="Staff Cost / Fee Ratio" value={payrollPct} sub="Target band: 55–68% (Healthy)" tone="indigo" />
+        <KpiCard title="Attendance Today" value={`${campus.attendancePct}%`} sub={`${(campus.students + (campusId === 'all' ? headcountDelta : 0)).toLocaleString('en-IN')} active students`} tone="slate" />
         <KpiCard title="Open Enquiries" value={String(Math.max(0, campus.openLeads + openLeadsDelta))} sub={`${campus.conversionPct}% enquiry → seat`} tone="slate" />
       </div>
 
@@ -94,9 +103,10 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
       {/* Interactive ROI Calculator (Self-Serve Sales Closer!) */}
       <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/70 via-white to-emerald-50/60 p-4">
         <div className="flex flex-col lg:flex-row lg:items-center gap-4">
-          <div className="lg:w-1/3 space-y-1">
+          <div className="lg:w-1/3 space-y-1.5">
             <p className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-900"><Calculator className="h-4 w-4 text-indigo-700" /> Why Switch? Year-1 ROI Estimator</p>
-            <p className="text-[11px] text-slate-600">Conservative Indian K-12 benchmark (1.8% leakage recovery, DSO float & SMS → Push/WA cut)</p>
+            <p className="text-[11px] text-slate-600">Conservative Indian K-12 benchmark (1.8% leakage, DSO float & SMS → Push/WA cut)</p>
+            <button onClick={() => setShowPlans(true)} className="text-[11px] font-bold text-indigo-700 hover:underline">View SaaS Plans (Core ₹200 / Growth ₹320 / Enterprise ₹450) →</button>
           </div>
           <div className="lg:w-1/3 grid grid-cols-2 gap-3 text-xs">
             <label className="space-y-1">
@@ -251,6 +261,29 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
             <h3 className="text-sm font-bold">Reject Waiver ({rejectTarget.studentName})</h3>
             <input value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Reason visible to clerk" className="w-full rounded border border-slate-300 px-3 py-2 text-xs" />
             <div className="flex justify-end gap-2"><button onClick={() => setRejectTarget(null)} className="rounded border border-slate-300 px-3 py-1.5 text-xs">Cancel</button><button disabled={!rejectReason.trim()} onClick={() => { onRejectWaiver(rejectTarget.id, rejectReason.trim()); setRejectTarget(null) }} className="rounded bg-rose-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Confirm Reject</button></div>
+          </div>
+        </div>
+      )}
+
+      {showPlans && (
+        <div role="dialog" aria-modal="true" aria-label="QuantumLeap SaaS Plans" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setShowPlans(false)}>
+          <div className="w-full max-w-3xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-3.5 bg-slate-50 border-b border-slate-200">
+              <div><h3 className="text-sm font-bold text-slate-900">Transparent Annual SaaS Plans (Min. ₹1.20L/yr)</h3><p className="text-[11px] text-slate-500">Setup fee waived on 2-year prepay · Optional ₹19,999 standalone CRM wedge</p></div>
+              <button aria-label="Close plans" onClick={() => setShowPlans(false)}><X className="h-4 w-4 text-slate-400" /></button>
+            </div>
+            <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+              {[
+                { name: 'Core', price: '₹200', sub: 'per student / yr', desc: '500–1,000 student single branch', items: ['Fee Engine + UPI + Receipts', '10-Sec Offline Attendance', 'Parent & Teacher App', 'Digital Diary & Basic Exams'], hl: false },
+                { name: 'Growth (Hero)', price: '₹320', sub: 'per student / yr', desc: '800–2,500 aspirational K-12', items: ['Everything in Core +', 'Admissions CRM & 48-Hr Studio', 'Balanced Tally Prime XML Sync', 'NEP 2020 HPC, Payroll & UDISE+'], hl: true },
+                { name: 'Enterprise', price: '₹450', sub: 'volume down to ₹360', desc: 'Multi-branch trusts & IB groups', items: ['Everything in Growth +', 'Multi-Branch P&L & Forecasting', 'SAML/SSO & Silo DB Option', 'AI Timetable, Copilot & EMI API'], hl: false },
+              ].map((t) => (
+                <div key={t.name} className={`rounded-xl border p-4 space-y-2.5 ${t.hl ? 'border-indigo-700 bg-indigo-50/40 ring-1 ring-indigo-700' : 'border-slate-200 bg-white'}`}>
+                  <div><p className="font-bold text-slate-900">{t.name}</p><p className="text-2xl font-bold tabular-nums text-indigo-800 mt-0.5">{t.price}</p><p className="text-[10px] text-slate-500">{t.sub} · {t.desc}</p></div>
+                  <ul className="space-y-1 text-slate-700">{t.items.map((x) => <li key={x} className="flex items-start gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" /> {x}</li>)}</ul>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

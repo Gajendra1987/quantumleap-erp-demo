@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react'
 import { UploadCloud, CheckCircle2, Sun, ShieldCheck, FileDown, Send, AlertTriangle, UserPlus, Sparkles, Bus } from 'lucide-react'
-import { MIGRATION_PRESETS, SAMPLE_ENTAB_CSV, parseCsvLine, formatINR, normalizeIndianPhone } from '../data/mockData'
+import { MIGRATION_PRESETS, SAMPLE_ENTAB_CSV, parseCsvLine, formatINR, normalizeIndianPhone, phoneDigits10 } from '../data/mockData'
 
 export default function OpsView({ state, initialTab, onImportStudents, onAddStaff, onToggleRegime, onAddVisitor, onToggleBusAlert, onFixUdise, onOpenStudent360, onNotify }) {
   const [tab, setTab] = useState(initialTab || 'migration')
   const [preset, setPreset] = useState('Entab')
   const [parsedRows, setParsedRows] = useState([])
+  const [siblingPairsCount, setSiblingPairsCount] = useState(0)
   const [blastPct, setBlastPct] = useState(0)
   const [checks, setChecks] = useState({ c1: true, c2: true, c3: false, c4: false })
   const [showAddStaff, setShowAddStaff] = useState(false)
@@ -39,8 +40,12 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
         rte: String(obj['is_rte_flag'] || obj['rte'] || '').toUpperCase().startsWith('Y'),
       }
     })
+    const phoneCounts = {}
+    rows.forEach((r) => { const k = phoneDigits10(r.phone); if (k.length === 10) phoneCounts[k] = (phoneCounts[k] || 0) + 1 })
+    const sibPairs = Object.values(phoneCounts).filter((c) => c > 1).length
+    setSiblingPairsCount(sibPairs)
     setParsedRows(rows)
-    onNotify(`RFC-4180 Parser cleaned ${rows.length} rows (incl. quoted commas & ₹) from ${label}!`)
+    onNotify(`RFC-4180 Parser cleaned ${rows.length} rows (${sibPairs} sibling group${sibPairs === 1 ? '' : 's'} auto-detected!) from ${label}`)
   }
 
   const handleFileUpload = (e) => {
@@ -105,11 +110,20 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
               </button>
             </div>
 
+            {/* Visual 48-Hr Go-Live Timeline Strip */}
+            <div className="grid grid-cols-5 gap-1.5 text-[10px]">
+              {[['Hr 0–4', 'Raw Drop'], ['Hr 4–12', 'AI Clean'], ['Hr 12–24', 'Tally Match'], ['Hr 24–36', 'Shadow Run'], ['Hr 36–48', 'WA Launch']].map(([hr, lbl], idx) => (
+                <div key={hr} className={`rounded-lg border px-2 py-1.5 text-center ${idx <= 2 ? 'border-indigo-200 bg-indigo-50/70 text-indigo-900' : 'border-emerald-200 bg-emerald-50/70 text-emerald-900'}`}>
+                  <div className="font-bold">{hr}</div><div className="truncate">{lbl}</div>
+                </div>
+              ))}
+            </div>
+
             {parsedRows.length > 0 ? (
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-emerald-800">{parsedRows.length} rows cleaned (RFC-4180 + +91 normalized)!</span>
-                  <button onClick={() => { onImportStudents(parsedRows); setParsedRows([]) }} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700">Import Into Live Students</button>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-emerald-800">{parsedRows.length} rows cleaned{siblingPairsCount > 0 ? ` · ${siblingPairsCount} sibling pair auto-grouped!` : ''}</span>
+                  <button onClick={() => { onImportStudents(parsedRows); setParsedRows([]); setSiblingPairsCount(0) }} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700">Import Into Live Students</button>
                 </div>
                 <div className="rounded-lg border border-slate-200 max-h-44 overflow-y-auto">
                   <table className="w-full text-left text-[11px]"><tbody className="divide-y divide-slate-100">
