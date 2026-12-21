@@ -1,19 +1,15 @@
 import React, { useState, useEffect } from 'react'
-import { UploadCloud, CheckCircle2, Sun, ShieldCheck, FileDown, Send, AlertTriangle, UserPlus, Sparkles } from 'lucide-react'
-import { MIGRATION_PRESETS, formatINR, normalizeIndianPhone } from '../data/mockData'
+import { UploadCloud, CheckCircle2, Sun, ShieldCheck, FileDown, Send, AlertTriangle, UserPlus, Sparkles, Bus } from 'lucide-react'
+import { MIGRATION_PRESETS, SAMPLE_ENTAB_CSV, parseCsvLine, formatINR, normalizeIndianPhone } from '../data/mockData'
 
-export default function OpsView({ state, initialTab, onImportStudents, onAddStaff, onToggleRegime, onAddVisitor, onFixUdise, onNotify }) {
+export default function OpsView({ state, initialTab, onImportStudents, onAddStaff, onToggleRegime, onAddVisitor, onToggleBusAlert, onFixUdise, onOpenStudent360, onNotify }) {
   const [tab, setTab] = useState(initialTab || 'migration')
   const [preset, setPreset] = useState('Entab')
   const [parsedRows, setParsedRows] = useState([])
   const [blastPct, setBlastPct] = useState(0)
   const [checks, setChecks] = useState({ c1: true, c2: true, c3: false, c4: false })
-
-  // Payroll
   const [showAddStaff, setShowAddStaff] = useState(false)
   const [stForm, setStForm] = useState({ name: '', role: 'TGT English', basic: '32000', hra: '12800' })
-
-  // Gate Pass
   const [gateMode, setGateMode] = useState('pickup')
   const [sunlightMode, setSunlightMode] = useState(false)
   const [otp, setOtp] = useState('')
@@ -22,44 +18,44 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
   const [visitorPurpose, setVisitorPurpose] = useState('')
 
   useEffect(() => { if (initialTab) setTab(initialTab) }, [initialTab])
-
   const allChecked = Object.values(checks).every(Boolean)
+
+  const parseCsvText = (text, label) => {
+    const lines = text.split(/\r?\n/).filter((l) => l.trim())
+    if (lines.length < 2) return
+    const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase())
+    const rows = lines.slice(1, 25).map((line) => {
+      const cols = parseCsvLine(line)
+      const obj = {}
+      headers.forEach((h, i) => { obj[h] = cols[i] || '' })
+      return {
+        name: obj['student name'] || obj['stud_name'] || obj['name'] || cols[1] || 'Imported Student',
+        grade: String(obj['class'] || obj['grade'] || '6'),
+        sec: obj['sec'] || 'A',
+        guardian: obj['father_name'] || obj['f.name'] || obj['guardian'] || cols[4] || 'Guardian',
+        phone: normalizeIndianPhone(obj['father_mob'] || obj['mob 1'] || obj['phone'] || cols[5] || '9876500111'),
+        pending: Number((obj['bal_due_q3'] || obj['pending fee'] || '0').replace(/\D/g, '')) || 0,
+        busZone: obj['bus_zone'] || obj['bus zone'] || 'None',
+        rte: String(obj['is_rte_flag'] || obj['rte'] || '').toUpperCase().startsWith('Y'),
+      }
+    })
+    setParsedRows(rows)
+    onNotify(`RFC-4180 Parser cleaned ${rows.length} rows (incl. quoted commas & ₹) from ${label}!`)
+  }
 
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0]
     if (!file) return
     const reader = new FileReader()
-    reader.onload = () => {
-      const text = String(reader.result || '')
-      const lines = text.split(/\r?\n/).filter((l) => l.trim())
-      if (lines.length < 2) return
-      const headers = lines[0].split(',').map((h) => h.trim())
-      const rows = lines.slice(1, 20).map((line) => {
-        const cols = line.split(',').map((c) => c.trim())
-        const obj = {}
-        headers.forEach((h, i) => { obj[h.toLowerCase()] = cols[i] || '' })
-        return {
-          name: obj['student name'] || obj['stud_name'] || obj['name'] || cols[1] || 'Imported Student',
-          grade: String(obj['class'] || obj['grade'] || '6'),
-          sec: obj['sec'] || 'A',
-          guardian: obj['f.name'] || obj['guardian'] || obj['father'] || cols[4] || 'Guardian',
-          phone: normalizeIndianPhone(obj['mob 1'] || obj['phone'] || obj['father_mob'] || cols[5] || '9876500111'),
-          pending: Number((obj['pending fee'] || obj['bal_due_q3'] || '0').replace(/\D/g, '')) || 0,
-          busZone: obj['bus zone'] || 'None',
-          rte: String(obj['rte'] || '').toUpperCase().startsWith('Y'),
-        }
-      })
-      setParsedRows(rows)
-      onNotify(`AI Mapper parsed ${rows.length} rows from ${file.name}! Click Import to add them live.`)
-    }
+    reader.onload = () => parseCsvText(String(reader.result || ''), file.name)
     reader.readAsText(file)
   }
 
   const startBlast = () => {
     setBlastPct(22)
-    setTimeout(() => setBlastPct(58), 400)
-    setTimeout(() => setBlastPct(84), 850)
-    setTimeout(() => { setBlastPct(100); onNotify('WhatsApp Magic-Link invites sent to 2,000 parents! 74% activated & DPDP consent captured.') }, 1300)
+    setTimeout(() => setBlastPct(58), 350)
+    setTimeout(() => setBlastPct(84), 750)
+    setTimeout(() => { setBlastPct(100); onNotify('WhatsApp Magic-Link invites sent to 2,000 parents! 74% activated & DPDP consent captured.') }, 1150)
   }
 
   const activeStudents = state.students.filter((s) => s.active !== false)
@@ -73,23 +69,16 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900">Onboarding Studio & Campus Ops</h1>
-          <p className="text-xs text-slate-500">Real CSV Upload · Statutory Payroll · Visitor + OTP Gate Pass · Live UDISE+ Fix</p>
+          <p className="text-xs text-slate-500">1-Click Sample CSV · Transport Fleet Safety · Payroll · Visitor + OTP Gate · UDISE+</p>
         </div>
         <div className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
-          {[
-            ['migration', '48-Hr Migration'],
-            ['payroll', 'Payroll (PF/ESI/TDS)'],
-            ['gate', 'Visitor & OTP Gate'],
-            ['udise', 'UDISE+ Fix & Export'],
-          ].map(([k, label]) => (
-            <button key={k} onClick={() => setTab(k)} className={`rounded-md px-3 py-1.5 font-medium transition ${tab === k ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-              {label}
-            </button>
+          {[['migration', '48-Hr Migration'], ['transport', 'Fleet Safety'], ['payroll', 'Payroll'], ['gate', 'Gate Pass'], ['udise', 'UDISE+']].map(([k, label]) => (
+            <button key={k} onClick={() => setTab(k)} className={`rounded-md px-3 py-1.5 font-medium transition ${tab === k ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>
           ))}
         </div>
       </div>
 
-      {/* 48-HR MIGRATION WITH REAL CSV UPLOAD */}
+      {/* MIGRATION STUDIO */}
       {tab === 'migration' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-5 space-y-4">
@@ -102,48 +91,40 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
               </div>
             </div>
 
-            <label className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-indigo-200 bg-indigo-50/40 p-4 cursor-pointer hover:bg-indigo-50 transition text-center">
-              <UploadCloud className="h-6 w-6 text-indigo-600 mb-1" />
-              <span className="text-xs font-semibold text-indigo-900">Upload any real `.csv` file (try `docs/sample-legacy-import.csv`!)</span>
-              <span className="text-[11px] text-slate-500">Parsed 100% locally in browser — zero data leaves your device</span>
-              <input type="file" accept=".csv" onChange={handleFileUpload} className="hidden" />
-            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <label className="sm:col-span-8 flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-indigo-200 bg-indigo-50/40 p-4 cursor-pointer hover:bg-indigo-50 transition text-center">
+                <UploadCloud className="h-5 w-5 text-indigo-600 mb-1" />
+                <span className="text-xs font-semibold text-indigo-900">Upload any CSV export (handles quoted commas & ₹)</span>
+                <span className="text-[11px] text-slate-500">Parsed locally in browser</span>
+                <input type="file" accept=".csv" onChange={handleFileUpload} className="hidden" />
+              </label>
+              <button onClick={() => parseCsvText(SAMPLE_ENTAB_CSV, 'sample-entab-export.csv')} className="sm:col-span-4 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 p-3 text-xs font-bold text-emerald-900 flex flex-col items-center justify-center gap-1 transition">
+                <Sparkles className="h-5 w-5 text-emerald-600" />
+                <span>Try Sample Entab CSV</span>
+                <span className="text-[10px] font-medium text-emerald-700">(5 messy rows, 1 click)</span>
+              </button>
+            </div>
 
             {parsedRows.length > 0 ? (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-emerald-800">{parsedRows.length} rows parsed & cleaned!</span>
-                  <button onClick={() => { onImportStudents(parsedRows); setParsedRows([]) }} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700">
-                    Import All Into Live Student Master
-                  </button>
+                  <span className="font-bold text-emerald-800">{parsedRows.length} rows cleaned (RFC-4180 + +91 normalized)!</span>
+                  <button onClick={() => { onImportStudents(parsedRows); setParsedRows([]) }} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700">Import Into Live Students</button>
                 </div>
-                <div className="rounded-lg border border-slate-200 max-h-40 overflow-y-auto">
-                  <table className="w-full text-left text-[11px]">
-                    <tbody className="divide-y divide-slate-100">
-                      {parsedRows.map((r, i) => (
-                        <tr key={i}><td className="px-3 py-1.5 font-semibold">{r.name}</td><td className="px-3 py-1.5">Gr {r.grade}{r.sec}</td><td className="px-3 py-1.5">{r.phone}</td><td className="px-3 py-1.5 text-right tabular-nums">{r.rte ? 'RTE' : formatINR(r.pending)}</td></tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="rounded-lg border border-slate-200 max-h-44 overflow-y-auto">
+                  <table className="w-full text-left text-[11px]"><tbody className="divide-y divide-slate-100">
+                    {parsedRows.map((r, i) => <tr key={i}><td className="px-3 py-1.5 font-semibold">{r.name}</td><td className="px-3 py-1.5">Gr {r.grade}{r.sec}</td><td className="px-3 py-1.5">{r.phone}</td><td className="px-3 py-1.5 text-right tabular-nums">{r.rte ? 'RTE Govt.' : formatINR(r.pending)}</td></tr>)}
+                  </tbody></table>
                 </div>
               </div>
             ) : (
               <div className="rounded-lg border border-slate-200 overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200"><tr><th className="px-3 py-2">Raw {preset} Column</th><th className="px-3 py-2">Mapped Field</th><th className="px-3 py-2">Sample</th><th className="px-3 py-2">AI Confidence</th></tr></thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {MIGRATION_PRESETS[preset].map((row) => (
-                      <tr key={row.raw}><td className="px-3 py-2 font-mono text-slate-600">{row.raw}</td><td className="px-3 py-2 font-mono font-semibold text-indigo-700">{row.mapped}</td><td className="px-3 py-2">{row.sample}</td><td className="px-3 py-2"><span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">{row.conf}</span></td></tr>
-                    ))}
-                  </tbody>
+                  <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200"><tr><th className="px-3 py-2">Raw {preset} Column</th><th className="px-3 py-2">Mapped Field</th><th className="px-3 py-2">Sample</th><th className="px-3 py-2">Confidence</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">{MIGRATION_PRESETS[preset].map((row) => <tr key={row.raw}><td className="px-3 py-2 font-mono text-slate-600">{row.raw}</td><td className="px-3 py-2 font-mono font-semibold text-indigo-700">{row.mapped}</td><td className="px-3 py-2">{row.sample}</td><td className="px-3 py-2"><span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">{row.conf}</span></td></tr>)}</tbody>
                 </table>
               </div>
             )}
-
-            <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs">
-              <span className="font-semibold text-emerald-900">ERP Export vs. Tally Opening Balance Check</span>
-              <span className="font-bold text-emerald-800 tabular-nums">Variance: ₹0.00 ✓</span>
-            </div>
           </div>
 
           <div className="lg:col-span-5 space-y-4">
@@ -153,114 +134,97 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
               <button onClick={startBlast} className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-2 text-xs font-semibold text-white hover:bg-emerald-700"><Send className="h-3.5 w-3.5" /> Simulate 2,000-Parent WA Blast</button>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold">Shadow Receipt Checklist</h2>
-                {allChecked && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold text-white"><Sparkles className="h-3 w-3" /> READY TO GO LIVE!</span>}
-              </div>
-              {[['c1', '5 sample receipts printed & header verified'], ['c2', 'GST-exempt vs taxable prefixes checked'], ['c3', 'Tally XML preview approved by Trust CA'], ['c4', 'Principal signed 10-sec attendance test']].map(([k, label]) => (
-                <label key={k} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer py-1">
-                  <input type="checkbox" checked={checks[k]} onChange={() => setChecks({ ...checks, [k]: !checks[k] })} className="accent-indigo-700" />
-                  <span className={checks[k] ? 'line-through text-slate-400' : ''}>{label}</span>
-                </label>
+              <div className="flex items-center justify-between"><h2 className="text-sm font-bold">Shadow Receipt Checklist</h2>{allChecked && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold text-white"><Sparkles className="h-3 w-3" /> READY TO GO LIVE!</span>}</div>
+              {[['c1', '5 sample receipts printed & header verified'], ['c2', 'GST-exempt vs taxable prefixes checked'], ['c3', 'Balanced Tally XML approved by Trust CA'], ['c4', 'Principal signed 10-sec attendance test']].map(([k, label]) => (
+                <label key={k} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer py-1"><input type="checkbox" checked={checks[k]} onChange={() => setChecks({ ...checks, [k]: !checks[k] })} className="accent-indigo-700" /><span className={checks[k] ? 'line-through text-slate-400' : ''}>{label}</span></label>
               ))}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* TRANSPORT & FLEET SAFETY */}
+      {tab === 'transport' && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {state.routes.map((r) => (
+            <div key={r.id} className={`rounded-xl border bg-white p-4 space-y-3 ${r.safetyAlert ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200'}`}>
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-2"><div className={`rounded-lg p-2 ${r.safetyAlert ? 'bg-rose-600 text-white' : 'bg-indigo-50 text-indigo-700'}`}><Bus className="h-4 w-4" /></div><div><p className="text-sm font-bold text-slate-900">{r.id} · {r.vehicle}</p><p className="text-[11px] text-slate-500">{r.name}</p></div></div>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${r.status === 'Healthy' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : r.status === 'Watch' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>{r.fcExpiry.includes('Dec') ? 'FC Expiring!' : r.status}</span>
+              </div>
+              <div className="text-xs space-y-1 text-slate-600">
+                <div className="flex justify-between"><span>Driver</span><strong className="text-slate-900">{r.driver}</strong></div>
+                <div className="flex justify-between"><span>Occupancy</span><strong className="tabular-nums">{r.seats}</strong></div>
+                <div className="flex justify-between"><span>Live ETA</span><strong className="text-emerald-700">{r.eta}</strong></div>
+                <div className="flex justify-between"><span>Fitness Cert Expiry</span><strong className={r.fcExpiry.includes('Dec') ? 'text-rose-700' : ''}>{r.fcExpiry}</strong></div>
+              </div>
+              <button onClick={() => onToggleBusAlert(r.id)} className={`w-full rounded-lg py-2 text-xs font-bold transition ${r.safetyAlert ? 'bg-emerald-600 text-white' : 'border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100'}`}>
+                {r.safetyAlert ? 'Resolve Safety Alert ✓' : 'Simulate Unaccounted-Child Alert'}
+              </button>
+            </div>
+          ))}
         </div>
       )}
 
       {/* PAYROLL */}
       {tab === 'payroll' && (
-        <div className="space-y-3">
-          <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-200">
-              <div><h2 className="text-sm font-bold">Indian Statutory Payroll (December 2026)</h2><p className="text-[11px] text-slate-500">Toggle Old/New TDS Regime · Add staff live</p></div>
-              <div className="flex gap-2">
-                <button onClick={() => setShowAddStaff(!showAddStaff)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"><UserPlus className="h-3.5 w-3.5" /> Add Staff</button>
-                <button onClick={() => onNotify('Exported Bank NEFT Advice CSV + Form 24Q + Tally Salary Journal XML!')} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white"><FileDown className="h-3.5 w-3.5" /> Export Bank + 24Q</button>
-              </div>
+        <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-200">
+            <div><h2 className="text-sm font-bold">Indian Statutory Payroll (EPF / ESI / PT / TDS 192)</h2><p className="text-[11px] text-slate-500">Toggle Old/New TDS Regime · Add staff live</p></div>
+            <div className="flex gap-2">
+              <button onClick={() => setShowAddStaff(!showAddStaff)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"><UserPlus className="h-3.5 w-3.5" /> Add Staff</button>
+              <button onClick={() => onNotify('Exported Bank NEFT Advice CSV + Form 24Q + Tally Salary Journal XML!')} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white"><FileDown className="h-3.5 w-3.5" /> Export Bank + 24Q</button>
             </div>
-            {showAddStaff && (
-              <div className="flex flex-wrap gap-2 bg-slate-50 border-b border-slate-200 px-4 py-3 text-xs">
-                <input value={stForm.name} onChange={(e) => setStForm({ ...stForm, name: e.target.value })} placeholder="Staff name" className="rounded border border-slate-300 bg-white px-2.5 py-1.5" />
-                <input value={stForm.role} onChange={(e) => setStForm({ ...stForm, role: e.target.value })} placeholder="Designation" className="rounded border border-slate-300 bg-white px-2.5 py-1.5" />
-                <input type="number" value={stForm.basic} onChange={(e) => setStForm({ ...stForm, basic: e.target.value })} placeholder="Basic" className="w-24 rounded border border-slate-300 bg-white px-2 py-1.5" />
-                <button onClick={() => { if (!stForm.name.trim()) return; onAddStaff(stForm); setStForm({ name: '', role: 'TGT English', basic: '32000', hra: '12800' }); setShowAddStaff(false) }} className="rounded bg-emerald-600 px-3 py-1.5 font-bold text-white">Save</button>
-              </div>
-            )}
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
-                <tr><th className="px-4 py-2">Staff</th><th className="px-4 py-2">Regime</th><th className="px-4 py-2 text-right">Basic+HRA</th><th className="px-4 py-2 text-right">EPF</th><th className="px-4 py-2 text-right">ESI</th><th className="px-4 py-2 text-right">PT</th><th className="px-4 py-2 text-right">TDS 192</th><th className="px-4 py-2 text-right">Net Pay</th></tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 tabular-nums">
-                {state.staff.map((p) => {
-                  const net = p.basic + p.hra - p.pf - p.esi - p.pt - p.tds
-                  return (
-                    <tr key={p.id}>
-                      <td className="px-4 py-2.5"><strong>{p.name}</strong><div className="text-[11px] text-slate-500">{p.role}</div></td>
-                      <td className="px-4 py-2.5"><button onClick={() => onToggleRegime(p.id)} className="rounded bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">{p.regime} Regime</button></td>
-                      <td className="px-4 py-2.5 text-right">{formatINR(p.basic + p.hra)}</td>
-                      <td className="px-4 py-2.5 text-right">{formatINR(p.pf)}</td>
-                      <td className="px-4 py-2.5 text-right">{formatINR(p.esi)}</td>
-                      <td className="px-4 py-2.5 text-right">{formatINR(p.pt)}</td>
-                      <td className="px-4 py-2.5 text-right">{formatINR(p.tds)}</td>
-                      <td className="px-4 py-2.5 text-right font-bold text-emerald-700">{formatINR(net)}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
           </div>
+          {showAddStaff && (
+            <div className="flex flex-wrap gap-2 bg-slate-50 border-b border-slate-200 px-4 py-3 text-xs">
+              <input value={stForm.name} onChange={(e) => setStForm({ ...stForm, name: e.target.value })} placeholder="Staff name" className="rounded border border-slate-300 bg-white px-2.5 py-1.5" />
+              <input value={stForm.role} onChange={(e) => setStForm({ ...stForm, role: e.target.value })} placeholder="Designation" className="rounded border border-slate-300 bg-white px-2.5 py-1.5" />
+              <input type="number" value={stForm.basic} onChange={(e) => setStForm({ ...stForm, basic: e.target.value })} placeholder="Basic" className="w-24 rounded border border-slate-300 bg-white px-2 py-1.5" />
+              <button onClick={() => { if (!stForm.name.trim()) return; onAddStaff(stForm); setStForm({ name: '', role: 'TGT English', basic: '32000', hra: '12800' }); setShowAddStaff(false) }} className="rounded bg-emerald-600 px-3 py-1.5 font-bold text-white">Save</button>
+            </div>
+          )}
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200"><tr><th className="px-4 py-2">Staff</th><th className="px-4 py-2">Regime</th><th className="px-4 py-2 text-right">Basic+HRA</th><th className="px-4 py-2 text-right">EPF</th><th className="px-4 py-2 text-right">ESI</th><th className="px-4 py-2 text-right">PT</th><th className="px-4 py-2 text-right">TDS 192</th><th className="px-4 py-2 text-right">Net Pay</th></tr></thead>
+            <tbody className="divide-y divide-slate-100 tabular-nums">
+              {state.staff.map((p) => (
+                <tr key={p.id}><td className="px-4 py-2.5"><strong>{p.name}</strong><div className="text-[11px] text-slate-500">{p.role}</div></td><td className="px-4 py-2.5"><button onClick={() => onToggleRegime(p.id)} className="rounded bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">{p.regime} Regime</button></td><td className="px-4 py-2.5 text-right">{formatINR(p.basic + p.hra)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.pf)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.esi)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.pt)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.tds)}</td><td className="px-4 py-2.5 text-right font-bold text-emerald-700">{formatINR(p.basic + p.hra - p.pf - p.esi - p.pt - p.tds)}</td></tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
-      {/* VISITOR & OTP GATE PASS */}
+      {/* GATE PASS */}
       {tab === 'gate' && (
         <div className="space-y-3 max-w-lg mx-auto">
           <div className="flex justify-center gap-2 text-xs">
-            <button onClick={() => setGateMode('pickup')} className={`rounded-lg border px-3 py-1.5 font-semibold ${gateMode === 'pickup' ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white border-slate-200'}`}>Early Student Pickup OTP</button>
+            <button onClick={() => setGateMode('pickup')} className={`rounded-lg border px-3 py-1.5 font-semibold ${gateMode === 'pickup' ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white border-slate-200'}`}>Early Pickup OTP</button>
             <button onClick={() => setGateMode('visitor')} className={`rounded-lg border px-3 py-1.5 font-semibold ${gateMode === 'visitor' ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white border-slate-200'}`}>Visitor Check-In ({state.visitors.length})</button>
           </div>
           {gateMode === 'pickup' ? (
             <div className={`rounded-2xl border-2 p-5 space-y-4 transition ${sunlightMode ? 'border-black bg-white text-black' : 'border-slate-200 bg-white'}`}>
-              <div className="flex items-center justify-between">
-                <div><h2 className="text-base font-bold">Early Pickup OTP Gate</h2><p className="text-xs">Sample valid OTP: <strong>4821</strong></p></div>
-                <button onClick={() => setSunlightMode(!sunlightMode)} className={`inline-flex items-center gap-1 rounded-lg border-2 px-3 py-1.5 text-xs font-bold ${sunlightMode ? 'border-black bg-black text-white' : 'border-slate-200'}`}><Sun className="h-3.5 w-3.5" /> {sunlightMode ? '7:1 ON' : 'Sunlight'}</button>
-              </div>
+              <div className="flex items-center justify-between"><div><h2 className="text-base font-bold">Early Pickup OTP Gate</h2><p className="text-xs">Sample valid OTP: <strong>4821</strong></p></div><button onClick={() => setSunlightMode(!sunlightMode)} className={`inline-flex items-center gap-1 rounded-lg border-2 px-3 py-1.5 text-xs font-bold ${sunlightMode ? 'border-black bg-black text-white' : 'border-slate-200'}`}><Sun className="h-3.5 w-3.5" /> {sunlightMode ? '7:1 ON' : 'Sunlight'}</button></div>
               <div className={`rounded-xl border-2 p-3 text-sm ${sunlightMode ? 'border-black' : 'border-slate-200 bg-slate-50'}`}><strong>Diya Sharma (Grade 3B)</strong><p className="text-xs mt-0.5">Pickup by: Mother · Dentist appt</p></div>
               <input value={otp} onChange={(e) => setOtp(e.target.value)} maxLength={4} placeholder="Enter 4-digit OTP" className={`w-full rounded-xl border-2 px-4 py-3 text-center text-xl font-bold tracking-[0.4em] outline-none ${sunlightMode ? 'border-black' : 'border-slate-300 focus:border-indigo-700'}`} />
-              <button onClick={() => { if (otp === '4821') { setReleased(true); onNotify('OTP verified! Student exit logged.') } else onNotify('Invalid OTP — try sample 4821.') }} className={`w-full rounded-xl py-3.5 text-sm font-bold ${sunlightMode ? 'bg-black text-white' : 'bg-indigo-700 text-white'}`}>{released ? 'Released & Logged ✓' : 'Verify OTP & Release Student'}</button>
+              <button onClick={() => { if (otp === '4821') { setReleased(true); onNotify('OTP verified! Exit logged & WA sent to parent.') } else onNotify('Invalid OTP — try 4821.') }} className={`w-full rounded-xl py-3.5 text-sm font-bold ${sunlightMode ? 'bg-black text-white' : 'bg-indigo-700 text-white'}`}>{released ? 'Released & Logged ✓' : 'Verify OTP & Release Student'}</button>
             </div>
           ) : (
             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 text-xs">
-              <div className="flex gap-2">
-                <input value={visitorName} onChange={(e) => setVisitorName(e.target.value)} placeholder="Visitor Name" className="flex-1 rounded border border-slate-300 px-2.5 py-2" />
-                <input value={visitorPurpose} onChange={(e) => setVisitorPurpose(e.target.value)} placeholder="Purpose / Host" className="flex-1 rounded border border-slate-300 px-2.5 py-2" />
-                <button onClick={() => { if (!visitorName.trim()) return; onAddVisitor({ name: visitorName.trim(), purpose: visitorPurpose.trim() || 'Parent Meeting' }); setVisitorName(''); setVisitorPurpose('') }} className="rounded bg-indigo-700 px-3 py-2 font-bold text-white">Check In</button>
-              </div>
-              {state.visitors.map((v) => (
-                <div key={v.id} className="flex justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
-                  <span><strong>{v.name}</strong> · {v.purpose}</span>
-                  <span className="text-emerald-700 font-semibold">{v.timeIn} ({v.status})</span>
-                </div>
-              ))}
+              <div className="flex gap-2"><input value={visitorName} onChange={(e) => setVisitorName(e.target.value)} placeholder="Visitor Name" className="flex-1 rounded border border-slate-300 px-2.5 py-2" /><input value={visitorPurpose} onChange={(e) => setVisitorPurpose(e.target.value)} placeholder="Purpose / Host" className="flex-1 rounded border border-slate-300 px-2.5 py-2" /><button onClick={() => { if (!visitorName.trim()) return; onAddVisitor({ name: visitorName.trim(), purpose: visitorPurpose.trim() || 'Parent Meeting' }); setVisitorName(''); setVisitorPurpose('') }} className="rounded bg-indigo-700 px-3 py-2 font-bold text-white">Check In</button></div>
+              {state.visitors.map((v) => <div key={v.id} className="flex justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"><span><strong>{v.name}</strong> · {v.purpose}</span><span className="text-emerald-700 font-semibold">{v.timeIn} ({v.status})</span></div>)}
             </div>
           )}
         </div>
       )}
 
-      {/* LIVE UDISE+ FIX */}
+      {/* UDISE+ */}
       {tab === 'udise' && (
         <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h2 className="text-sm font-bold flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-emerald-600" /> UDISE+ Live Completeness & Quick Fix</h2><p className="text-xs text-slate-500">Click Fix to populate missing APAAR/PEN numbers directly from sample rows</p></div>
-            <button onClick={() => onNotify('UDISE+ column-mapped Excel downloaded!')} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white"><FileDown className="h-3.5 w-3.5" /> 1-Click Export</button>
-          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-bold flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-emerald-600" /> UDISE+ Live Completeness & Quick Fix</h2><p className="text-xs text-slate-500">Auto-fills missing APAAR/PEN numbers live</p></div><button onClick={() => onNotify('UDISE+ column-mapped Excel downloaded!')} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white"><FileDown className="h-3.5 w-3.5" /> 1-Click Export</button></div>
           <div className="space-y-3">
             {[['APAAR ID (One Nation One Student)', apaarPct, missingApaar.length], ['PEN (Permanent Education No.)', penPct, missingPen.length]].map(([label, pct, miss]) => (
-              <div key={label} className="space-y-1">
-                <div className="flex justify-between text-xs"><span className="font-semibold">{label}</span><span className="tabular-nums font-bold">{miss > 0 ? <span className="text-amber-700 mr-2"><AlertTriangle className="inline h-3 w-3" /> {miss} missing</span> : <span className="text-emerald-700 mr-2">Complete ✓</span>}{pct}%</span></div>
-                <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full rounded-full ${pct === 100 ? 'bg-emerald-600' : 'bg-indigo-600'}`} style={{ width: `${pct}%` }} /></div>
-              </div>
+              <div key={label} className="space-y-1"><div className="flex justify-between text-xs"><span className="font-semibold">{label}</span><span className="tabular-nums font-bold">{miss > 0 ? <span className="text-amber-700 mr-2"><AlertTriangle className="inline h-3 w-3" /> {miss} missing</span> : <span className="text-emerald-700 mr-2">Complete ✓</span>}{pct}%</span></div><div className="h-2.5 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full rounded-full ${pct === 100 ? 'bg-emerald-600' : 'bg-indigo-600'}`} style={{ width: `${pct}%` }} /></div></div>
             ))}
           </div>
           {(missingApaar.length > 0 || missingPen.length > 0) && (
@@ -268,7 +232,7 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
               <p className="font-bold text-amber-900">Inline Fix Queue</p>
               {state.students.filter((s) => s.active !== false && (!s.apaar || !s.pen)).map((s) => (
                 <div key={s.id} className="flex items-center justify-between bg-white rounded border border-amber-200 px-3 py-1.5">
-                  <span><strong>{s.name}</strong> ({s.id}) — Missing: {!s.apaar ? 'APAAR ' : ''}{!s.pen ? 'PEN' : ''}</span>
+                  <button onClick={() => onOpenStudent360(s)} className="font-semibold text-indigo-800 hover:underline">{s.name} ({s.id}) — Missing: {!s.apaar ? 'APAAR ' : ''}{!s.pen ? 'PEN' : ''}</button>
                   <button onClick={() => onFixUdise(s.id)} className="rounded bg-indigo-700 px-2.5 py-1 text-[10px] font-bold text-white">Auto-Verify & Fill</button>
                 </div>
               ))}

@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Smartphone, Bus, CheckCircle2, IndianRupee, ShieldCheck, Calendar, FileText, Globe, Send, X } from 'lucide-react'
 import { formatINR } from '../data/mockData'
 
-export default function ParentView({ state, onPaySiblings, onAckCircular, onSubmitLeave, onBookPtm, onUpdateConsent, onOpenReceipt }) {
+export default function ParentView({ state, onPaySiblings, onAckCircular, onSubmitLeave, onBookPtm, onUpdateConsent, onOpenHpc, onOpenReceipt }) {
   const [phoneFrame, setPhoneFrame] = useState(true)
   const [activeSibling, setActiveSibling] = useState('ADM-101')
   const [payScope, setPayScope] = useState('combined')
@@ -107,13 +107,16 @@ export default function ParentView({ state, onPaySiblings, onAckCircular, onSubm
         </div>
       </div>
 
-      {/* PTM + Receipts */}
-      <div className="grid grid-cols-2 gap-2.5 text-xs">
-        <button onClick={() => setShowPtm(true)} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 font-semibold text-slate-800 hover:bg-slate-50">
-          <Calendar className="h-4 w-4 text-indigo-600" /> {state.ptmBookings.length > 0 ? `PTM Booked (${state.ptmBookings.length})` : 'Book PTM Slot'}
+      {/* PTM + HPC Report Card + Receipts */}
+      <div className="grid grid-cols-3 gap-2 text-xs">
+        <button onClick={() => setShowPtm(true)} className="flex flex-col items-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 font-semibold text-slate-800 hover:bg-slate-50">
+          <Calendar className="h-4 w-4 text-indigo-600" /> {state.ptmBookings.length > 0 ? `PTM (${state.ptmBookings.length})` : 'Book PTM'}
         </button>
-        <button onClick={() => latestReceipt && onOpenReceipt(latestReceipt)} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 font-semibold text-slate-800 hover:bg-slate-50">
-          <FileText className="h-4 w-4 text-indigo-600" /> Report & Receipts
+        <button onClick={() => current && onOpenHpc(current)} className="flex flex-col items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 font-semibold text-indigo-900 hover:bg-indigo-100">
+          <FileText className="h-4 w-4 text-indigo-700" /> NEP HPC
+        </button>
+        <button onClick={() => latestReceipt && onOpenReceipt(latestReceipt)} className="flex flex-col items-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 font-semibold text-slate-800 hover:bg-slate-50">
+          <IndianRupee className="h-4 w-4 text-emerald-600" /> Receipts
         </button>
       </div>
 

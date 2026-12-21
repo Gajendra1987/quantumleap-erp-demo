@@ -3,12 +3,12 @@ import {
   Clock, CheckCircle2, ArrowRight, FileCheck, MessageCircle, X, Layers,
   Plus, Search, Calendar, Trash2, AlertTriangle, RotateCcw, Send
 } from 'lucide-react'
-import { normalizeIndianPhone, phoneDigits10 } from '../data/mockData'
+import { CAMPUS_NAMES, normalizeIndianPhone, phoneDigits10 } from '../data/mockData'
 
 const ACTIVE_STAGES = ['New', 'Contacted', 'Tour Booked', 'Offered', 'Enrolled']
 const SOURCES = ['Meta Ads', 'WhatsApp CTWA', 'Walk-In QR', 'Website', 'Parent Referral']
 const GRADES = ['Nursery', 'LKG', 'UKG', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11']
-const CAMPUSES = ['Pune Main', 'Jaipur North', 'Indore City']
+const CAMPUSES = CAMPUS_NAMES
 const LOST_REASONS = ['Fee too high', 'Distance / Transport', 'Board preference', 'No seat in grade', 'Joined competitor', 'Relocating city']
 
 export default function CrmView({

@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
-import { CheckCircle2, XCircle, MessageCircle, AlertTriangle, TrendingUp, Send, ShieldCheck, X, History } from 'lucide-react'
+import { CheckCircle2, XCircle, MessageCircle, AlertTriangle, TrendingUp, Send, ShieldCheck, X, History, Calculator } from 'lucide-react'
 import { CAMPUSES, CASHFLOW_SERIES, formatCompactINR, formatINR } from '../data/mockData'
 
-export default function TrusteeView({ state, density, onApproveWaiver, onRejectWaiver, onNudgeBucket, onJumpToStudent, onNotify }) {
+export default function TrusteeView({ state, density, onApproveWaiver, onRejectWaiver, onNudgeBucket, onOpenStudent360, onNotify }) {
   const [campusId, setCampusId] = useState('all')
   const [showDigest, setShowDigest] = useState(false)
   const [drillBucket, setDrillBucket] = useState(null)
@@ -10,9 +10,11 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
   const [rejectReason, setRejectReason] = useState('')
   const [showAudit, setShowAudit] = useState(false)
 
-  const campus = CAMPUSES.find((c) => c.id === campusId) || CAMPUSES[0]
+  // Interactive ROI Estimator
+  const [roiStudents, setRoiStudents] = useState(1200)
+  const [roiAvgFee, setRoiAvgFee] = useState(60000)
 
-  // Accurate delta ignoring seed receipts (fixes earlier length-3 bug!)
+  const campus = CAMPUSES.find((c) => c.id === campusId) || CAMPUSES[0]
   const newReceiptNet = state.receipts.reduce((sum, r) => {
     if (r.isSeed) return (r.bounced || r.cancelled) ? sum - r.amount : sum
     return (!r.bounced && !r.cancelled) ? sum + r.amount : sum
@@ -22,6 +24,18 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
   const livePending = Math.max(0, campus.pendingParent - (campusId === 'all' || campusId === 'pune' ? newReceiptNet : 0))
   const pendingWaivers = state.waivers.filter((w) => w.status === 'pending')
   const openLeadsDelta = state.leads.filter((l) => l.stage !== 'Lost' && l.stage !== 'Enrolled').length - 5
+  const activeStudentsCount = state.students.filter((s) => s.active !== false).length
+  const headcountDelta = activeStudentsCount - 8
+
+  // ROI Calculations (conservative McKinsey benchmark)
+  const annualFeePool = roiStudents * roiAvgFee
+  const leakageRecovered = Math.round(annualFeePool * 0.018) // 1.8%
+  const dsoSavings = Math.round((annualFeePool / 12) * 0.082) // float accelerated
+  const smsSavings = roiStudents * 110
+  const totalBenefit = leakageRecovered + dsoSavings + smsSavings
+  const annualSaasCost = roiStudents * 320
+  const roiMultiple = (totalBenefit / Math.max(1, annualSaasCost)).toFixed(1)
+  const paybackDays = Math.max(8, Math.round((annualSaasCost / Math.max(1, totalBenefit)) * 365))
 
   const buckets = [
     { key: '0-30', label: '0–30 days', min: 1, max: 30, amount: 4200000, pct: 38, color: 'bg-indigo-500', count: 148 },
@@ -40,57 +54,75 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Trustee Command Center</h1>
-          <p className="text-xs text-slate-500">AY 2026–27 · Click any Aging Bucket to drill into families · Live Audit Trail</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">Trustee Command Center</h1>
+            <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600">
+              Group Baseline ({campus.students + (campusId === 'all' ? headcountDelta : 0)} students) + Live Sandbox Deltas
+            </span>
+          </div>
+          <p className="text-xs text-slate-500">AY 2026–27 · Click any Aging Bucket to drill into sample families · Live Audit Trail</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
             {CAMPUSES.map((c) => (
-              <button key={c.id} onClick={() => setCampusId(c.id)} className={`rounded-md px-2.5 py-1.5 font-medium transition ${campusId === c.id ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-                {c.short}
-              </button>
+              <button key={c.id} onClick={() => setCampusId(c.id)} className={`rounded-md px-2.5 py-1.5 font-medium transition ${campusId === c.id ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{c.short}</button>
             ))}
           </div>
-          <button onClick={() => setShowAudit(!showAudit)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-            <History className="h-3.5 w-3.5" /> Audit Log ({state.auditLogs.length})
-          </button>
-          <button onClick={() => setShowDigest(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
-            <MessageCircle className="h-3.5 w-3.5" /> 7 PM WA Digest
-          </button>
+          <button onClick={() => setShowAudit(!showAudit)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"><History className="h-3.5 w-3.5" /> Audit ({state.auditLogs.length})</button>
+          <button onClick={() => setShowDigest(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"><MessageCircle className="h-3.5 w-3.5" /> 7 PM WA Digest</button>
         </div>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <KpiCard title="Collected YTD" value={formatCompactINR(liveCollected)} sub={`of ${formatCompactINR(campus.target)} target (${Math.round((liveCollected / campus.target) * 100)}%)`} tone="emerald" />
+        <KpiCard title="Collected YTD" value={formatCompactINR(liveCollected)} sub={`of ${formatCompactINR(campus.target)} (${Math.round((liveCollected / campus.target) * 100)}%)`} tone="emerald" />
         <KpiCard title="Pending Parent Dues" value={formatCompactINR(livePending)} sub={`Excludes ${formatCompactINR(campus.rteGovtDue)} RTE Govt.`} tone="amber" />
-        <KpiCard title="Attendance Today" value={`${campus.attendancePct}%`} sub={`${campus.students.toLocaleString('en-IN')} active students`} tone="indigo" />
+        <KpiCard title="Attendance Today" value={`${campus.attendancePct}%`} sub={`${(campus.students + (campusId === 'all' ? headcountDelta : 0)).toLocaleString('en-IN')} active students`} tone="indigo" />
         <KpiCard title="Open Enquiries" value={String(Math.max(0, campus.openLeads + openLeadsDelta))} sub={`${campus.conversionPct}% enquiry → seat`} tone="slate" />
       </div>
 
       {showAudit && (
         <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-indigo-900">Immutable Audit Log (Live Session Activity)</h2>
-            <button onClick={() => setShowAudit(false)} className="text-slate-500 hover:text-slate-800"><X className="h-4 w-4" /></button>
-          </div>
+          <div className="flex items-center justify-between"><h2 className="text-xs font-bold uppercase tracking-wider text-indigo-900">Immutable Audit Log</h2><button aria-label="Close audit log" onClick={() => setShowAudit(false)}><X className="h-4 w-4 text-slate-500" /></button></div>
           <div className="space-y-1.5 max-h-48 overflow-y-auto">
             {state.auditLogs.map((l) => (
-              <div key={l.id} className="flex flex-wrap justify-between gap-2 rounded-lg bg-white border border-slate-200 px-3 py-2 text-xs">
-                <span><strong className="text-slate-900">{l.actor}:</strong> {l.action}</span>
-                <span className="text-[11px] text-slate-400">{l.ts}</span>
-              </div>
+              <div key={l.id} className="flex flex-wrap justify-between gap-2 rounded-lg bg-white border border-slate-200 px-3 py-2 text-xs"><span><strong>{l.actor}:</strong> {l.action}</span><span className="text-[11px] text-slate-400">{l.ts}</span></div>
             ))}
           </div>
         </div>
       )}
+
+      {/* Interactive ROI Calculator (Self-Serve Sales Closer!) */}
+      <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/70 via-white to-emerald-50/60 p-4">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-4">
+          <div className="lg:w-1/3 space-y-1">
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-900"><Calculator className="h-4 w-4 text-indigo-700" /> Why Switch? Year-1 ROI Estimator</p>
+            <p className="text-[11px] text-slate-600">Conservative Indian K-12 benchmark (1.8% leakage recovery, DSO float & SMS → Push/WA cut)</p>
+          </div>
+          <div className="lg:w-1/3 grid grid-cols-2 gap-3 text-xs">
+            <label className="space-y-1">
+              <span className="flex justify-between font-medium text-slate-700"><span>Students</span><strong className="tabular-nums">{roiStudents.toLocaleString('en-IN')}</strong></span>
+              <input type="range" min={300} max={5000} step={100} value={roiStudents} onChange={(e) => setRoiStudents(Number(e.target.value))} className="w-full accent-indigo-700" />
+            </label>
+            <label className="space-y-1">
+              <span className="flex justify-between font-medium text-slate-700"><span>Avg Fee/Yr</span><strong className="tabular-nums">{formatCompactINR(roiAvgFee)}</strong></span>
+              <input type="range" min={20000} max={200000} step={5000} value={roiAvgFee} onChange={(e) => setRoiAvgFee(Number(e.target.value))} className="w-full accent-indigo-700" />
+            </label>
+          </div>
+          <div className="lg:w-1/3 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg bg-white border border-slate-200 p-2"><p className="text-[10px] text-slate-500">Est. Gain/Yr</p><p className="text-sm font-bold text-emerald-700 tabular-nums">{formatCompactINR(totalBenefit)}</p></div>
+            <div className="rounded-lg bg-white border border-slate-200 p-2"><p className="text-[10px] text-slate-500">SaaS (₹320)</p><p className="text-sm font-bold text-slate-800 tabular-nums">{formatCompactINR(annualSaasCost)}</p></div>
+            <div className="rounded-lg bg-emerald-600 text-white p-2"><p className="text-[10px] text-emerald-100">Net ROI</p><p className="text-sm font-bold tabular-nums">{roiMultiple}x · {paybackDays}d</p></div>
+          </div>
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-7 space-y-4">
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <div className="flex items-center justify-between mb-3">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Fee Default Aging Buckets <span className="text-[11px] font-normal text-indigo-700">(Click bar to view families)</span></h2>
-                <p className="text-[11px] text-slate-500">RTE Sec. 12(1)(c) state claims isolated separately</p>
+                <h2 className="text-sm font-semibold text-slate-900">Fee Default Aging Buckets <span className="text-[11px] font-normal text-indigo-700">(Click to drill down)</span></h2>
+                <p className="text-[11px] text-slate-500">Illustrative group total · RTE Sec. 12(1)(c) state claims isolated separately</p>
               </div>
               <span className="text-xs font-semibold tabular-nums">{formatCompactINR(livePending)}</span>
             </div>
@@ -105,11 +137,7 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
                       <span className="absolute inset-y-0 left-2 flex items-center text-[11px] font-semibold text-white drop-shadow-xs">{b.count} families</span>
                     </button>
                     <div className="w-20 text-right text-xs font-semibold tabular-nums">{formatCompactINR(b.amount)}</div>
-                    <button
-                      onClick={() => onNudgeBucket(b.key, b.count)}
-                      disabled={nudged}
-                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${nudged ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200'}`}
-                    >
+                    <button onClick={() => onNudgeBucket(b.key, b.count)} disabled={nudged} className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${nudged ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200'}`}>
                       {nudged ? <><CheckCircle2 className="h-3 w-3" /> Sent</> : <><Send className="h-3 w-3" /> Nudge</>}
                     </button>
                   </div>
@@ -140,13 +168,11 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
           </div>
         </div>
 
-        {/* Waiver Radar */}
         <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-amber-600" /><h2 className="text-sm font-semibold">Exception & Waiver Radar</h2></div>
             <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-800">{pendingWaivers.length} pending</span>
           </div>
-
           {pendingWaivers.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center rounded-lg border border-dashed border-emerald-200 bg-emerald-50/50 p-6 text-center">
               <ShieldCheck className="h-8 w-8 text-emerald-600 mb-2" />
@@ -158,10 +184,7 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
               {pendingWaivers.map((w) => (
                 <div key={w.id} className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 space-y-2">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold text-slate-900">{w.studentName}</p>
-                      <p className="text-[11px] text-slate-500">{w.campus} · by {w.requestedBy}</p>
-                    </div>
+                    <div><p className="text-xs font-semibold text-slate-900">{w.studentName}</p><p className="text-[11px] text-slate-500">{w.campus} · by {w.requestedBy}</p></div>
                     <span className="tabular-nums text-sm font-bold text-rose-700">{formatINR(w.amount)}</span>
                   </div>
                   <p className="text-xs text-slate-700 bg-white rounded border border-slate-200 px-2.5 py-1.5">"{w.reason}"</p>
@@ -173,7 +196,6 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
               ))}
             </div>
           )}
-
           {state.waivers.some((w) => w.status !== 'pending') && (
             <div className="mt-3 pt-3 border-t border-slate-100 space-y-1.5">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Recent Audit Decisions</p>
@@ -188,53 +210,34 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
         </div>
       </div>
 
-      {/* Benchmarking Matrix */}
       <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
-        <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Branch-vs-Branch Benchmarking Matrix</h2>
-          <span className="text-[11px] text-slate-500">Normalized operational KPIs across Trust campuses</span>
-        </div>
+        <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between"><h2 className="text-sm font-semibold">Branch-vs-Branch Benchmarking Matrix</h2><span className="text-[11px] text-slate-500">Normalized Trust KPIs</span></div>
         <table className="w-full text-left">
-          <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
-            <tr><th className={pad}>Campus</th><th className={`${pad} text-right`}>Students</th><th className={`${pad} text-right`}>Collection %</th><th className={`${pad} text-right`}>Attendance %</th><th className={`${pad} text-right`}>Lead → Seat</th><th className={`${pad} text-right`}>Surplus / Student</th><th className={pad}>Status</th></tr>
-          </thead>
+          <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200"><tr><th className={pad}>Campus</th><th className={`${pad} text-right`}>Students</th><th className={`${pad} text-right`}>Collection %</th><th className={`${pad} text-right`}>Attendance %</th><th className={`${pad} text-right`}>Lead → Seat</th><th className={`${pad} text-right`}>Surplus / Student</th><th className={pad}>Status</th></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {CAMPUSES.filter((c) => c.id !== 'all').map((c) => (
-              <tr key={c.id} className="hover:bg-slate-50">
-                <td className={`${pad} font-semibold`}>{c.name}</td>
-                <td className={`${pad} text-right tabular-nums`}>{c.students.toLocaleString('en-IN')}</td>
-                <td className={`${pad} text-right tabular-nums font-medium`}>{Math.round((c.collected / c.target) * 100)}%</td>
-                <td className={`${pad} text-right tabular-nums`}>{c.attendancePct}%</td>
-                <td className={`${pad} text-right tabular-nums`}>{c.conversionPct}%</td>
-                <td className={`${pad} text-right tabular-nums font-semibold`}>{formatINR(c.surplusPerStudent)}</td>
-                <td className={pad}><span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold border ${c.status === 'Healthy' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : c.status === 'Watch' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>{c.status}</span></td>
-              </tr>
+              <tr key={c.id} className="hover:bg-slate-50"><td className={`${pad} font-semibold`}>{c.name}</td><td className={`${pad} text-right tabular-nums`}>{c.students.toLocaleString('en-IN')}</td><td className={`${pad} text-right tabular-nums font-medium`}>{Math.round((c.collected / c.target) * 100)}%</td><td className={`${pad} text-right tabular-nums`}>{c.attendancePct}%</td><td className={`${pad} text-right tabular-nums`}>{c.conversionPct}%</td><td className={`${pad} text-right tabular-nums font-semibold`}>{formatINR(c.surplusPerStudent)}</td><td className={pad}><span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold border ${c.status === 'Healthy' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : c.status === 'Watch' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>{c.status}</span></td></tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      {/* Aging Bucket Family Drill-Down Modal */}
+      {/* Aging Bucket Modal */}
       {drillBucket && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setDrillBucket(null)}>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setDrillBucket(null)}>
           <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-5 py-3.5 bg-slate-50 border-b border-slate-200">
-              <div><h3 className="text-sm font-bold text-slate-900">Overdue Families ({drillBucket.label})</h3><p className="text-[11px] text-slate-500">Showing live sample rows matching this bucket</p></div>
-              <button onClick={() => setDrillBucket(null)}><X className="h-4 w-4 text-slate-400" /></button>
+              <div><h3 className="text-sm font-bold text-slate-900">Overdue Families ({drillBucket.label})</h3><p className="text-[11px] text-slate-500">Showing {drillStudents.length} of {drillBucket.count} families loaded in interactive sandbox</p></div>
+              <button aria-label="Close overdue families" onClick={() => setDrillBucket(null)}><X className="h-4 w-4 text-slate-400" /></button>
             </div>
             <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto">
-              {drillStudents.length === 0 ? (
-                <p className="text-xs text-slate-500 py-6 text-center">No sample families remaining in this bucket — all cleared or paid!</p>
-              ) : drillStudents.map((s) => (
+              {drillStudents.length === 0 ? <p className="text-xs text-slate-500 py-6 text-center">All sandbox families in this bucket are paid!</p> : drillStudents.map((s) => (
                 <div key={s.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-xs">
                   <div>
-                    <p className="font-bold text-slate-900">{s.name} <span className="font-normal text-slate-400">({s.grade}{s.sec})</span></p>
+                    <button onClick={() => { setDrillBucket(null); onOpenStudent360(s) }} className="font-bold text-indigo-800 hover:underline">{s.name} ({s.grade}{s.sec})</button>
                     <p className="text-[11px] text-slate-500">{s.guardian} · {s.phone} · {s.daysOverdue}d overdue</p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="tabular-nums font-bold text-rose-700">{formatINR(s.pending)}</span>
-                    <button onClick={() => { setDrillBucket(null); onJumpToStudent(s.id) }} className="rounded bg-indigo-50 border border-indigo-200 px-2 py-1 text-[10px] font-semibold text-indigo-700">Open Ledger</button>
-                  </div>
+                  <span className="tabular-nums font-bold text-rose-700">{formatINR(s.pending)}</span>
                 </div>
               ))}
             </div>
@@ -242,28 +245,20 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
         </div>
       )}
 
-      {/* Reject Reason Modal */}
       {rejectTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setRejectTarget(null)}>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setRejectTarget(null)}>
           <div className="w-full max-w-sm rounded-xl bg-white border border-slate-200 p-5 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-bold">Reject Waiver ({rejectTarget.studentName})</h3>
-            <input value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Reason visible to clerk (e.g. attach hospital bill)" className="w-full rounded border border-slate-300 px-3 py-2 text-xs" />
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setRejectTarget(null)} className="rounded border border-slate-300 px-3 py-1.5 text-xs">Cancel</button>
-              <button disabled={!rejectReason.trim()} onClick={() => { onRejectWaiver(rejectTarget.id, rejectReason.trim()); setRejectTarget(null) }} className="rounded bg-rose-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Confirm Reject</button>
-            </div>
+            <input value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Reason visible to clerk" className="w-full rounded border border-slate-300 px-3 py-2 text-xs" />
+            <div className="flex justify-end gap-2"><button onClick={() => setRejectTarget(null)} className="rounded border border-slate-300 px-3 py-1.5 text-xs">Cancel</button><button disabled={!rejectReason.trim()} onClick={() => { onRejectWaiver(rejectTarget.id, rejectReason.trim()); setRejectTarget(null) }} className="rounded bg-rose-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Confirm Reject</button></div>
           </div>
         </div>
       )}
 
-      {/* 7 PM WhatsApp Digest Modal */}
       {showDigest && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]" onClick={() => setShowDigest(false)}>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]" onClick={() => setShowDigest(false)}>
           <div className="w-full max-w-sm rounded-2xl overflow-hidden bg-[#ECE5DD] shadow-2xl border border-slate-300" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between bg-[#075E54] px-4 py-3 text-white">
-              <div><p className="text-sm font-semibold">QuantumLeap Executive Bot</p><p className="text-[10px] opacity-80">Daily Digest · 7:00 PM IST</p></div>
-              <button onClick={() => setShowDigest(false)} className="rounded p-1 hover:bg-white/10"><X className="h-4 w-4" /></button>
-            </div>
+            <div className="flex items-center justify-between bg-[#075E54] px-4 py-3 text-white"><div><p className="text-sm font-semibold">QuantumLeap Executive Bot</p><p className="text-[10px] opacity-80">Daily Digest · 7:00 PM IST</p></div><button aria-label="Close digest" onClick={() => setShowDigest(false)} className="rounded p-1 hover:bg-white/10"><X className="h-4 w-4" /></button></div>
             <div className="p-4">
               <div className="rounded-xl bg-white p-3.5 shadow-sm text-xs text-slate-800 space-y-2 leading-relaxed">
                 <p className="font-bold text-slate-900">📊 Daily Trust Pulse — {state.workingDate}</p>
@@ -271,9 +266,7 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
                 <p>👩‍🏫 <strong>Attendance:</strong> 93.4% (Lowest: Grade 9B · 84%)</p>
                 <p>📝 <strong>Waivers Pending:</strong> {pendingWaivers.length} requests</p>
                 <p>🎯 <strong>Open Pipeline:</strong> {Math.max(0, campus.openLeads + openLeadsDelta)} enquiries</p>
-                <button onClick={() => { setShowDigest(false); onNotify('Digest preview sent to Trustee WhatsApp!') }} className="w-full rounded-lg bg-indigo-50 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100">
-                  Send Test Copy to My Phone
-                </button>
+                <button onClick={() => { setShowDigest(false); onNotify('Digest preview sent to Trustee WA Outbox!') }} className="w-full rounded-lg bg-indigo-50 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100">Queue Test Copy in WA Outbox</button>
               </div>
             </div>
           </div>

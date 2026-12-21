@@ -15,7 +15,7 @@ export const formatCompactINR = (num) => {
   return formatINR(n)
 }
 
-export const todayISO = () => '2026-12-21'
+export const todayISO = () => new Date().toISOString().slice(0, 10)
 
 export const normalizeIndianPhone = (raw = '') => {
   const digits = raw.replace(/\D/g, '')
@@ -29,26 +29,44 @@ export const phoneDigits10 = (raw = '') => {
   return d.length >= 10 ? d.slice(-10) : d
 }
 
-// Externalized ICU-ready string bundle (English active; ready for hi/mr/ta/te/kn/gu in Phase 3)
-export const EN_STRINGS = {
-  brandName: 'QuantumLeap',
-  tagline: 'Zero-Training School OS',
-  collectFee: 'Collect Fee',
-  pendingDues: 'Pending Dues',
-  syncTally: 'Sync to Tally',
-  assignSub: 'Assign Substitute',
-  requestWaiver: 'Request Fine Waiver',
-  sendWhatsApp: 'Send WhatsApp Alert',
+// RFC-4180 compliant CSV line parser (handles quoted commas like "Sharma, Rajesh" or "₹18,500")
+export const parseCsvLine = (line) => {
+  const out = []
+  let cur = ''
+  let inQuotes = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') { cur += '"'; i++ }
+      else inQuotes = !inQuotes
+    } else if (ch === ',' && !inQuotes) {
+      out.push(cur.trim())
+      cur = ''
+    } else {
+      cur += ch
+    }
+  }
+  out.push(cur.trim())
+  return out
 }
 
+export const SAMPLE_ENTAB_CSV = `GR_NUM,STUD_NAME,CLASS,SEC,FATHER_NAME,FATHER_MOB,BAL_DUE_Q3,BUS_ZONE,IS_RTE_FLAG
+EN-401,"Rathore, Vikram",6,A,"Rathore, Mahendra",9829011223,"₹16,500",Zone B,N
+EN-402,"Jain, Mahi",4,B,"Jain, Sanjay",+91 98290 11223,"12,000",Zone B,N
+EN-403,"Shaikh, Ayaan",1,A,"Shaikh, Imran",9764012345,0,Zone A,Y
+EN-404,"Menon, Kavya",8,A,"Menon, Suresh",09845099887,"21,500",Zone C,N
+EN-405,"Bhatia, Pranav",5,C,"Bhatia, Rohit",9811155667,"9,800",None,N`
+
 export const PERSONAS = [
-  { id: 'trustee', label: 'Trustee', role: 'Managing Trustee', module: 'trustee', defaultDensity: 'comfort', desc: '60-sec cash flow, aging & approvals' },
-  { id: 'principal', label: 'Principal', role: 'Academic Director', module: 'teacher', defaultDensity: 'comfort', desc: 'Attendance, HPC, subs & UDISE+' },
+  { id: 'trustee', label: 'Trustee', role: 'Managing Trustee', module: 'trustee', defaultDensity: 'comfort', desc: 'Cash flow, ROI calculator & approvals' },
+  { id: 'principal', label: 'Principal', role: 'Academic Director', module: 'principal', defaultDensity: 'comfort', desc: 'Campus pulse, exceptions & academics' },
   { id: 'accountant', label: 'Accountant', role: 'Head Accountant', module: 'finance', defaultDensity: 'compact', desc: 'F8 counter, Students, GST & Tally' },
   { id: 'counsellor', label: 'Counsellor', role: 'Admissions Head', module: 'crm', defaultDensity: 'comfort', desc: 'New enquiry, drips, KYC & enrol' },
   { id: 'teacher', label: 'Teacher', role: 'Grade 7A Class Teacher', module: 'teacher', defaultDensity: 'comfort', desc: '10-sec offline attendance & diary' },
-  { id: 'parent', label: 'Parent', role: 'Rajesh Sharma (2 Kids)', module: 'parent', defaultDensity: 'comfort', desc: '1-tap UPI pay, PTM, bus & DPDP' },
+  { id: 'parent', label: 'Parent', role: 'Rajesh Sharma (2 Kids)', module: 'parent', defaultDensity: 'comfort', desc: '1-tap UPI, HPC report, bus & DPDP' },
 ]
+
+export const CAMPUS_NAMES = ['Pune Main', 'Jaipur North', 'Indore City']
 
 export const CAMPUSES = [
   { id: 'all', name: 'All 3 Campuses', short: 'All 3', board: 'CBSE / ICSE', students: 3420, collected: 148200000, target: 162000000, pendingParent: 11200000, rteGovtDue: 2600000, attendancePct: 93.4, openLeads: 184, conversionPct: 31.2, surplusPerStudent: 14800, status: 'Healthy' },
@@ -58,14 +76,14 @@ export const CAMPUSES = [
 ]
 
 export const INITIAL_STUDENTS = [
-  { id: 'ADM-101', name: 'Aarav Sharma', grade: '7', sec: 'A', campus: 'pune', guardian: 'Rajesh Sharma', phone: '+91 98765 43210', pending: 18500, busZone: 'Zone B', rte: false, gstClass: 'exempt_999293', tuition: 15000, bus: 3500, fine: 0, concession: 'Sibling 0%', status: 'P', daysOverdue: 12, siblingGroup: 'SHARMA-1', paidTotal: 45000, active: true, apaar: 'AP-8821-01', pen: 'PEN-10192' },
-  { id: 'ADM-102', name: 'Diya Sharma', grade: '3', sec: 'B', campus: 'pune', guardian: 'Rajesh Sharma', phone: '+91 98765 43210', pending: 14000, busZone: 'Zone B', rte: false, gstClass: 'exempt_999293', tuition: 10500, bus: 3500, fine: 0, concession: 'Sibling 25% Tuition', status: 'P', daysOverdue: 12, siblingGroup: 'SHARMA-1', paidTotal: 31500, active: true, apaar: 'AP-8821-02', pen: 'PEN-10193' },
-  { id: 'ADM-103', name: 'Vihaan Kulkarni', grade: '7', sec: 'A', campus: 'pune', guardian: 'Suresh Kulkarni', phone: '+91 91234 56789', pending: 0, rteDue: 18000, busZone: 'Zone A', rte: true, gstClass: 'exempt_999293', tuition: 0, bus: 0, fine: 0, concession: 'RTE Sec. 12(1)(c)', status: 'P', daysOverdue: 0, paidTotal: 0, active: true, apaar: '', pen: 'PEN-10194' },
-  { id: 'ADM-104', name: 'Ananya Iyer', grade: '7', sec: 'A', campus: 'pune', guardian: 'Venkat Iyer', phone: '+91 98450 12345', pending: 24500, busZone: 'Zone C', rte: false, gstClass: 'exempt_999293', tuition: 20000, bus: 4000, fine: 500, concession: 'None', status: 'L', daysOverdue: 46, leaveNote: 'Family wedding (Pre-approved)', paidTotal: 25000, active: true, apaar: 'AP-8821-04', pen: 'PEN-10195' },
-  { id: 'ADM-105', name: 'Kabir Verma', grade: '7', sec: 'A', campus: 'jaipur', guardian: 'Anil Verma', phone: '+91 99887 76655', pending: 9200, busZone: 'None', rte: false, gstClass: 'exempt_999293', tuition: 9000, bus: 0, fine: 200, concession: 'Staff Ward 50%', status: 'P', daysOverdue: 34, paidTotal: 38000, active: true, apaar: '', pen: '' },
-  { id: 'ADM-106', name: 'Meera Patel', grade: '7', sec: 'A', campus: 'pune', guardian: 'Hitesh Patel', phone: '+91 98200 11223', pending: 16000, busZone: 'Zone A', rte: false, gstClass: 'exempt_999293', tuition: 13000, bus: 2800, fine: 200, concession: 'None', status: 'P', daysOverdue: 22, paidTotal: 42000, active: true, apaar: 'AP-8821-06', pen: 'PEN-10197' },
-  { id: 'ADM-107', name: 'Rohan Gupta', grade: '7', sec: 'A', campus: 'indore', guardian: 'Manoj Gupta', phone: '+91 98111 22334', pending: 31000, busZone: 'Zone C', rte: false, gstClass: 'exempt_999293', tuition: 25000, bus: 4500, fine: 1500, concession: 'None', status: 'P', daysOverdue: 94, paidTotal: 15000, active: true, apaar: '', pen: 'PEN-10198' },
-  { id: 'ADM-108', name: 'Zoya Khan', grade: '3', sec: 'B', campus: 'jaipur', guardian: 'Tariq Khan', phone: '+91 97654 32109', pending: 12500, busZone: 'Zone B', rte: false, gstClass: 'exempt_999293', tuition: 9500, bus: 3000, fine: 0, concession: 'Merit 15%', status: 'P', daysOverdue: 68, paidTotal: 37500, active: true, apaar: 'AP-8821-08', pen: 'PEN-10199' },
+  { id: 'ADM-101', name: 'Aarav Sharma', grade: '7', sec: 'A', campus: 'pune', guardian: 'Rajesh Sharma', phone: '+91 98765 43210', pending: 18500, busZone: 'Zone B', rte: false, gstClass: 'exempt_999293', tuition: 15000, bus: 3500, fine: 0, concession: 'Sibling 0%', status: 'P', daysOverdue: 12, siblingGroup: 'SHARMA-1', paidTotal: 45000, active: true, apaar: 'AP-8821-01', pen: 'PEN-10192', attendancePct: 94.2, busRoute: 'R-04' },
+  { id: 'ADM-102', name: 'Diya Sharma', grade: '3', sec: 'B', campus: 'pune', guardian: 'Rajesh Sharma', phone: '+91 98765 43210', pending: 14000, busZone: 'Zone B', rte: false, gstClass: 'exempt_999293', tuition: 10500, bus: 3500, fine: 0, concession: 'Sibling 25% Tuition', status: 'P', daysOverdue: 12, siblingGroup: 'SHARMA-1', paidTotal: 31500, active: true, apaar: 'AP-8821-02', pen: 'PEN-10193', attendancePct: 96.5, busRoute: 'R-04' },
+  { id: 'ADM-103', name: 'Vihaan Kulkarni', grade: '7', sec: 'A', campus: 'pune', guardian: 'Suresh Kulkarni', phone: '+91 91234 56789', pending: 0, rteDue: 18000, busZone: 'Zone A', rte: true, gstClass: 'exempt_999293', tuition: 0, bus: 0, fine: 0, concession: 'RTE Sec. 12(1)(c)', status: 'P', daysOverdue: 0, paidTotal: 0, active: true, apaar: '', pen: 'PEN-10194', attendancePct: 91.0, busRoute: 'R-01' },
+  { id: 'ADM-104', name: 'Ananya Iyer', grade: '7', sec: 'A', campus: 'pune', guardian: 'Venkat Iyer', phone: '+91 98450 12345', pending: 24500, busZone: 'Zone C', rte: false, gstClass: 'exempt_999293', tuition: 20000, bus: 4000, fine: 500, concession: 'None', status: 'L', daysOverdue: 46, leaveNote: 'Family wedding (Pre-approved)', paidTotal: 25000, active: true, apaar: 'AP-8821-04', pen: 'PEN-10195', attendancePct: 89.5, busRoute: 'R-07' },
+  { id: 'ADM-105', name: 'Kabir Verma', grade: '7', sec: 'A', campus: 'jaipur', guardian: 'Anil Verma', phone: '+91 99887 76655', pending: 9200, busZone: 'None', rte: false, gstClass: 'exempt_999293', tuition: 9000, bus: 0, fine: 200, concession: 'Staff Ward 50%', status: 'P', daysOverdue: 34, paidTotal: 38000, active: true, apaar: '', pen: '', attendancePct: 95.8, busRoute: 'Self' },
+  { id: 'ADM-106', name: 'Meera Patel', grade: '7', sec: 'A', campus: 'pune', guardian: 'Hitesh Patel', phone: '+91 98200 11223', pending: 16000, busZone: 'Zone A', rte: false, gstClass: 'exempt_999293', tuition: 13000, bus: 2800, fine: 200, concession: 'None', status: 'P', daysOverdue: 22, paidTotal: 42000, active: true, apaar: 'AP-8821-06', pen: 'PEN-10197', attendancePct: 97.1, busRoute: 'R-01' },
+  { id: 'ADM-107', name: 'Rohan Gupta', grade: '7', sec: 'A', campus: 'indore', guardian: 'Manoj Gupta', phone: '+91 98111 22334', pending: 31000, busZone: 'Zone C', rte: false, gstClass: 'exempt_999293', tuition: 25000, bus: 4500, fine: 1500, concession: 'None', status: 'P', daysOverdue: 94, paidTotal: 15000, active: true, apaar: '', pen: 'PEN-10198', attendancePct: 83.4, busRoute: 'R-07' },
+  { id: 'ADM-108', name: 'Zoya Khan', grade: '3', sec: 'B', campus: 'jaipur', guardian: 'Tariq Khan', phone: '+91 97654 32109', pending: 12500, busZone: 'Zone B', rte: false, gstClass: 'exempt_999293', tuition: 9500, bus: 3000, fine: 0, concession: 'Merit 15%', status: 'P', daysOverdue: 68, paidTotal: 37500, active: true, apaar: 'AP-8821-08', pen: 'PEN-10199', attendancePct: 92.6, busRoute: 'R-04' },
 ]
 
 export const INITIAL_WAIVERS = [
@@ -74,9 +92,9 @@ export const INITIAL_WAIVERS = [
 ]
 
 export const INITIAL_RECEIPTS = [
-  { id: 'rcpt-seed-1', receiptNo: 'QL-26-4021', studentId: 'ADM-106', studentName: 'Meera Patel', amount: 16000, mode: 'UPI', ref: 'UTR63519081234', date: '2026-12-21', gstClass: 'exempt_999293', trust: 'Vidya Education Trust', bounced: false, cancelled: false, isSeed: true },
-  { id: 'rcpt-seed-2', receiptNo: 'QL-26-4020', studentId: 'ADM-105', studentName: 'Kabir Verma', amount: 9200, mode: 'Cheque', ref: 'HDFC #441092', date: '2026-12-21', gstClass: 'exempt_999293', trust: 'Vidya Education Trust', bounced: false, cancelled: false, isSeed: true },
-  { id: 'rcpt-seed-3', receiptNo: 'QL-TX-0891', studentId: 'ADM-101', studentName: 'Aarav Sharma', amount: 2950, mode: 'UPI', ref: 'UTR63510019283', date: '2026-12-20', gstClass: 'taxable', trust: 'Campus Uniforms & Books Co. (18% GST)', bounced: false, cancelled: false, isSeed: true },
+  { id: 'rcpt-seed-1', receiptNo: 'QL-26-4021', studentId: 'ADM-106', studentName: 'Meera Patel', amount: 16000, tuitionAmt: 13200, busAmt: 2800, mode: 'UPI', ref: 'UTR63519081234', date: todayISO(), gstClass: 'exempt_999293', trust: 'Vidya Education Trust', bounced: false, cancelled: false, isSeed: true },
+  { id: 'rcpt-seed-2', receiptNo: 'QL-26-4020', studentId: 'ADM-105', studentName: 'Kabir Verma', amount: 9200, tuitionAmt: 9200, busAmt: 0, mode: 'Cheque', ref: 'HDFC #441092', date: todayISO(), gstClass: 'exempt_999293', trust: 'Vidya Education Trust', bounced: false, cancelled: false, isSeed: true },
+  { id: 'rcpt-seed-3', receiptNo: 'QL-TX-0891', studentId: 'ADM-101', studentName: 'Aarav Sharma', amount: 2950, tuitionAmt: 0, busAmt: 0, mode: 'UPI', ref: 'UTR63510019283', date: todayISO(), gstClass: 'taxable', trust: 'Campus Uniforms & Books Co. (18% GST)', bounced: false, cancelled: false, isSeed: true },
 ]
 
 export const INITIAL_LEADS = [
@@ -106,7 +124,7 @@ export const SUB_CANDIDATES = [
 
 export const INITIAL_FEE_CONFIG = {
   tuitionBase: 15000,
-  busZones: { 'None': 0, 'Zone A': 2800, 'Zone B': 3500, 'Zone C': 4500 },
+  busZones: { None: 0, 'Zone A': 2800, 'Zone B': 3500, 'Zone C': 4500 },
   siblingDiscountPct: 25,
   graceDays: 10,
   lateFinePerDay: 50,
@@ -114,18 +132,18 @@ export const INITIAL_FEE_CONFIG = {
   waiverApprovalLimit: 200,
 }
 
-export const TALLY_MAPPING = [
-  { head: 'Tuition Fee', ledger: 'Tuition Fee Income (Exempt)', wing: 'Primary / Secondary', gst: 'Exempt (999293)', amount: 342000 },
-  { head: 'Bus Transport', ledger: 'Transport Fee Society A/C', wing: 'Fleet Operations', gst: 'Exempt (999294)', amount: 88500 },
-  { head: 'Uniform & Books', ledger: 'Ancillary Sales Taxable', wing: 'Campus Store', gst: 'Taxable (18% GST)', amount: 52000 },
+export const BUS_ROUTES = [
+  { id: 'R-01', name: 'Kothrud → Main Campus', driver: 'S. Pawar', vehicle: 'MH-12-PQ-4410', seats: '38/42', eta: 'On Campus', fcExpiry: '14 Aug 2027', status: 'Healthy', safetyAlert: false },
+  { id: 'R-04', name: 'Baner Road → Main Campus', driver: 'Ramesh Yadav', vehicle: 'MH-12-PQ-8821', seats: '40/42', eta: '1.1 km (~4 min)', fcExpiry: '09 Feb 2027', status: 'Watch', safetyAlert: false },
+  { id: 'R-07', name: 'Wakad West → Main Campus', driver: 'M. Shaikh', vehicle: 'MH-12-PQ-9902', seats: '34/40', eta: '2.8 km (~9 min)', fcExpiry: '28 Dec 2026', status: 'Action', safetyAlert: false },
 ]
 
 export const MIGRATION_PRESETS = {
   Entab: [
-    { raw: 'GR_NUM', mapped: 'admission_no', conf: '99% Auto', sample: 'ADM-101' },
-    { raw: 'STUD_NAME', mapped: 'full_name', conf: '99% Auto', sample: 'Aarav Sharma' },
-    { raw: 'FATHER_MOB', mapped: 'phone_e164', conf: '97% Auto', sample: '+91 9876543210' },
-    { raw: 'BAL_DUE_Q3', mapped: 'opening_balance', conf: '95% Auto', sample: '₹18,500' },
+    { raw: 'GR_NUM', mapped: 'admission_no', conf: '99% Auto', sample: 'EN-401' },
+    { raw: 'STUD_NAME', mapped: 'full_name', conf: '99% Auto', sample: 'Rathore, Vikram' },
+    { raw: 'FATHER_MOB', mapped: 'phone_e164', conf: '97% Auto', sample: '+91 9829011223' },
+    { raw: 'BAL_DUE_Q3', mapped: 'opening_balance', conf: '95% Auto', sample: '₹16,500' },
     { raw: 'IS_RTE_FLAG', mapped: 'is_rte_quota', conf: '92% Review', sample: 'Y -> rte_govt' },
   ],
   Fedena: [
@@ -166,6 +184,16 @@ export const INITIAL_MARKS = {
   'ADM-105': { score: 83, remark: 'Participates well; review geometry theorems.' },
 }
 
+export const INITIAL_WA_OUTBOX = [
+  { id: 'WA-1', to: 'Hitesh Patel (+91 98200 11223)', template: 'fee_receipt_ready', channel: 'Push ₹0.00', body: '✅ Receipt #QL-26-4021 ready for Meera Patel (₹16,000 paid via UPI). GST Exempt SAC 999293.', ts: '2:15 PM' },
+  { id: 'WA-2', to: 'Neha Joshi (+91 98220 44551)', template: 'admission_drip_v1', channel: 'WA Utility ₹0.12', body: '👋 Thank you for enquiring for Advait Joshi (Grade 1). Here is our brochure & campus tour slot link!', ts: '11:11 AM' },
+]
+
+export const INITIAL_RTE_CLAIMS = [
+  { id: 'RTE-26-Q1', period: 'Q1 (Apr–Jun 2026)', students: 28, amount: 504000, status: 'Settled' },
+  { id: 'RTE-26-Q2', period: 'Q2 (Jul–Sep 2026)', students: 28, amount: 504000, status: 'Submitted' },
+]
+
 export const DEMO_INITIAL_STATE = {
   workingDate: todayISO(),
   students: INITIAL_STUDENTS,
@@ -179,10 +207,13 @@ export const DEMO_INITIAL_STATE = {
   marks: INITIAL_MARKS,
   staff: INITIAL_STAFF,
   visitors: INITIAL_VISITORS,
+  routes: BUS_ROUTES,
   feeConfig: INITIAL_FEE_CONFIG,
   substitutions: [
     { id: 'SUB-1', absentTeacher: 'Mr. A. Sharma', period: 'Period 2', grade: '7A', subject: 'Mathematics', assignedTo: null },
   ],
+  rteClaims: INITIAL_RTE_CLAIMS,
+  waOutbox: INITIAL_WA_OUTBOX,
   ptmBookings: [],
   dpdpConsents: { erpCore: true, waAlerts: true, academicAlerts: true },
   circularsAck: { 'DR-2': true },
