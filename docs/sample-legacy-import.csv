@@ -1,0 +1,9 @@
+GR#,Student Name,Class,Sec,F.Name,Mob 1,DOB,Pending Fee,Bus Zone,RTE,Cat
+ADM-101,Aarav Sharma,7,A,Rajesh Sharma,9876543210,14/05/2014,18500,Zone B,N,GEN
+ADM-102,Diya Sharma,3,B,Mr. Rajesh Sharma,+91 98765-43210,03-11-2018,14000,Zone B,N,GEN
+ADM-103,Vihaan Kulkarni,9,A,Suresh Kulkarni,9123456789,22/08/2012,0,Zone A,Y,EWS
+ADM-104,Ananya Iyer,5,C,Venkat Iyer,09845012345,19/01/2016,24500,Zone C,N,GEN
+ADM-105,Kabir Verma,10,B,Anil Verma,9988776655,09/07/2011,9200,None,N,OBC
+ADM-106,Meera Patel,1,A,Hitesh Patel,9820011223,12/12/2020,16000,Zone A,N,GEN
+ADM-107,Rohan Gupta,8,A,Manoj Gupta,9811122334,25/03/2013,31000,Zone C,N,GEN
+ADM-108,Zoya Khan,6,B,Tariq Khan,9765432109,01/09/2015,12500,Zone B,N,OBC

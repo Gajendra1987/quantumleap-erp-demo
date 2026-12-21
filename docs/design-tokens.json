@@ -1,0 +1,41 @@
+{
+  "$schema": "https://design-tokens.org/schema.json",
+  "brand": {
+    "name": "QuantumLeap",
+    "tagline": "Zero-Training School OS",
+    "primary": "#3730A3",
+    "primaryHover": "#312E81",
+    "primarySoft": "#EEF2FF"
+  },
+  "surface": {
+    "canvas": "#F8FAFC",
+    "card": "#FFFFFF",
+    "muted": "#F1F5F9",
+    "border": "#E2E8F0",
+    "textPrimary": "#0F172A",
+    "textSecondary": "#475569",
+    "textMuted": "#64748B"
+  },
+  "semantic": {
+    "success": { "fg": "#047857", "bg": "#ECFDF5", "border": "#A7F3D0" },
+    "warning": { "fg": "#B45309", "bg": "#FFFBEB", "border": "#FDE68A" },
+    "danger": { "fg": "#B91C1C", "bg": "#FEF2F2", "border": "#FECACA" },
+    "info": { "fg": "#1D4ED8", "bg": "#EFF6FF", "border": "#BFDBFE" }
+  },
+  "typography": {
+    "fontSans": "Inter, 'Noto Sans', system-ui, -apple-system, sans-serif",
+    "indicFallbackLineHeight": 1.5,
+    "numericVariant": "tabular-nums",
+    "locale": "en-IN",
+    "currency": "INR"
+  },
+  "density": {
+    "compact": { "rowHeightPx": 34, "cellPaddingX": 10, "fontSizePx": 12 },
+    "comfort": { "rowHeightPx": 48, "cellPaddingX": 16, "fontSizePx": 14 }
+  },
+  "i18n": {
+    "activeLocale": "en",
+    "futureExpansionHeadroomPct": 30,
+    "plannedLocales": ["hi", "mr", "ta", "te", "kn", "gu"]
+  }
+}

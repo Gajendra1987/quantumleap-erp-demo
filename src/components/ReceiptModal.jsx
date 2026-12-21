@@ -1,0 +1,93 @@
+import React, { useState } from 'react'
+import { X, Printer, MessageCircle, CheckCircle2, QrCode } from 'lucide-react'
+import { formatINR } from '../data/mockData'
+
+export default function ReceiptModal({ receipt, onClose, onNotify }) {
+  const [format, setFormat] = useState('a4')
+  if (!receipt) return null
+
+  const isTaxable = receipt.gstClass === 'taxable'
+  const baseAmt = isTaxable ? Math.round((receipt.amount / 1.18) * 100) / 100 : receipt.amount
+  const gstAmt = isTaxable ? receipt.amount - baseAmt : 0
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]" onClick={onClose}>
+      <div className={`w-full rounded-xl border border-slate-200 bg-white shadow-2xl overflow-hidden ${format === 'thermal' ? 'max-w-sm' : 'max-w-xl'}`} onClick={(e) => e.stopPropagation()}>
+        <div className="no-print flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+          <div className="flex items-center gap-2 text-xs font-medium">
+            <span className="text-slate-500">Format:</span>
+            <button onClick={() => setFormat('a4')} className={`rounded px-2.5 py-1 ${format === 'a4' ? 'bg-indigo-700 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>A4 / A5 PDF</button>
+            <button onClick={() => setFormat('thermal')} className={`rounded px-2.5 py-1 ${format === 'thermal' ? 'bg-indigo-700 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>80mm Thermal</button>
+          </div>
+          <button onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-slate-200"><X className="h-4 w-4" /></button>
+        </div>
+
+        <div className="p-6 space-y-4">
+          <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-indigo-700">{receipt.trust || 'Vidya Education Trust'}</p>
+              <h3 className="text-lg font-bold text-slate-900 mt-0.5">Fee Receipt #{receipt.receiptNo}</h3>
+              <p className="text-xs text-slate-500">Pune Main Campus (CBSE) · Date: {receipt.date}</p>
+            </div>
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border ${isTaxable ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {isTaxable ? 'TAXABLE · 18% GST' : 'GST EXEMPT · SAC 999293'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div><span className="text-slate-500">Student:</span> <strong className="text-slate-900">{receipt.studentName}</strong> ({receipt.studentId})</div>
+            <div className="text-right"><span className="text-slate-500">Mode:</span> <strong className="text-slate-900">{receipt.mode}</strong> · {receipt.ref}</div>
+          </div>
+
+          <div className="rounded-lg border border-slate-200 overflow-hidden">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 text-slate-500">
+                <tr>
+                  <th className="px-3 py-2 text-left font-medium">Description</th>
+                  <th className="px-3 py-2 text-right font-medium">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                <tr>
+                  <td className="px-3 py-2 text-slate-800">{isTaxable ? 'Uniform & Books Package (HSN 6209/4901)' : 'Term Tuition & Transport Fee (Core Education)'}</td>
+                  <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(baseAmt)}</td>
+                </tr>
+                {isTaxable && (
+                  <tr>
+                    <td className="px-3 py-2 text-slate-600">CGST (9%) + SGST (9%)</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatINR(gstAmt)}</td>
+                  </tr>
+                )}
+                <tr className="bg-slate-50 font-bold text-slate-900">
+                  <td className="px-3 py-2.5">Total Paid</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-sm">{formatINR(receipt.amount)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex items-center justify-between pt-2 text-[11px] text-slate-500">
+            <div className="flex items-center gap-2">
+              <div className="rounded border border-slate-200 p-1.5 bg-slate-50"><QrCode className="h-7 w-7 text-slate-700" /></div>
+              <span>Scan to verify receipt authenticity.<br />i18n-ready English template · Stored on R2</span>
+            </div>
+            <div className="text-right">
+              <div className="font-medium text-slate-700">Authorised Signatory</div>
+              <div>QuantumLeap School OS</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="no-print flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
+          <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+            <Printer className="h-3.5 w-3.5" /> Print PDF
+          </button>
+          <button onClick={() => { onNotify(`WhatsApp PDF receipt ${receipt.receiptNo} queued for parent mobile!`); onClose() }} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
+            <MessageCircle className="h-3.5 w-3.5" /> Send on WhatsApp
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
