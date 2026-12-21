@@ -1,27 +1,39 @@
 import React, { useState, useEffect } from 'react'
-import { WifiOff, Wifi, CheckCircle2, Moon, Send, Clock, UserCheck, BookOpen } from 'lucide-react'
+import { WifiOff, Wifi, CheckCircle2, Moon, Send, Clock, UserCheck, BookOpen, Plus } from 'lucide-react'
 import { SUB_CANDIDATES } from '../data/mockData'
 
-export default function TeacherView({ state, initialTab, onToggleAttendance, onSubmitAttendance, onAddDiary, onApproveLeave, onNotify }) {
+export default function TeacherView({
+  state, initialTab,
+  onToggleAttendance, onMarkAllPresent, onSubmitAttendance,
+  onAddDiary, onApproveLeave, onDeclineLeave,
+  onUpdateMark, onAddAbsenceSub, onAssignSub, onNotify
+}) {
   const [tab, setTab] = useState(initialTab || 'attendance')
+  const [classFilter, setClassFilter] = useState('7A')
   const [offlineMode, setOfflineMode] = useState(false)
   const [queuedCount, setQueuedCount] = useState(0)
+
   const [diaryTitle, setDiaryTitle] = useState('')
-  const [marks, setMarks] = useState({ 'ADM-101': 88, 'ADM-102': 94, 'ADM-103': 79, 'ADM-104': 91, 'ADM-105': 83 })
-  const [assignedSub, setAssignedSub] = useState(null)
+  const [diarySubject, setDiarySubject] = useState('Mathematics')
+  const [diaryConsent, setDiaryConsent] = useState(false)
+
+  const [examTerm, setExamTerm] = useState('Half-Yearly')
+  const [newAbsentTeacher, setNewAbsentTeacher] = useState('')
+  const [newAbsentPeriod, setNewAbsentPeriod] = useState('Period 3')
+  const [newAbsentGrade, setNewAbsentGrade] = useState('3B')
 
   useEffect(() => { if (initialTab) setTab(initialTab) }, [initialTab])
 
-  const grade7 = state.students.filter((s) => s.grade === '7')
-  const absentCount = grade7.filter((s) => s.status === 'A').length
+  const classStudents = state.students.filter((s) => s.active !== false && (classFilter === 'All' || `${s.grade}${s.sec}` === classFilter))
+  const absentCount = classStudents.filter((s) => s.status === 'A').length
 
   const handleSubmitAttendance = () => {
     if (offlineMode) {
-      setQueuedCount(grade7.length)
-      onNotify(`Saved ${grade7.length} rows locally in SQLite (Offline Queue). Turn off Offline Mode to sync!`)
+      setQueuedCount(classStudents.length)
+      onNotify(`Saved ${classStudents.length} rows locally in SQLite (Offline Queue). Turn off Offline Mode to sync!`)
     } else {
       setQueuedCount(0)
-      onSubmitAttendance(absentCount)
+      onSubmitAttendance(absentCount, classFilter)
     }
   }
 
@@ -30,7 +42,7 @@ export default function TeacherView({ state, initialTab, onToggleAttendance, onS
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900">Teacher & Academic Portal</h1>
-          <p className="text-xs text-slate-500">Grade 7A · 10-second offline attendance, Quiet Hours, NEP HPC & Auto-Substitution</p>
+          <p className="text-xs text-slate-500">10-sec offline attendance · Quiet Hours · Marks & NEP HPC · Auto-Substitution</p>
         </div>
         <div className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
           {[
@@ -46,21 +58,23 @@ export default function TeacherView({ state, initialTab, onToggleAttendance, onS
         </div>
       </div>
 
+      {/* ATTENDANCE */}
       {tab === 'attendance' && (
         <div className="max-w-2xl mx-auto rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-3">
-            <div>
-              <p className="text-sm font-bold text-slate-900">Grade 7A · Period 1 (Morning)</p>
-              <p className="text-[11px] text-slate-500">All default to <strong>Present (P)</strong> — tap only absentees</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900">
+                <option value="7A">Grade 7A</option>
+                <option value="3B">Grade 3B</option>
+                <option value="All">All Classes</option>
+              </select>
+              <button onClick={() => onMarkAllPresent(classFilter)} className="text-[11px] font-semibold text-indigo-700 hover:underline">Mark All Present</button>
             </div>
             <button
               onClick={() => {
                 const next = !offlineMode
                 setOfflineMode(next)
-                if (!next && queuedCount > 0) {
-                  setQueuedCount(0)
-                  onSubmitAttendance(absentCount)
-                }
+                if (!next && queuedCount > 0) { setQueuedCount(0); onSubmitAttendance(absentCount, classFilter) }
               }}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${offlineMode ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}
             >
@@ -70,30 +84,20 @@ export default function TeacherView({ state, initialTab, onToggleAttendance, onS
 
           {offlineMode && (
             <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 font-medium">
-              Zero classroom signal simulated — attendance writes to local SQLite queue {queuedCount > 0 ? `(${queuedCount} rows waiting)` : ''}.
+              Zero classroom signal simulated — attendance writes to local SQLite queue {queuedCount > 0 ? `(${queuedCount} waiting)` : ''}.
             </div>
           )}
 
           <div className="divide-y divide-slate-100">
-            {grade7.map((s) => (
+            {classStudents.map((s) => (
               <div key={s.id} className="flex items-center justify-between px-4 py-2.5 min-h-[52px]">
                 <div>
-                  <p className="text-sm font-semibold text-slate-900">{s.name}</p>
+                  <p className="text-sm font-semibold text-slate-900">{s.name} <span className="text-[11px] font-normal text-slate-400">· {s.grade}{s.sec}</span></p>
                   <p className="text-[11px] text-slate-500">{s.id}{s.leaveNote ? ` · ${s.leaveNote}` : ''}</p>
                 </div>
                 <div className="flex gap-1.5">
-                  {[
-                    ['P', 'bg-emerald-600 text-white border-emerald-600', 'Present'],
-                    ['A', 'bg-rose-600 text-white border-rose-600', 'Absent'],
-                    ['L', 'bg-amber-500 text-white border-amber-500', 'Leave'],
-                  ].map(([code, activeCls]) => (
-                    <button
-                      key={code}
-                      onClick={() => onToggleAttendance(s.id, code)}
-                      className={`h-10 w-10 rounded-lg border text-xs font-bold transition ${s.status === code ? activeCls : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'}`}
-                    >
-                      {code}
-                    </button>
+                  {[['P', 'bg-emerald-600 text-white border-emerald-600'], ['A', 'bg-rose-600 text-white border-rose-600'], ['L', 'bg-amber-500 text-white border-amber-500']].map(([code, cls]) => (
+                    <button key={code} onClick={() => onToggleAttendance(s.id, code)} className={`h-10 w-10 rounded-lg border text-xs font-bold transition ${s.status === code ? cls : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'}`}>{code}</button>
                   ))}
                 </div>
               </div>
@@ -101,9 +105,7 @@ export default function TeacherView({ state, initialTab, onToggleAttendance, onS
           </div>
 
           <div className="border-t border-slate-200 bg-slate-50 p-3.5 flex items-center justify-between gap-3">
-            <p className="text-xs text-slate-600">
-              <strong className="text-rose-700">{absentCount} Absent</strong> · Push → WhatsApp alert in &lt;60s
-            </p>
+            <p className="text-xs text-slate-600"><strong className="text-rose-700">{absentCount} Absent</strong> · Push → WA alert in &lt;60s</p>
             <button onClick={handleSubmitAttendance} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-800">
               <Send className="h-3.5 w-3.5" /> {offlineMode ? 'Save Offline' : 'Submit & Alert Parents'}
             </button>
@@ -111,39 +113,37 @@ export default function TeacherView({ state, initialTab, onToggleAttendance, onS
         </div>
       )}
 
+      {/* DIARY & LEAVES */}
       {tab === 'diary' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-7 space-y-3">
             <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-100 px-3.5 py-2 text-xs text-slate-700">
               <Moon className="h-4 w-4 text-indigo-600 shrink-0" />
-              <span><strong>Teacher Quiet Hours Active (6:00 PM – 8:00 AM):</strong> Your personal number is hidden. Parent replies are queued till morning.</span>
+              <span><strong>Teacher Quiet Hours Active (6:00 PM – 8:00 AM):</strong> Personal number hidden; parent replies queued till morning.</span>
             </div>
-
             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
-              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><BookOpen className="h-4 w-4 text-indigo-600" /> Post Homework / Circular</h2>
-              <div className="flex gap-2">
-                <input value={diaryTitle} onChange={(e) => setDiaryTitle(e.target.value)} placeholder="e.g. Science Chapter 5 worksheet (auto-compress photo <150 KB)" className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-600" />
-                <button
-                  onClick={() => { if (!diaryTitle.trim()) return; onAddDiary(diaryTitle); setDiaryTitle('') }}
-                  className="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800"
-                >
-                  Post
-                </button>
+              <h2 className="text-sm font-bold flex items-center gap-2"><BookOpen className="h-4 w-4 text-indigo-600" /> Post Homework / Circular</h2>
+              <div className="flex flex-wrap gap-2">
+                <select value={diarySubject} onChange={(e) => setDiarySubject(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs">
+                  {['Mathematics', 'Science', 'English', 'Social Studies', 'Notice'].map((s) => <option key={s}>{s}</option>)}
+                </select>
+                <input value={diaryTitle} onChange={(e) => setDiaryTitle(e.target.value)} placeholder="e.g. Science Ch.5 worksheet (auto-compress <150 KB)" className="flex-1 min-w-[200px] rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-600" />
+                <button onClick={() => { if (!diaryTitle.trim()) return; onAddDiary({ subject: diarySubject, title: diaryTitle.trim(), consentRequired: diaryConsent }); setDiaryTitle(''); setDiaryConsent(false) }} className="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800">Post</button>
               </div>
+              <label className="inline-flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer">
+                <input type="checkbox" checked={diaryConsent} onChange={(e) => setDiaryConsent(e.target.checked)} /> Require parent acknowledgement / consent checkbox
+              </label>
             </div>
-
             <div className="space-y-2.5">
               {state.diary.map((d) => (
                 <div key={d.id} className="rounded-xl border border-slate-200 bg-white p-4 flex items-center justify-between">
                   <div>
                     <span className="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">{d.subject}</span>
+                    {d.consentRequired && <span className="ml-1.5 rounded bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Consent Req.</span>}
                     <p className="text-sm font-semibold text-slate-900 mt-1">{d.title}</p>
                     <p className="text-[11px] text-slate-500">{d.meta}</p>
                   </div>
-                  <div className="text-right">
-                    <p className="text-sm font-bold tabular-nums text-emerald-700">{d.ack}/{d.total}</p>
-                    <p className="text-[10px] text-slate-400">Read receipts</p>
-                  </div>
+                  <div className="text-right"><p className="text-sm font-bold tabular-nums text-emerald-700">{d.ack}/{d.total}</p><p className="text-[10px] text-slate-400">Read receipts</p></div>
                 </div>
               ))}
             </div>
@@ -153,15 +153,17 @@ export default function TeacherView({ state, initialTab, onToggleAttendance, onS
             <h2 className="text-sm font-bold text-slate-900">Parent Leave Requests</h2>
             {state.leaves.map((lv) => (
               <div key={lv.id} className="rounded-lg border border-slate-200 p-3 space-y-2 bg-slate-50/50">
-                <div className="flex justify-between text-xs">
-                  <strong className="text-slate-900">{lv.studentName}</strong>
-                  <span className="text-slate-500">{lv.dates}</span>
-                </div>
+                <div className="flex justify-between text-xs"><strong>{lv.studentName}</strong><span className="text-slate-500">{lv.dates}</span></div>
                 <p className="text-xs text-slate-600">{lv.reason}</p>
                 {lv.status === 'pending' ? (
-                  <button onClick={() => onApproveLeave(lv.id)} className="w-full rounded-md bg-emerald-600 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">1-Tap Approve (Auto-marks L)</button>
+                  <div className="flex gap-2">
+                    <button onClick={() => onApproveLeave(lv.id)} className="flex-1 rounded-md bg-emerald-600 py-1.5 text-xs font-semibold text-white">Approve (Marks L)</button>
+                    <button onClick={() => onDeclineLeave(lv.id)} className="flex-1 rounded-md border border-slate-300 bg-white py-1.5 text-xs font-semibold text-slate-700">Decline</button>
+                  </div>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" /> Approved — synced to attendance</span>
+                  <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${lv.status === 'approved' ? 'text-emerald-700' : 'text-rose-700'}`}>
+                    <CheckCircle2 className="h-3.5 w-3.5" /> {lv.status === 'approved' ? 'Approved — synced as L' : 'Declined'}
+                  </span>
                 )}
               </div>
             ))}
@@ -169,41 +171,36 @@ export default function TeacherView({ state, initialTab, onToggleAttendance, onS
         </div>
       )}
 
+      {/* MARKS & NEP HPC */}
       {tab === 'marks' && (
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">Excel-Style Marks Entry & NEP 2020 HPC Snippet</h2>
-              <p className="text-[11px] text-slate-500">Half-Yearly Mathematics (Max: 100) · Supports paste from Excel</p>
+          <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">Marks Grid & NEP 2020 HPC Remarks</h2>
+                <p className="text-[11px] text-slate-500">Edit scores & qualitative remarks inline</p>
+              </div>
+              <select value={examTerm} onChange={(e) => setExamTerm(e.target.value)} className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold">
+                <option>Periodic Test 1</option><option>Half-Yearly</option><option>Annual Exam</option>
+              </select>
             </div>
-            <button onClick={() => onNotify('Report card PDFs queued for overnight Cloudflare R2 pre-render!')} className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-800">Lock & Pre-Render PDFs</button>
+            <button onClick={() => onNotify(`${examTerm} report cards queued for overnight Cloudflare R2 pre-render!`)} className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-800">Lock & Pre-Render PDFs</button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                <tr>
-                  <th className="px-4 py-2">Student</th>
-                  <th className="px-4 py-2">Score (/100)</th>
-                  <th className="px-4 py-2">CBSE Grade</th>
-                  <th className="px-4 py-2">NEP 360° Holistic Tag</th>
-                </tr>
+                <tr><th className="px-4 py-2">Student</th><th className="px-4 py-2">Score (/100)</th><th className="px-4 py-2">Grade</th><th className="px-4 py-2">NEP 360° Holistic Remark (Editable)</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {state.students.slice(0, 5).map((s) => {
-                  const sc = marks[s.id] ?? 80
-                  const grade = sc >= 91 ? 'A1' : sc >= 81 ? 'A2' : sc >= 71 ? 'B1' : 'B2'
+                  const m = state.marks[s.id] || { score: 80, remark: '' }
+                  const g = m.score >= 91 ? 'A1' : m.score >= 81 ? 'A2' : m.score >= 71 ? 'B1' : 'B2'
                   return (
                     <tr key={s.id}>
                       <td className="px-4 py-2 font-semibold text-slate-900">{s.name}</td>
-                      <td className="px-4 py-2">
-                        <input
-                          type="number" min={0} max={100} value={sc}
-                          onChange={(e) => setMarks({ ...marks, [s.id]: Math.min(100, Math.max(0, Number(e.target.value))) })}
-                          className="w-20 rounded border border-slate-300 px-2 py-1 font-bold tabular-nums focus:border-indigo-600 outline-none"
-                        />
-                      </td>
-                      <td className="px-4 py-2 font-bold text-indigo-700">{grade}</td>
-                      <td className="px-4 py-2 text-slate-600">Strong problem-solver · Collaborative peer learner (EN Voice-Note ready)</td>
+                      <td className="px-4 py-2"><input type="number" min={0} max={100} value={m.score} onChange={(e) => onUpdateMark(s.id, { ...m, score: Math.min(100, Math.max(0, Number(e.target.value))) })} className="w-20 rounded border border-slate-300 px-2 py-1 font-bold tabular-nums" /></td>
+                      <td className="px-4 py-2 font-bold text-indigo-700">{g}</td>
+                      <td className="px-4 py-2"><input value={m.remark} onChange={(e) => onUpdateMark(s.id, { ...m, remark: e.target.value })} className="w-full rounded border border-slate-200 px-2.5 py-1 text-slate-700 focus:border-indigo-500 outline-none" /></td>
                     </tr>
                   )
                 })}
@@ -213,28 +210,37 @@ export default function TeacherView({ state, initialTab, onToggleAttendance, onS
         </div>
       )}
 
+      {/* AUTO-SUBSTITUTION */}
       {tab === 'subs' && (
-        <div className="max-w-xl rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-          <div className="flex items-start justify-between">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><Clock className="h-4 w-4 text-amber-600" /> Morning Auto-Substitution Engine</h2>
-              <p className="text-xs text-slate-500">Mr. A. Sharma marked sick leave at 7:15 AM · Period 2 — Grade 7A Mathematics</p>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 space-y-3 h-fit">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><Plus className="h-4 w-4 text-indigo-600" /> Log Teacher Absence</h2>
+            <input value={newAbsentTeacher} onChange={(e) => setNewAbsentTeacher(e.target.value)} placeholder="Teacher name (e.g. Mrs. Meena Joshi)" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs" />
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <select value={newAbsentPeriod} onChange={(e) => setNewAbsentPeriod(e.target.value)} className="rounded border border-slate-300 px-2 py-2 bg-white">{['Period 1','Period 2','Period 3','Period 4','Period 5'].map((p) => <option key={p}>{p}</option>)}</select>
+              <select value={newAbsentGrade} onChange={(e) => setNewAbsentGrade(e.target.value)} className="rounded border border-slate-300 px-2 py-2 bg-white">{['7A','3B','8A','5C'].map((g) => <option key={g}>{g}</option>)}</select>
             </div>
+            <button onClick={() => { if (!newAbsentTeacher.trim()) return; onAddAbsenceSub({ absentTeacher: newAbsentTeacher.trim(), period: newAbsentPeriod, grade: newAbsentGrade, subject: 'Science' }); setNewAbsentTeacher('') }} className="w-full rounded-lg bg-indigo-700 py-2 text-xs font-bold text-white">Find Free Substitutes</button>
           </div>
-          <div className="space-y-2.5">
-            {SUB_CANDIDATES.map((t) => (
-              <div key={t.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">{t.name} <span className="text-xs font-normal text-slate-500">· {t.subject}</span></p>
-                  <p className="text-[11px] text-slate-500">{t.load} · <span className={t.free ? 'text-emerald-700 font-semibold' : 'text-rose-700'}>{t.match}</span></p>
+
+          <div className="lg:col-span-7 space-y-3">
+            {state.substitutions.map((sub) => (
+              <div key={sub.id} className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900 flex items-center gap-2"><Clock className="h-4 w-4 text-amber-600" /> {sub.absentTeacher} — {sub.period} ({sub.grade} {sub.subject})</p>
+                    <p className="text-[11px] text-slate-500">{sub.assignedTo ? `Covered by ${sub.assignedTo}` : 'Unassigned — auto-ranked free teachers below'}</p>
+                  </div>
+                  {sub.assignedTo && <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">Assigned ✓</span>}
                 </div>
-                <button
-                  disabled={!t.free}
-                  onClick={() => { setAssignedSub(t.name); onNotify(`Assigned ${t.name} to Grade 7A Period 2 & sent push notification!`) }}
-                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold ${assignedSub === t.name ? 'bg-emerald-600 text-white' : t.free ? 'bg-indigo-700 text-white hover:bg-indigo-800' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}`}
-                >
-                  <UserCheck className="h-3.5 w-3.5" /> {assignedSub === t.name ? 'Assigned' : 'Assign'}
-                </button>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {SUB_CANDIDATES.map((t) => (
+                    <button key={t.id} disabled={!t.free} onClick={() => onAssignSub(sub.id, t.name)} className={`rounded-lg border p-2.5 text-left text-xs transition ${sub.assignedTo === t.name ? 'border-emerald-600 bg-emerald-50' : t.free ? 'border-slate-200 hover:border-indigo-400' : 'border-slate-100 bg-slate-50 opacity-50 cursor-not-allowed'}`}>
+                      <p className="font-bold text-slate-900">{t.name}</p>
+                      <p className="text-[10px] text-slate-500">{t.match}</p>
+                    </button>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
