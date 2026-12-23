@@ -64,7 +64,7 @@ export const PERSONAS = [
   { id: 'principal', label: 'Principal', role: 'Academic Director', module: 'principal', defaultDensity: 'comfort', desc: 'Campus pulse, KPIs & reports' },
   { id: 'accountant', label: 'Accountant', role: 'Head Accountant', module: 'finance', defaultDensity: 'compact', desc: 'F8 counter, Students, GST & Tally' },
   { id: 'counsellor', label: 'Counsellor', role: 'Admissions Head', module: 'crm', defaultDensity: 'comfort', desc: 'New enquiry, drips, KYC & enrol' },
-  { id: 'teacher', label: 'Teacher', role: 'Grade 7A Class Teacher', module: 'teacher', defaultDensity: 'comfort', desc: '10-sec attendance, KPIs & marks' },
+  { id: 'teacher', label: 'Teacher', role: 'Mrs. Sunita Verma (7A, 3B)', module: 'teacher', defaultDensity: 'comfort', desc: 'Attendance, My KPIs, My Classes & marks' },
   { id: 'parent', label: 'Parent', role: 'Rajesh Sharma (2 Kids)', module: 'parent', defaultDensity: 'comfort', desc: '1-tap UPI, HPC report, bus & DPDP' },
 ]
 
@@ -235,17 +235,79 @@ export const STUDENT_KPI_META = {
 
 // 3-Horizon Teacher KPI Profiles (fair value-add focus, NOT punitive raw scores!)
 export const TEACHER_KPI_DATA = [
-  { id: 'TK-1', name: 'Mrs. Sunita Verma', dept: 'Mathematics (PGT)', expYrs: 11, short: { attOnTime: 100, marksSlaHrs: 18, hwFeedbackPct: 96, subFairness: '3 / mo', trend: [92, 94, 96, 98] }, medium: { syllabusPct: 94, ptmPct: 95, parentNps: 78, classDelta: +4.8, trend: [86, 89, 92, 94] }, long: { valueAddPts: +5.4, years: [84, 89, 94], pdHours: 48, tetVerified: true, retentionProb: '96%' }, tier: 'Exemplary' },
-  { id: 'TK-2', name: 'Ms. Kavita Rao', dept: 'Mathematics (TGT)', expYrs: 6, short: { attOnTime: 98, marksSlaHrs: 22, hwFeedbackPct: 93, subFairness: '4 / mo', trend: [89, 91, 93, 95] }, medium: { syllabusPct: 91, ptmPct: 92, parentNps: 74, classDelta: +3.9, trend: [83, 86, 89, 91] }, long: { valueAddPts: +4.6, years: [80, 86, 91], pdHours: 42, tetVerified: true, retentionProb: '93%' }, tier: 'Exemplary' },
-  { id: 'TK-3', name: 'Mr. Sandeep Joshi', dept: 'Physics (PGT)', expYrs: 8, short: { attOnTime: 94, marksSlaHrs: 30, hwFeedbackPct: 86, subFairness: '5 / mo', trend: [86, 85, 88, 89] }, medium: { syllabusPct: 88, ptmPct: 87, parentNps: 66, classDelta: +2.1, trend: [82, 84, 86, 88] }, long: { valueAddPts: +2.8, years: [82, 85, 88], pdHours: 34, tetVerified: true, retentionProb: '89%' }, tier: 'On Track' },
-  { id: 'TK-4', name: 'Mrs. Pooja Sen', dept: 'English (TGT)', expYrs: 5, short: { attOnTime: 86, marksSlaHrs: 44, hwFeedbackPct: 79, subFairness: '7 / mo (High)', trend: [84, 82, 79, 80] }, medium: { syllabusPct: 78, ptmPct: 81, parentNps: 54, classDelta: -0.6, trend: [82, 80, 79, 78] }, long: { valueAddPts: +0.4, years: [79, 78, 78], pdHours: 16, tetVerified: true, retentionProb: '76%' }, tier: 'Coaching Needed' },
-  { id: 'TK-5', name: 'Mr. R. Kulkarni', dept: 'Social Studies (TGT)', expYrs: 4, short: { attOnTime: 82, marksSlaHrs: 49, hwFeedbackPct: 74, subFairness: '6 / mo', trend: [79, 78, 76, 75] }, medium: { syllabusPct: 74, ptmPct: 76, parentNps: 48, classDelta: -1.4, trend: [79, 77, 75, 74] }, long: { valueAddPts: -0.8, years: [76, 75, 74], pdHours: 12, tetVerified: false, retentionProb: '71%' }, tier: 'Needs Support' },
+  {
+    id: 'TK-1', name: 'Mrs. Sunita Verma', dept: 'Mathematics (PGT)', subject: 'Mathematics', expYrs: 11,
+    homeroom: '7A', assignedClasses: ['7A', '3B'],
+    short: { attOnTime: 100, marksSlaHrs: 18, hwFeedbackPct: 96, subFairness: '3 / mo', trend: [92, 94, 96, 98], labels: ['Wk 1', 'Wk 2', 'Wk 3', 'Wk 4'], target: 95 },
+    medium: { syllabusPct: 94, ptmPct: 95, parentNps: 78, classDelta: +4.8, trend: [86, 89, 92, 94], labels: ['Q1', 'Q2', 'Q3', 'Now'], target: 90 },
+    long: { valueAddPts: +5.4, years: [84, 89, 94], labels: ['2024', '2025', '2026'], pdHours: 48, tetVerified: true, retentionProb: '96%', target: 90 },
+    tips: [
+      { id: 't1-1', horizon: 'short', title: 'Keep morning attendance streak', detail: '100% submitted before 8:25 AM — maintain via offline tap mode.', impact: '+2% SLA buffer' },
+      { id: 't1-2', horizon: 'medium', title: 'Close 2% gap on 3B Maths mastery', detail: 'Pair top-quartile 7A peer mentors with 2 watch-list learners.', impact: '+3.1 pts delta' },
+      { id: 't1-3', horizon: 'long', title: 'Finish final 2 NEP PD hours', detail: '1 DIKSHA micro-module completes your 50-hr annual UDISE+ goal.', impact: '50/50 PD hrs' },
+    ],
+    tier: 'Exemplary',
+  },
+  {
+    id: 'TK-2', name: 'Ms. Kavita Rao', dept: 'Mathematics (TGT)', subject: 'Mathematics', expYrs: 6,
+    homeroom: '3B', assignedClasses: ['3B', '7A'],
+    short: { attOnTime: 98, marksSlaHrs: 22, hwFeedbackPct: 93, subFairness: '4 / mo', trend: [89, 91, 93, 95], labels: ['Wk 1', 'Wk 2', 'Wk 3', 'Wk 4'], target: 95 },
+    medium: { syllabusPct: 91, ptmPct: 92, parentNps: 74, classDelta: +3.9, trend: [83, 86, 89, 91], labels: ['Q1', 'Q2', 'Q3', 'Now'], target: 90 },
+    long: { valueAddPts: +4.6, years: [80, 86, 91], labels: ['2024', '2025', '2026'], pdHours: 42, tetVerified: true, retentionProb: '93%', target: 90 },
+    tips: [
+      { id: 't2-1', horizon: 'short', title: 'Shave 4 hrs off Marks SLA', detail: 'Use bulk CSV paste after unit quizzes to beat the 18-hr benchmark.', impact: '18h SLA' },
+      { id: 't2-2', horizon: 'medium', title: 'Add parent micro-updates for Watch students', detail: 'Send 1 WA check-in per fortnight for students with negative delta.', impact: '+6 Parent NPS' },
+      { id: 't2-3', horizon: 'long', title: 'Complete 8 remaining PD hours', detail: 'Target competency-based question design workshop.', impact: '50/50 PD hrs' },
+    ],
+    tier: 'Exemplary',
+  },
+  {
+    id: 'TK-3', name: 'Mr. Sandeep Joshi', dept: 'Physics (PGT)', subject: 'Science', expYrs: 8,
+    homeroom: null, assignedClasses: ['7A'],
+    short: { attOnTime: 94, marksSlaHrs: 30, hwFeedbackPct: 86, subFairness: '5 / mo', trend: [86, 85, 88, 89], labels: ['Wk 1', 'Wk 2', 'Wk 3', 'Wk 4'], target: 95 },
+    medium: { syllabusPct: 88, ptmPct: 87, parentNps: 66, classDelta: +2.1, trend: [82, 84, 86, 88], labels: ['Q1', 'Q2', 'Q3', 'Now'], target: 90 },
+    long: { valueAddPts: +2.8, years: [82, 85, 88], labels: ['2024', '2025', '2026'], pdHours: 34, tetVerified: true, retentionProb: '89%', target: 90 },
+    tips: [
+      { id: 't3-1', horizon: 'short', title: 'Bring HW feedback above 90%', detail: 'Batch quick audio/tag feedback on Friday lab sheets.', impact: '+5% feedback' },
+      { id: 't3-2', horizon: 'medium', title: 'Recover 2% syllabus pace', detail: 'Use 1 flipped-video recap before the next practical period.', impact: '90% target' },
+      { id: 't3-3', horizon: 'long', title: 'Log 16 PD hrs before March', detail: 'Lab safety & NEP HPC rubric training count toward UDISE+.', impact: '50/50 PD hrs' },
+    ],
+    tier: 'On Track',
+  },
+  {
+    id: 'TK-4', name: 'Mrs. Pooja Sen', dept: 'English (TGT)', subject: 'English', expYrs: 5,
+    homeroom: null, assignedClasses: ['7A', '3B'],
+    short: { attOnTime: 86, marksSlaHrs: 44, hwFeedbackPct: 79, subFairness: '7 / mo (High)', trend: [84, 82, 79, 80], labels: ['Wk 1', 'Wk 2', 'Wk 3', 'Wk 4'], target: 95 },
+    medium: { syllabusPct: 78, ptmPct: 81, parentNps: 54, classDelta: -0.6, trend: [82, 80, 79, 78], labels: ['Q1', 'Q2', 'Q3', 'Now'], target: 90 },
+    long: { valueAddPts: +0.4, years: [79, 78, 78], labels: ['2024', '2025', '2026'], pdHours: 16, tetVerified: true, retentionProb: '76%', target: 90 },
+    tips: [
+      { id: 't4-1', horizon: 'short', title: 'Request substitution rebalancing', detail: '7 subs/mo is above peer cap (4/mo) — flag in Auto-Substitution.', impact: '-3 hrs load' },
+      { id: 't4-2', horizon: 'medium', title: 'Use template remarks for essays', detail: 'Cuts marks SLA from 44h to <24h and stabilizes parent NPS.', impact: '-20h SLA' },
+      { id: 't4-3', horizon: 'long', title: 'Pair with a Peer Mentor', detail: 'Monthly 30-min co-planning to lift student reading delta positive.', impact: '+2.0 pts delta' },
+    ],
+    tier: 'Coaching Needed',
+  },
+  {
+    id: 'TK-5', name: 'Mr. R. Kulkarni', dept: 'Social Studies (TGT)', subject: 'Social Studies', expYrs: 4,
+    homeroom: null, assignedClasses: ['7A'],
+    short: { attOnTime: 82, marksSlaHrs: 49, hwFeedbackPct: 74, subFairness: '6 / mo', trend: [79, 78, 76, 75], labels: ['Wk 1', 'Wk 2', 'Wk 3', 'Wk 4'], target: 95 },
+    medium: { syllabusPct: 74, ptmPct: 76, parentNps: 48, classDelta: -1.4, trend: [79, 77, 75, 74], labels: ['Q1', 'Q2', 'Q3', 'Now'], target: 90 },
+    long: { valueAddPts: -0.8, years: [76, 75, 74], labels: ['2024', '2025', '2026'], pdHours: 12, tetVerified: false, retentionProb: '71%', target: 90 },
+    tips: [
+      { id: 't5-1', horizon: 'short', title: 'Enable 8:20 AM push reminder', detail: 'Lifts on-time attendance submission from 82% toward 95%.', impact: '+13% SLA' },
+      { id: 't5-2', horizon: 'medium', title: 'Check in with 2 high-risk 7A students', detail: 'Short 5-min recap call with parents improves term retention.', impact: '+2.2 pts delta' },
+      { id: 't5-3', horizon: 'long', title: 'Upload TET certificate & plan PD track', detail: 'Unlocks compliance check and structured NEP growth plan.', impact: 'UDISE+ ready' },
+    ],
+    tier: 'Needs Support',
+  },
 ]
 
 export const DEMO_INITIAL_STATE = {
   brand: DEFAULT_BRAND,
   workingDate: todayISO(),
   publishedTerms: ['PT-1'],
+  teacherGoals: {},
+  customTeacherGoals: {},
   students: INITIAL_STUDENTS,
   waivers: INITIAL_WAIVERS,
   receipts: INITIAL_RECEIPTS,

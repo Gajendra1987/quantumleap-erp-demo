@@ -1,15 +1,20 @@
 import React, { useState, useEffect } from 'react'
 import { WifiOff, Wifi, CheckCircle2, Moon, Send, Clock, UserCheck, BookOpen, Plus } from 'lucide-react'
 import { SUB_CANDIDATES } from '../data/mockData'
+import TeacherKpiPanel from './TeacherKpiPanel'
 
 export default function TeacherView({
   state, initialTab,
   onToggleAttendance, onMarkAllPresent, onSubmitAttendance,
   onAddDiary, onApproveLeave, onDeclineLeave,
-  onUpdateMark, onAddAbsenceSub, onAssignSub, onNotify
+  onUpdateMark, onAddAbsenceSub, onAssignSub,
+  onOpenStudent360, onOpenHpc, onSendCheckIn, onToggleGoal, onAddCustomGoal,
+  onNotify
 }) {
   const [tab, setTab] = useState(initialTab || 'attendance')
   const [classFilter, setClassFilter] = useState('7A')
+  const [activeTeacherId, setActiveTeacherId] = useState('TK-1')
+  const [kpiClassFilter, setKpiClassFilter] = useState('All')
   const [offlineMode, setOfflineMode] = useState(false)
   const [queuedCount, setQueuedCount] = useState(0)
 
@@ -50,6 +55,8 @@ export default function TeacherView({
             ['diary', 'Diary & Leaves'],
             ['marks', 'Marks & NEP HPC'],
             ['subs', 'Auto-Substitution'],
+            ['my-kpi', 'My KPIs'],
+            ['class-kpi', 'My Classes KPIs'],
           ].map(([k, label]) => (
             <button key={k} onClick={() => setTab(k)} className={`rounded-md px-3 py-1.5 font-medium transition ${tab === k ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
               {label}
@@ -245,6 +252,41 @@ export default function TeacherView({
             ))}
           </div>
         </div>
+      )}
+      {/* TEACHER SELF KPI VIEW */}
+      {tab === 'my-kpi' && (
+        <TeacherKpiPanel
+          mode="self"
+          state={state}
+          teacherId={activeTeacherId}
+          onChangeTeacher={(id) => { setActiveTeacherId(id); setKpiClassFilter('All') }}
+          selectedClass={kpiClassFilter}
+          onChangeClass={setKpiClassFilter}
+          onSwitchToMyClasses={(cls) => { setKpiClassFilter(cls); setTab('class-kpi') }}
+          onOpenStudent360={onOpenStudent360}
+          onOpenHpc={onOpenHpc}
+          onSendCheckIn={onSendCheckIn}
+          onToggleGoal={onToggleGoal}
+          onAddCustomGoal={onAddCustomGoal}
+        />
+      )}
+
+      {/* MY CLASSES STUDENT KPI VIEW */}
+      {tab === 'class-kpi' && (
+        <TeacherKpiPanel
+          mode="students"
+          state={state}
+          teacherId={activeTeacherId}
+          onChangeTeacher={(id) => { setActiveTeacherId(id); setKpiClassFilter('All') }}
+          selectedClass={kpiClassFilter}
+          onChangeClass={setKpiClassFilter}
+          onSwitchToMyClasses={(cls) => setKpiClassFilter(cls)}
+          onOpenStudent360={onOpenStudent360}
+          onOpenHpc={onOpenHpc}
+          onSendCheckIn={onSendCheckIn}
+          onToggleGoal={onToggleGoal}
+          onAddCustomGoal={onAddCustomGoal}
+        />
       )}
     </div>
   )

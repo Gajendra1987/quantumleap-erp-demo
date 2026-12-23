@@ -357,6 +357,7 @@ export default function App() {
           {activeModule === 'kpis' && (
             <KpiView
               state={state} density={density}
+              onOpenTeacherSelf={() => navigate('teacher', 'my-kpi')}
               onOpenStudent360={setStudent360}
               onOpenHpc={(s) => openHpc(s)}
               onSendCheckIn={(s, horizon) => {
@@ -427,6 +428,37 @@ export default function App() {
               onUpdateMark={(sid, val) => setState((p) => ({ ...p, marks: { ...p.marks, [sid]: val } }))}
               onAddAbsenceSub={(data) => { setState((p) => ({ ...p, substitutions: [{ id: `SUB-${Date.now()}`, ...data, assignedTo: null }, ...p.substitutions] })); notify(`Logged absence for ${data.absentTeacher}!`) }}
               onAssignSub={(subId, name) => { setState((p) => ({ ...p, substitutions: p.substitutions.map((x) => (x.id === subId ? { ...x, assignedTo: name } : x)), auditLogs: withAudit(p, 'Principal', `Assigned substitute ${name}`), waOutbox: withWa(p, name, 'substitution_assigned', 'Push ₹0.00', `📚 Substitution period assigned. Tap to view lesson plan.`) })); notify(`Assigned ${name} & pushed alert!`) }}
+              onOpenStudent360={setStudent360}
+              onOpenHpc={(s) => openHpc(s)}
+              onSendCheckIn={(s, horizon, teacherName) => {
+                setState((p) => ({
+                  ...p,
+                  waOutbox: withWa(p, `${s.guardian} (${s.phone})`, `kpi_checkin_${horizon}`, 'Push → WA ₹0.12', `📈 Academic Check-In (${horizon}-term) from ${teacherName}: Quick update on ${s.name}'s progress. Reply to book a 5-min call.`),
+                  auditLogs: withAudit(p, teacherName, `Sent ${horizon}-term KPI check-in to ${s.guardian}`),
+                }))
+                notify(`Check-in sent to ${s.name}'s parent from ${teacherName}!`)
+              }}
+              onToggleGoal={(goalId, title, teacherName) => {
+                setState((p) => {
+                  const nextDone = !(p.teacherGoals && p.teacherGoals[goalId])
+                  return {
+                    ...p,
+                    teacherGoals: { ...(p.teacherGoals || {}), [goalId]: nextDone },
+                    auditLogs: withAudit(p, teacherName, `${nextDone ? 'Completed' : 'Reopened'} KPI goal: ${title}`),
+                  }
+                })
+                notify('Updated your personal KPI goal!')
+              }}
+              onAddCustomGoal={(tid, title) => {
+                setState((p) => ({
+                  ...p,
+                  customTeacherGoals: {
+                    ...(p.customTeacherGoals || {}),
+                    [tid]: [...((p.customTeacherGoals && p.customTeacherGoals[tid]) || []), { id: `cg-${Date.now()}`, title }],
+                  },
+                }))
+                notify('Added personal trend goal!')
+              }}
               onNotify={notify}
             />
           )}

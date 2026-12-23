@@ -21,6 +21,8 @@ export default function CommandPalette({ open, onClose, students, onNavigate, on
     { id: 'act-f9', label: 'Open Daybook (F9)', hint: 'Daily totals', icon: IndianRupee, run: () => onNavigate('finance', 'daybook') },
     { id: 'act-tally', label: 'Sync to Tally Prime XML', hint: 'Variance check', icon: ShieldCheck, run: () => onNavigate('finance', 'tally') },
     { id: 'act-att', label: 'Take 10-Sec Attendance', hint: 'Grade 7A', icon: BookOpen, run: () => onNavigate('teacher', 'attendance') },
+    { id: 'act-mykpi', label: 'Teacher: My KPIs & Trend', hint: 'Self-coaching', icon: Users, run: () => onNavigate('teacher', 'my-kpi') },
+    { id: 'act-clskpi', label: 'Teacher: My Classes KPIs', hint: 'All taught classes', icon: Users, run: () => onNavigate('teacher', 'class-kpi') },
     { id: 'act-trustee', label: 'Trustee Command Center', hint: 'Aging & digest', icon: LayoutDashboard, run: () => onNavigate('trustee') },
     { id: 'act-reports', label: 'Reports & Marksheets', hint: 'Bulk register & CSV', icon: BookOpen, run: () => onNavigate('reports') },
     { id: 'act-kpis', label: 'Student & Teacher KPIs', hint: 'Short/Med/Long term', icon: Users, run: () => onNavigate('kpis') },
