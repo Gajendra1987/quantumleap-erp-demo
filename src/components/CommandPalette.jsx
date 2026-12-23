@@ -22,6 +22,8 @@ export default function CommandPalette({ open, onClose, students, onNavigate, on
     { id: 'act-tally', label: 'Sync to Tally Prime XML', hint: 'Variance check', icon: ShieldCheck, run: () => onNavigate('finance', 'tally') },
     { id: 'act-att', label: 'Take 10-Sec Attendance', hint: 'Grade 7A', icon: BookOpen, run: () => onNavigate('teacher', 'attendance') },
     { id: 'act-trustee', label: 'Trustee Command Center', hint: 'Aging & digest', icon: LayoutDashboard, run: () => onNavigate('trustee') },
+    { id: 'act-reports', label: 'Reports & Marksheets', hint: 'Bulk register & CSV', icon: BookOpen, run: () => onNavigate('reports') },
+    { id: 'act-kpis', label: 'Student & Teacher KPIs', hint: 'Short/Med/Long term', icon: Users, run: () => onNavigate('kpis') },
     { id: 'act-crm', label: 'Admissions & Growth CRM', hint: 'Enquiry funnel', icon: Users, run: () => onNavigate('crm') },
     { id: 'act-mig', label: '48-Hr AI Migration Studio', hint: 'Entab / Fedena', icon: Rocket, run: () => onNavigate('ops', 'migration') },
   ].filter((a) => !q || a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))

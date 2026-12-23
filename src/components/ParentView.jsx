@@ -38,6 +38,7 @@ export default function ParentView({ state, onPaySiblings, onAckCircular, onSubm
       <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-700 to-indigo-900 p-4 text-white shadow-sm">
         <div className="flex items-start justify-between">
           <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-indigo-100/90 mb-1">{state.brand?.schoolName || 'QuantumLeap School'}</p>
             <div className="flex gap-1 mb-1">
               <button onClick={() => setPayScope('combined')} className={`rounded px-2 py-0.5 text-[10px] font-semibold ${payScope === 'combined' ? 'bg-white text-indigo-900' : 'bg-white/15 text-indigo-100'}`}>Both Kids</button>
               <button onClick={() => setPayScope('single')} className={`rounded px-2 py-0.5 text-[10px] font-semibold ${payScope === 'single' ? 'bg-white text-indigo-900' : 'bg-white/15 text-indigo-100'}`}>{current?.name.split(' ')[0]} Only</button>

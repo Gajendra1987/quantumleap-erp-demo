@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { X, Printer, MessageCircle, CheckCircle2, QrCode } from 'lucide-react'
 import { formatINR } from '../data/mockData'
 
-export default function ReceiptModal({ receipt, onClose, onNotify }) {
+export default function ReceiptModal({ receipt, brand, onClose, onNotify }) {
   const [format, setFormat] = useState('a4')
   if (!receipt) return null
 
@@ -26,9 +26,9 @@ export default function ReceiptModal({ receipt, onClose, onNotify }) {
         <div className="p-6 space-y-4">
           <div className="flex items-start justify-between border-b border-slate-200 pb-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-indigo-700">{receipt.trust || 'Vidya Education Trust'}</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-indigo-700">{receipt.gstClass === 'taxable' ? receipt.trust : (brand?.schoolName || receipt.trust || 'Vidya Education Trust')}</p>
               <h3 className="text-lg font-bold text-slate-900 mt-0.5">Fee Receipt #{receipt.receiptNo}</h3>
-              <p className="text-xs text-slate-500">Pune Main Campus (CBSE) · Date: {receipt.date}</p>
+              <p className="text-xs text-slate-500">{brand?.affiliation || 'Pune Main Campus (CBSE)'} · Date: {receipt.date}</p>
             </div>
             <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border ${isTaxable ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
               <CheckCircle2 className="h-3.5 w-3.5" />

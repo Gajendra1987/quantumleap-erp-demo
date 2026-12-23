@@ -2,14 +2,16 @@ import React, { useState, useEffect, useCallback } from 'react'
 import {
   LayoutDashboard, IndianRupee, BookOpen, Smartphone, Users, Rocket,
   Search, RotateCcw, Sparkles, SlidersHorizontal, X, CheckCircle2, Calendar,
-  MessageCircle, ShieldCheck
+  MessageCircle, ShieldCheck, FileSpreadsheet, TrendingUp, Palette
 } from 'lucide-react'
 import { DEMO_INITIAL_STATE, PERSONAS, formatINR } from './data/mockData'
+import { DEFAULT_BRAND, applyBrandTheme } from './data/brandTheme'
 import CommandPalette from './components/CommandPalette'
 import ReceiptModal from './components/ReceiptModal'
 import Student360Drawer from './components/Student360Drawer'
 import HpcReportModal from './components/HpcReportModal'
 import WaOutboxDrawer from './components/WaOutboxDrawer'
+import BrandSettingsDrawer from './components/BrandSettingsDrawer'
 import PrincipalView from './components/PrincipalView'
 import TrusteeView from './components/TrusteeView'
 import FinanceView from './components/FinanceView'
@@ -17,12 +19,16 @@ import TeacherView from './components/TeacherView'
 import ParentView from './components/ParentView'
 import CrmView from './components/CrmView'
 import OpsView from './components/OpsView'
+import ReportsView from './components/ReportsView'
+import KpiView from './components/KpiView'
 
-const STORAGE_KEY = 'quantumleap_demo_state_v4'
+const STORAGE_KEY = 'quantumleap_demo_state_v5'
 
 const NAV_ITEMS = [
   { id: 'trustee', label: 'Command Center', icon: LayoutDashboard },
   { id: 'principal', label: 'Principal Pulse', icon: ShieldCheck },
+  { id: 'kpis', label: 'KPI Hub', icon: TrendingUp },
+  { id: 'reports', label: 'Reports & Marksheets', icon: FileSpreadsheet },
   { id: 'finance', label: 'Fees & Tally', icon: IndianRupee },
   { id: 'teacher', label: 'Academics', icon: BookOpen },
   { id: 'parent', label: 'Parent App', icon: Smartphone },
@@ -37,7 +43,8 @@ export default function App() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY)
       if (!saved) return DEMO_INITIAL_STATE
-      return { ...DEMO_INITIAL_STATE, ...JSON.parse(saved) }
+      const parsed = JSON.parse(saved)
+      return { ...DEMO_INITIAL_STATE, ...parsed, brand: { ...DEFAULT_BRAND, ...(parsed.brand || {}) } }
     } catch {
       return DEMO_INITIAL_STATE
     }
@@ -48,14 +55,22 @@ export default function App() {
   const [subTab, setSubTab] = useState(null)
   const [focusedStudentId, setFocusedStudentId] = useState(null)
   const [student360, setStudent360] = useState(null)
-  const [hpcStudent, setHpcStudent] = useState(null)
+  const [hpcCtx, setHpcCtx] = useState(null) // { student, board, term }
   const [waOpen, setWaOpen] = useState(false)
+  const [brandOpen, setBrandOpen] = useState(false)
   const [density, setDensity] = useState('comfort')
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [showDateModal, setShowDateModal] = useState(false)
   const [receiptModal, setReceiptModal] = useState(null)
   const [showTour, setShowTour] = useState(false)
   const [toast, setToast] = useState(null)
+
+  const brand = state.brand || DEFAULT_BRAND
+
+  // Live White-Label CSS theme injection!
+  useEffect(() => {
+    applyBrandTheme(brand)
+  }, [brand])
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)) } catch {}
@@ -82,7 +97,7 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault(); setPaletteOpen((v) => !v)
       } else if (e.key === 'Escape') {
-        setPaletteOpen(false); setReceiptModal(null); setShowDateModal(false); setStudent360(null); setHpcStudent(null); setWaOpen(false)
+        setPaletteOpen(false); setReceiptModal(null); setShowDateModal(false); setStudent360(null); setHpcCtx(null); setWaOpen(false); setBrandOpen(false)
       } else if (!inInput && e.key === 'F2') {
         e.preventDefault(); setShowDateModal(true)
       } else if (!inInput && e.key === 'F8') {
@@ -101,8 +116,8 @@ export default function App() {
   }
 
   const navigate = (mod, tab = null) => { setActiveModule(mod); setSubTab(tab) }
+  const openHpc = (student, board = 'CBSE', term = 'Half-Yearly') => setHpcCtx({ student, board, term })
 
-  // Finance & Student handlers
   const handleCollectFee = ({ studentId, studentName, amount, fineAmt, tuitionAmt, busAmt, mode, ref, gstClass }) => {
     const receiptNo = `${gstClass === 'taxable' ? 'QL-TX' : 'QL-26'}-${4022 + state.receipts.length}`
     const st = state.students.find((x) => x.id === studentId)
@@ -112,7 +127,7 @@ export default function App() {
       tuitionAmt: tuitionAmt ?? (gstClass === 'taxable' ? 0 : amount), busAmt: busAmt || 0, mode,
       ref: ref || (mode === 'UPI' ? `UTR${Math.floor(1000000000 + Math.random() * 8999999999)}` : mode === 'Cheque' ? `CHQ #${Math.floor(100000 + Math.random() * 899999)}` : 'COUNTER-CASH'),
       date: state.workingDate, gstClass,
-      trust: gstClass === 'taxable' ? 'Campus Uniforms & Books Co. (18% GST)' : 'Vidya Education Trust',
+      trust: gstClass === 'taxable' ? 'Campus Uniforms & Books Co. (18% GST)' : brand.schoolName,
       bounced: false, cancelled: false, isSeed: false,
     }
     setState((prev) => ({
@@ -143,13 +158,13 @@ export default function App() {
       studentName: sibs.length > 1 ? 'Aarav & Diya Sharma (Combined)' : sibs[0].name,
       amount: total, tuitionAmt: total - busAmt, busAmt, mode: 'UPI',
       ref: `GPAY${Math.floor(100000000 + Math.random() * 899999999)}`,
-      date: state.workingDate, gstClass: 'exempt_999293', trust: 'Vidya Education Trust', bounced: false, cancelled: false, isSeed: false,
+      date: state.workingDate, gstClass: 'exempt_999293', trust: brand.schoolName, bounced: false, cancelled: false, isSeed: false,
     }
     const ids = new Set(sibs.map((x) => x.id))
     setState((prev) => ({
       ...prev,
       receipts: [newReceipt, ...prev.receipts],
-      students: prev.students.map((s) => (ids.has(s.id) ? { ...s, pending: 0, fine: 0, paidTotal: (s.paidTotal || 0) + s.pending } : s)),
+      students: prev.students.map((s) => (ids.has(s.id) ? { ...s, pending: 0, fine: 0, tuition: 0, bus: 0, paidTotal: (s.paidTotal || 0) + s.pending } : s)),
       auditLogs: withAudit(prev, 'Parent (UPI)', `Paid ${formatINR(total)} via 1-Tap UPI (#${receiptNo})`),
       waOutbox: withWa(prev, 'Rajesh Sharma (+91 98765 43210)', 'upi_split_receipt', 'Push ₹0.00', `✅ Paid ${formatINR(total)} via GPay. Tuition ${formatINR(total - busAmt)} → Trust A/C, Bus ${formatINR(busAmt)} → Society A/C.`),
     }))
@@ -227,7 +242,7 @@ export default function App() {
       leads: prev.leads.map((l) => (l.id === leadId ? { ...l, stage: 'Enrolled', slaOverdue: false } : l)),
       students: [{ id: newAdm, name: lead.childName, grade: lead.grade.replace('Grade ', '') || '1', sec: 'A', campus: 'pune', guardian: lead.parent, phone: lead.phone, pending: 22000, busZone: 'Zone A', rte: false, gstClass: 'exempt_999293', tuition: 18500, bus: 3500, fine: 0, concession: lead.siblingMatch ? 'Sibling 25% Tuition' : 'New Admission', status: 'P', daysOverdue: 0, paidTotal: 0, active: true, apaar: '', pen: '', attendancePct: 100, busRoute: 'R-04' }, ...prev.students],
       auditLogs: withAudit(prev, 'Counsellor', `Enrolled ${lead.childName} (${leadId} → ${newAdm})`),
-      waOutbox: withWa(prev, `${lead.parent} (${lead.phone})`, 'welcome_kit_magic_link', 'WA Utility ₹0.12', `🎉 Welcome to QuantumLeap! ${lead.childName} is enrolled (${newAdm}). Tap here to activate your Parent Super-App.`),
+      waOutbox: withWa(prev, `${lead.parent} (${lead.phone})`, 'welcome_kit_magic_link', 'WA Utility ₹0.12', `🎉 Welcome to ${brand.schoolName}! ${lead.childName} is enrolled (${newAdm}).`),
     }))
     notify(`${lead.childName} enrolled as ${newAdm}! Welcome Kit queued in WA Outbox.`)
   }
@@ -236,43 +251,54 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      {/* Slim Dark DEMO SWITCHER Strip (clearly separated from clean product header!) */}
+      {/* Slim Dark DEMO SWITCHER Strip */}
       <div className="no-print bg-slate-900 text-slate-200 px-4 py-1.5">
         <div className="mx-auto max-w-[1440px] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 overflow-x-auto">
-            <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-indigo-300">Demo Role:</span>
+            <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-slate-400">Demo Role:</span>
             {PERSONAS.map((p) => (
-              <button key={p.id} onClick={() => switchPersona(p)} className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${personaId === p.id ? 'bg-indigo-500 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`} title={p.desc}>{p.label}</button>
+              <button key={p.id} onClick={() => switchPersona(p)} className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${personaId === p.id ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`} title={p.desc}>{p.label}</button>
             ))}
           </div>
           <div className="hidden md:flex items-center gap-2 shrink-0 text-[11px]">
-            <button onClick={() => setShowTour(!showTour)} className="inline-flex items-center gap-1 text-indigo-300 hover:text-white"><Sparkles className="h-3 w-3" /> {showTour ? 'Hide Tips' : 'Demo Tips'}</button>
+            <button onClick={() => setShowTour(!showTour)} className="inline-flex items-center gap-1 text-slate-200 hover:text-white"><Sparkles className="h-3 w-3" /> {showTour ? 'Hide Tips' : 'Demo Tips'}</button>
             <span className="text-slate-600">|</span>
             <button aria-label="Reset demo data" onClick={() => { localStorage.removeItem(STORAGE_KEY); setState(DEMO_INITIAL_STATE); notify('Demo reset to clean snapshot.') }} className="inline-flex items-center gap-1 text-slate-300 hover:text-white"><RotateCcw className="h-3 w-3" /> Reset</button>
           </div>
         </div>
       </div>
 
-      {/* Clean Minimal White Product Header */}
+      {/* White-Label Product Header */}
       <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto max-w-[1440px] px-4 py-2.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <img src="./favicon.svg" alt="QuantumLeap" className="h-8 w-8 rounded-lg shadow-xs" />
+            <div className="h-8 w-8 rounded-lg shadow-xs flex items-center justify-center text-xs font-bold text-white" style={{ backgroundColor: brand.primary }}>
+              {brand.crest || 'QL'}
+            </div>
             <div>
-              <span className="text-sm font-bold tracking-tight text-slate-900">QuantumLeap</span>
-              <p className="text-[10px] text-slate-500 hidden sm:block">Zero-Training Indian K-12 School OS</p>
+              <span className="text-sm font-bold tracking-tight text-slate-900">{brand.schoolName}</span>
+              <p className="text-[10px] text-slate-500 hidden sm:block">{brand.tagline} · Powered by QuantumLeap</p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              aria-label="Customize white-label brand colors"
+              onClick={() => setBrandOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <span className="h-3 w-3 rounded-full border border-slate-300" style={{ backgroundColor: brand.primary }} />
+              <Palette className="h-3.5 w-3.5 hidden sm:inline text-slate-500" />
+              <span className="hidden lg:inline">Brand</span>
+            </button>
             <button aria-label="Change working date" onClick={() => setShowDateModal(true)} className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
               <Calendar className="h-3.5 w-3.5 text-indigo-600" /> {state.workingDate} <kbd className="rounded border border-slate-300 bg-slate-50 px-1 font-mono text-[9px]">F2</kbd>
             </button>
             <button aria-label="Open command search" onClick={() => setPaletteOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-100">
-              <Search className="h-3.5 w-3.5" /> <span className="hidden md:inline">Jump or search…</span> <kbd className="hidden md:inline rounded border border-slate-300 bg-white px-1 font-mono text-[10px]">Ctrl+K</kbd>
+              <Search className="h-3.5 w-3.5" /> <span className="hidden md:inline">Search…</span> <kbd className="hidden md:inline rounded border border-slate-300 bg-white px-1 font-mono text-[10px]">Ctrl+K</kbd>
             </button>
             <button aria-label="Open WhatsApp outbox" onClick={() => setWaOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
-              <MessageCircle className="h-3.5 w-3.5" /> <span className="hidden sm:inline">WA Outbox</span> ({state.waOutbox.length})
+              <MessageCircle className="h-3.5 w-3.5" /> <span className="hidden sm:inline">WA</span> ({state.waOutbox.length})
             </button>
             <button aria-label="Toggle table density" onClick={() => setDensity(density === 'compact' ? 'comfort' : 'compact')} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50" title="Toggle Compact / Comfort density">
               <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -284,7 +310,7 @@ export default function App() {
       {showTour && (
         <div className="no-print border-b border-indigo-200 bg-indigo-50/80 px-4 py-2 text-xs text-indigo-950">
           <div className="mx-auto max-w-[1440px] flex items-center justify-between gap-2">
-            <span><strong>Try these 3-click journeys:</strong> Switch to <strong>Principal</strong> for school-wide pulse · Click any student name for <strong>Student 360°</strong> · Press <kbd className="rounded border border-indigo-300 bg-white px-1 font-mono text-[10px]">F8</kbd> → Enter → Enter to collect a fee & check <strong>WA Outbox</strong> · Try <strong>1-Click Sample Entab CSV</strong> in Onboarding!</span>
+            <span><strong>New in v5:</strong> Click <strong>Brand</strong> (top right) to re-theme the whole OS live for any school · Open <strong>KPI Hub</strong> for Short/Medium/Long-term Student & Teacher scorecards · Open <strong>Reports & Marksheets</strong> for bulk CBSE/ICSE/IB registers & CSV exports!</span>
             <button aria-label="Close tips" onClick={() => setShowTour(false)} className="rounded p-0.5 hover:bg-indigo-100"><X className="h-3.5 w-3.5" /></button>
           </div>
         </div>
@@ -301,8 +327,8 @@ export default function App() {
             )
           })}
           <div className="hidden md:block mt-auto pt-4 border-t border-slate-100 px-2 text-[10px] text-slate-400 space-y-1">
-            <p className="font-semibold text-slate-500">QuantumLeap v4 Demo</p>
-            <p>Balanced Tally XML · EN + i18n</p>
+            <p className="font-semibold text-slate-500">QuantumLeap v5 · White-Label</p>
+            <p>Marksheets · 3-Horizon KPIs</p>
             <p>DPDP Act 2023 Compliant</p>
           </div>
         </aside>
@@ -313,9 +339,9 @@ export default function App() {
               state={state} density={density}
               onApproveWaiver={(id) => { setState((p) => ({ ...p, waivers: p.waivers.map((w) => w.id === id ? { ...w, status: 'approved' } : w), auditLogs: withAudit(p, 'Trustee', `Approved waiver ${id}`) })); notify(`Waiver ${id} approved!`) }}
               onRejectWaiver={(id, note) => { setState((p) => ({ ...p, waivers: p.waivers.map((w) => w.id === id ? { ...w, status: 'rejected', decisionNote: note } : w), auditLogs: withAudit(p, 'Trustee', `Rejected waiver ${id}: ${note}`) })); notify(`Waiver ${id} rejected.`) }}
-              onNudgeBucket={(bucket, count) => { setState((p) => ({ ...p, nudgedBuckets: [...p.nudgedBuckets, bucket], auditLogs: withAudit(p, 'Trustee', `Sent WA nudge batch (${count} families, ${bucket}d)`), waOutbox: withWa(p, `${count} families (${bucket}d bucket)`, 'fee_reminder_upi', 'WA Utility ₹0.12', `🔔 Friendly reminder: Pending school fee due. Tap here to pay via UPI in 15 seconds (no login needed).`) })); notify(`Queued ${count} WhatsApp UPI reminders — view in WA Outbox!`) }}
+              onNudgeBucket={(bucket, count) => { setState((p) => ({ ...p, nudgedBuckets: [...p.nudgedBuckets, bucket], auditLogs: withAudit(p, 'Trustee', `Sent WA nudge batch (${count} families, ${bucket}d)`), waOutbox: withWa(p, `${count} families (${bucket}d bucket)`, 'fee_reminder_upi', 'WA Utility ₹0.12', `🔔 Friendly reminder: Pending school fee due. Tap here to pay via UPI in 15s.`) })); notify(`Queued ${count} WA reminders — check WA Outbox!`) }}
               onOpenStudent360={setStudent360}
-              onNotify={(msg) => { setState((p) => ({ ...p, waOutbox: withWa(p, 'Managing Trustee', 'daily_executive_digest', 'WA Utility ₹0.12', `📊 Daily Trust Pulse (${p.workingDate}): Collected YTD live, attendance 93.4%, ${p.waivers.filter((w) => w.status === 'pending').length} waivers pending.`) })); notify(msg) }}
+              onNotify={(msg) => { setState((p) => ({ ...p, waOutbox: withWa(p, 'Managing Trustee', 'daily_executive_digest', 'WA Utility ₹0.12', `📊 Daily Trust Pulse (${p.workingDate}): ${p.brand?.schoolName || 'Trust'} summary sent.`) })); notify(msg) }}
             />
           )}
 
@@ -328,6 +354,48 @@ export default function App() {
             />
           )}
 
+          {activeModule === 'kpis' && (
+            <KpiView
+              state={state} density={density}
+              onOpenStudent360={setStudent360}
+              onOpenHpc={(s) => openHpc(s)}
+              onSendCheckIn={(s, horizon) => {
+                setState((p) => ({
+                  ...p,
+                  waOutbox: withWa(p, `${s.guardian} (${s.phone})`, `kpi_checkin_${horizon}`, 'Push → WA ₹0.12', `📈 Academic Check-In (${horizon}-term): Quick update on ${s.name}'s recent progress. Let's schedule a brief 5-min call if helpful.`),
+                  auditLogs: withAudit(p, 'Principal/Teacher', `Sent ${horizon}-term KPI check-in to ${s.guardian}`),
+                }))
+                notify(`Parent check-in queued for ${s.name}'s family in WA Outbox!`)
+              }}
+              onAssignMentor={(t) => {
+                setState((p) => ({
+                  ...p,
+                  auditLogs: withAudit(p, 'Principal', `${t.tier === 'Exemplary' ? 'Nominated Peer Mentor' : 'Assigned PD Coaching'}: ${t.name}`),
+                  waOutbox: withWa(p, t.name, 'faculty_growth_note', 'Push ₹0.00', t.tier === 'Exemplary' ? `🌟 Thank you ${t.name}! You've been nominated as a Peer Mentor for your strong student growth value-add.` : `📚 Scheduled a supportive PD coaching session to help with syllabus pacing & feedback tools.`),
+                }))
+                notify(t.tier === 'Exemplary' ? `${t.name} nominated as Peer Mentor!` : `Supportive PD coaching assigned for ${t.name}.`)
+              }}
+            />
+          )}
+
+          {activeModule === 'reports' && (
+            <ReportsView
+              state={state} density={density}
+              onOpenHpc={openHpc}
+              onOpenStudent360={setStudent360}
+              onPublishTerm={(termKey, count) => {
+                setState((p) => ({
+                  ...p,
+                  publishedTerms: p.publishedTerms?.includes(termKey) ? p.publishedTerms : [...(p.publishedTerms || []), termKey],
+                  auditLogs: withAudit(p, 'Principal', `Published ${termKey} marksheets (${count} students) to Parent App`),
+                  waOutbox: withWa(p, `${count} families (${termKey})`, 'result_card_published', 'Push ₹0.00', `📄 ${brand.schoolName}: ${termKey} Marksheets & NEP Holistic Progress Cards are live on your Parent App!`),
+                }))
+                notify(`${termKey} marksheets published & pushed to ${count} families!`)
+              }}
+              onNotify={notify}
+            />
+          )}
+
           {activeModule === 'finance' && (
             <FinanceView
               state={state} initialTab={subTab} focusedStudentId={focusedStudentId} density={density}
@@ -335,11 +403,11 @@ export default function App() {
               onAddStudent={handleAddStudent}
               onUpdateStudent={(id, patch) => { setState((p) => ({ ...p, students: p.students.map((s) => s.id === id ? { ...s, ...patch } : s) })); notify(`Updated ${id}.`) }}
               onArchiveStudent={handleArchiveStudent}
-              onRequestWaiver={(w) => { setState((p) => ({ ...p, waivers: [{ id: `WV-${Date.now().toString().slice(-4)}`, ...w, requestedBy: 'R. Verma (Clerk)', status: 'pending', createdAt: 'Just now' }, ...p.waivers], auditLogs: withAudit(p, 'Clerk', `Requested waiver ${formatINR(w.amount)} for ${w.studentName}`), waOutbox: withWa(p, 'Trustee / Principal', 'waiver_approval_req', 'Push ₹0.00', `⚠️ Waiver Request: ${formatINR(w.amount)} for ${w.studentName} — "${w.reason}". Tap to Approve/Reject.`) })); notify('Waiver routed live to Trustee Radar & WA Outbox!') }}
+              onRequestWaiver={(w) => { setState((p) => ({ ...p, waivers: [{ id: `WV-${Date.now().toString().slice(-4)}`, ...w, requestedBy: 'R. Verma (Clerk)', status: 'pending', createdAt: 'Just now' }, ...p.waivers], auditLogs: withAudit(p, 'Clerk', `Requested waiver ${formatINR(w.amount)} for ${w.studentName}`), waOutbox: withWa(p, 'Trustee / Principal', 'waiver_approval_req', 'Push ₹0.00', `⚠️ Waiver Request: ${formatINR(w.amount)} for ${w.studentName}.`) })); notify('Waiver routed live to Trustee Radar & WA Outbox!') }}
               onToggleBounce={handleToggleBounce}
               onCancelReceipt={handleCancelReceipt}
               onUpdateFeeConfig={(feeConfig) => { setState((p) => ({ ...p, feeConfig, auditLogs: withAudit(p, 'Accountant', 'Updated fee policy rules') })); notify('Fee policy rules saved!') }}
-              onCreateRteClaim={() => { setState((p) => ({ ...p, rteClaims: [{ id: `RTE-26-Q${p.rteClaims.length + 1}`, period: `Q${p.rteClaims.length + 1} Claim Batch`, students: 28, amount: 504000, status: 'Submitted' }, ...p.rteClaims], auditLogs: withAudit(p, 'Accountant', 'Generated RTE Sec. 12(1)(c) state reimbursement claim batch') })); notify('RTE Q3 State Claim Batch generated & submitted!') }}
+              onCreateRteClaim={() => { setState((p) => ({ ...p, rteClaims: [{ id: `RTE-26-Q${p.rteClaims.length + 1}`, period: `Q${p.rteClaims.length + 1} Claim Batch`, students: 28, amount: 504000, status: 'Submitted' }, ...p.rteClaims], auditLogs: withAudit(p, 'Accountant', 'Generated RTE claim batch') })); notify('RTE Claim Batch generated & submitted!') }}
               onOpenStudent360={setStudent360}
               onOpenReceipt={setReceiptModal}
               onTallySync={() => { setState((p) => ({ ...p, tallySyncedAt: nowLabel(), auditLogs: withAudit(p, 'Accountant', 'Exported balanced double-entry Tally Prime XML') })); notify('Downloaded balanced Tally Prime XML batch!') }}
@@ -352,13 +420,13 @@ export default function App() {
               state={state} initialTab={subTab}
               onToggleAttendance={(id, status) => setState((p) => ({ ...p, students: p.students.map((s) => (s.id === id ? { ...s, status } : s)) }))}
               onMarkAllPresent={(cls) => { setState((p) => ({ ...p, students: p.students.map((s) => (cls === 'All' || `${s.grade}${s.sec}` === cls ? { ...s, status: 'P' } : s)) })); notify(`Marked ${cls} all Present!`) }}
-              onSubmitAttendance={(absentCount, cls) => { setState((p) => ({ ...p, auditLogs: withAudit(p, 'Teacher', `Submitted ${cls} attendance (${absentCount} absent)`), waOutbox: absentCount > 0 ? withWa(p, `${absentCount} absent student parent(s)`, 'attendance_absent_alert', 'Push → WA ₹0.12', `📋 Attendance Alert (${cls}): Child marked Absent for Period 1 on ${p.workingDate}. Reply if unwell.`) : p.waOutbox })); notify(absentCount > 0 ? `Saved ${cls}! ${absentCount} parent alerts queued in WA Outbox (<60s).` : `Saved ${cls}! 100% present.`) }}
+              onSubmitAttendance={(absentCount, cls) => { setState((p) => ({ ...p, auditLogs: withAudit(p, 'Teacher', `Submitted ${cls} attendance (${absentCount} absent)`), waOutbox: absentCount > 0 ? withWa(p, `${absentCount} absent student parent(s)`, 'attendance_absent_alert', 'Push → WA ₹0.12', `📋 Attendance Alert (${cls}): Child marked Absent for Period 1 on ${p.workingDate}.`) : p.waOutbox })); notify(absentCount > 0 ? `Saved ${cls}! ${absentCount} parent alerts queued.` : `Saved ${cls}! 100% present.`) }}
               onAddDiary={({ subject, title, consentRequired }) => { setState((p) => ({ ...p, diary: [{ id: `DR-${Date.now()}`, subject, title, consentRequired, meta: `Grade 7A · Just now · <150 KB`, ack: 1, total: 42 }, ...p.diary] })); notify('Diary circular posted!') }}
               onApproveLeave={(id) => { const lv = state.leaves.find((l) => l.id === id); setState((p) => ({ ...p, leaves: p.leaves.map((l) => (l.id === id ? { ...l, status: 'approved' } : l)), students: lv ? p.students.map((s) => (s.id === lv.studentId ? { ...s, status: 'L', leaveNote: lv.reason } : s)) : p.students })); notify('Leave approved & synced as L!') }}
               onDeclineLeave={(id) => { setState((p) => ({ ...p, leaves: p.leaves.map((l) => (l.id === id ? { ...l, status: 'declined' } : l)) })); notify('Leave declined.') }}
               onUpdateMark={(sid, val) => setState((p) => ({ ...p, marks: { ...p.marks, [sid]: val } }))}
               onAddAbsenceSub={(data) => { setState((p) => ({ ...p, substitutions: [{ id: `SUB-${Date.now()}`, ...data, assignedTo: null }, ...p.substitutions] })); notify(`Logged absence for ${data.absentTeacher}!`) }}
-              onAssignSub={(subId, name) => { setState((p) => ({ ...p, substitutions: p.substitutions.map((x) => (x.id === subId ? { ...x, assignedTo: name } : x)), auditLogs: withAudit(p, 'Principal', `Assigned substitute ${name}`), waOutbox: withWa(p, name, 'substitution_assigned', 'Push ₹0.00', `📚 You have been assigned a substitution period. Tap to view lesson plan.`) })); notify(`Assigned ${name} & pushed alert!`) }}
+              onAssignSub={(subId, name) => { setState((p) => ({ ...p, substitutions: p.substitutions.map((x) => (x.id === subId ? { ...x, assignedTo: name } : x)), auditLogs: withAudit(p, 'Principal', `Assigned substitute ${name}`), waOutbox: withWa(p, name, 'substitution_assigned', 'Push ₹0.00', `📚 Substitution period assigned. Tap to view lesson plan.`) })); notify(`Assigned ${name} & pushed alert!`) }}
               onNotify={notify}
             />
           )}
@@ -371,7 +439,7 @@ export default function App() {
               onSubmitLeave={(student, reason, dates) => { setState((p) => ({ ...p, leaves: [{ id: `LV-${Date.now()}`, studentId: student.id, studentName: `${student.name} (${student.grade}${student.sec})`, dates, reason, status: 'pending' }, ...p.leaves] })); notify('Leave sent to Class Teacher!') }}
               onBookPtm={(b) => { setState((p) => ({ ...p, ptmBookings: [...p.ptmBookings, b] })); notify(`PTM booked for ${b.student} — ${b.slot}!`) }}
               onUpdateConsent={(k) => { setState((p) => ({ ...p, dpdpConsents: { ...p.dpdpConsents, [k]: !p.dpdpConsents[k] }, auditLogs: withAudit(p, 'Parent', `Updated DPDP consent (${k})`) })); notify('DPDP consent updated.') }}
-              onOpenHpc={setHpcStudent}
+              onOpenHpc={(s) => openHpc(s)}
               onOpenReceipt={setReceiptModal}
             />
           )}
@@ -404,7 +472,7 @@ export default function App() {
                   status: 'P', daysOverdue: r.pending > 0 ? 18 : 0, paidTotal: 0, active: true, apaar: '', pen: '', attendancePct: 95, busRoute: 'R-04',
                 }))
                 setState((p) => ({ ...p, students: [...mapped, ...p.students], auditLogs: withAudit(p, 'Onboarding', `Imported ${mapped.length} students via RFC-4180 CSV Mapper`) }))
-                notify(`Imported ${mapped.length} students into live Student Master & Fee Ledger!`)
+                notify(`Imported ${mapped.length} students into live Student Master!`)
               }}
               onAddStaff={(st) => {
                 const b = Number(st.basic) || 30000; const h = Math.round(b * 0.4)
@@ -419,10 +487,10 @@ export default function App() {
                 setState((p) => ({
                   ...p,
                   routes: p.routes.map((x) => x.id === routeId ? { ...x, safetyAlert: raising } : x),
-                  auditLogs: withAudit(p, 'Transport Safety', raising ? `URGENT: Unaccounted-child alert raised on ${routeId}` : `Resolved safety alert on ${routeId}`),
-                  waOutbox: raising ? withWa(p, 'Transport Head & Principal', 'bus_safety_urgent', 'Push + WA ₹0.12', `🚨 URGENT (${routeId}): 1 student marked Boarded but exit scan missing. Check immediately.`) : p.waOutbox,
+                  auditLogs: withAudit(p, 'Transport Safety', raising ? `URGENT: Unaccounted-child alert on ${routeId}` : `Resolved safety alert on ${routeId}`),
+                  waOutbox: raising ? withWa(p, 'Transport Head & Principal', 'bus_safety_urgent', 'Push + WA ₹0.12', `🚨 URGENT (${routeId}): 1 student marked Boarded, exit scan missing.`) : p.waOutbox,
                 }))
-                notify(raising ? `URGENT safety alert raised on ${routeId} & dispatched to WA Outbox!` : `Safety alert cleared on ${routeId}.`)
+                notify(raising ? `URGENT safety alert raised on ${routeId}!` : `Safety alert cleared on ${routeId}.`)
               }}
               onFixUdise={(sid) => { setState((p) => ({ ...p, students: p.students.map((s) => s.id === sid ? { ...s, apaar: s.apaar || `AP-${Math.floor(1000 + Math.random() * 9000)}`, pen: s.pen || `PEN-${Math.floor(10000 + Math.random() * 90000)}` } : s) })); notify(`UDISE+ APAAR/PEN verified for ${sid}!`) }}
               onOpenStudent360={setStudent360}
@@ -432,7 +500,10 @@ export default function App() {
         </main>
       </div>
 
-      {/* F2 Working Date Modal */}
+      <footer className="no-print border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-400">
+        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v5 White-Label Demo · Synthetic data stored locally in browser; production enforces Postgres RLS & encrypted India-region storage (DPDP Act 2023).
+      </footer>
+
       {showDateModal && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setShowDateModal(false)}>
           <div className="w-full max-w-xs rounded-xl bg-white border border-slate-200 p-5 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
@@ -444,13 +515,11 @@ export default function App() {
       )}
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} students={state.students} onNavigate={navigate} onSelectStudent={(sid) => { setFocusedStudentId(sid); navigate('finance', 'counter') }} />
-      <footer className="no-print border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-400">
-        QuantumLeap v4 Frozen UX Demo · Synthetic data stored locally in your browser · Production enforces PostgreSQL RLS & encrypted India-region storage (DPDP Act 2023).
-      </footer>
-      <ReceiptModal receipt={receiptModal} onClose={() => setReceiptModal(null)} onNotify={notify} />
-      <Student360Drawer student={student360} state={state} onClose={() => setStudent360(null)} onCollect={(sid) => { setFocusedStudentId(sid); navigate('finance', 'counter') }} onOpenHpc={setHpcStudent} onOpenReceipt={setReceiptModal} onArchive={handleArchiveStudent} />
-      <HpcReportModal student={hpcStudent} mark={hpcStudent ? state.marks[hpcStudent.id] : null} onClose={() => setHpcStudent(null)} />
+      <ReceiptModal receipt={receiptModal} brand={brand} onClose={() => setReceiptModal(null)} onNotify={notify} />
+      <Student360Drawer student={student360} state={state} onClose={() => setStudent360(null)} onCollect={(sid) => { setFocusedStudentId(sid); navigate('finance', 'counter') }} onOpenHpc={(s) => openHpc(s)} onOpenReceipt={setReceiptModal} onArchive={handleArchiveStudent} />
+      <HpcReportModal student={hpcCtx?.student} mark={hpcCtx?.student ? state.marks[hpcCtx.student.id] : null} brand={brand} initialBoard={hpcCtx?.board || 'CBSE'} initialTerm={hpcCtx?.term || 'Half-Yearly'} onClose={() => setHpcCtx(null)} />
       <WaOutboxDrawer open={waOpen} items={state.waOutbox} onClose={() => setWaOpen(false)} />
+      <BrandSettingsDrawer open={brandOpen} brand={brand} onChangeBrand={(next) => setState((p) => ({ ...p, brand: next }))} onClose={() => setBrandOpen(false)} />
 
       {toast && (
         <div role="status" className="no-print fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl max-w-sm">

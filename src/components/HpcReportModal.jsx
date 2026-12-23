@@ -1,38 +1,34 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { X, Printer, Award, CheckCircle2 } from 'lucide-react'
+import { computeStudentSubjects } from '../data/mockData'
 
-export default function HpcReportModal({ student, mark, onClose }) {
-  const [board, setBoard] = useState('CBSE')
+export default function HpcReportModal({ student, mark, brand, initialBoard = 'CBSE', initialTerm = 'Half-Yearly', onClose }) {
+  const [board, setBoard] = useState(initialBoard)
+  const [term, setTerm] = useState(initialTerm)
+
+  useEffect(() => { setBoard(initialBoard) }, [initialBoard])
+  useEffect(() => { setTerm(initialTerm) }, [initialTerm])
+
   if (!student) return null
-  const score = mark?.score ?? 88
-  const seed = student.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0)
-  const vary = (offset) => Math.min(98, Math.max(68, score + ((seed + offset) % 11) - 5))
-  const grade = (n) => {
-    if (board === 'IB') return n >= 90 ? '7' : n >= 82 ? '6' : n >= 74 ? '5' : '4'
-    return n >= 91 ? 'A1' : n >= 81 ? 'A2' : n >= 71 ? 'B1' : 'B2'
-  }
 
-  const subjects = [
-    { name: 'Mathematics', pt: Math.round(score * 0.2), hy: score - Math.round(score * 0.2), total: score },
-    { name: 'Science', pt: 17, hy: vary(1) - 17, total: vary(1) },
-    { name: 'English', pt: 18, hy: vary(3) - 18, total: vary(3) },
-    { name: 'Social Studies', pt: 16, hy: vary(5) - 16, total: vary(5) },
-    { name: '2nd Language', pt: 18, hy: vary(7) - 18, total: vary(7) },
-  ]
-  const overall = Math.round(subjects.reduce((s, x) => s + x.total, 0) / subjects.length)
-  const boardHeader = board === 'CBSE' ? 'CBSE Affiliation #1130482 · NEP 2020 HPC' : board === 'ICSE' ? 'CISCE / ICSE Council · Term 1 Transcript' : 'IB MYP Criteria (1–7 Scale) · Term 1'
+  const { subjects, totalMarks, maxMarks, pct, overallGrade, status } = computeStudentSubjects(student, mark, board, term)
+  const schoolName = brand?.schoolName || 'Vidya Education Trust'
+  const affiliation = brand?.affiliation || 'CBSE #1130482 · Pune'
 
   return (
     <div role="dialog" aria-modal="true" aria-label="NEP 2020 Holistic Progress Card" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]" onClick={onClose}>
       <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl border border-slate-200" onClick={(e) => e.stopPropagation()}>
         <div className="no-print sticky top-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-800"><Award className="h-4 w-4" /> Holistic Progress Card</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-800"><Award className="h-4 w-4" /> Marksheet & HPC</span>
             <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]">
               {['CBSE', 'ICSE', 'IB'].map((b) => (
                 <button key={b} onClick={() => setBoard(b)} className={`rounded px-2 py-0.5 font-semibold ${board === b ? 'bg-indigo-700 text-white' : 'text-slate-600'}`}>{b}</button>
               ))}
             </div>
+            <select value={term} onChange={(e) => setTerm(e.target.value)} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold">
+              <option>PT-1</option><option>Half-Yearly</option><option>Pre-Board</option><option>Annual</option>
+            </select>
           </div>
           <div className="flex gap-2">
             <button onClick={() => window.print()} className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white"><Printer className="h-3.5 w-3.5" /> Print / PDF</button>
@@ -42,25 +38,30 @@ export default function HpcReportModal({ student, mark, onClose }) {
 
         <div className="p-6 space-y-5 text-xs">
           <div className="flex items-start justify-between border-b-2 border-indigo-900 pb-4">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-widest text-indigo-700">Vidya Education Trust · {boardHeader}</p>
-              <h2 className="text-xl font-bold text-slate-900 mt-0.5">Holistic Progress Card (Term 1 · AY 2026–27)</h2>
-              <p className="text-slate-600 mt-1"><strong>{student.name}</strong> · Adm No: <span className="font-mono">{student.id}</span> · Grade {student.grade}{student.sec} · Guardian: {student.guardian}</p>
+            <div className="flex items-start gap-3">
+              <div className="h-11 w-11 rounded-xl shrink-0 flex items-center justify-center text-sm font-bold text-white shadow-xs" style={{ backgroundColor: brand?.primary || '#3730A3' }}>
+                {brand?.crest || 'QL'}
+              </div>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-indigo-700">{schoolName} · {affiliation}</p>
+                <h2 className="text-lg font-bold text-slate-900 mt-0.5">{board === 'IB' ? 'IB MYP Criteria Transcript' : `${board} Holistic Progress Card`} ({term})</h2>
+                <p className="text-slate-600 mt-0.5"><strong>{student.name}</strong> · Adm No: <span className="font-mono">{student.id}</span> · Grade {student.grade}{student.sec} · Guardian: {student.guardian}</p>
+              </div>
             </div>
-            <div className="text-right rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2">
-              <p className="text-[10px] font-semibold uppercase text-emerald-700">Overall</p>
-              <p className="text-xl font-bold tabular-nums text-emerald-900">{overall}% ({grade(overall)})</p>
+            <div className="text-right rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 shrink-0">
+              <p className="text-[10px] font-semibold uppercase text-emerald-700">{status}</p>
+              <p className="text-xl font-bold tabular-nums text-emerald-900">{pct}% ({overallGrade})</p>
+              <p className="text-[10px] text-emerald-800 tabular-nums">{totalMarks} / {maxMarks}</p>
             </div>
           </div>
 
-          {/* Scholastic Table */}
           <div className="rounded-lg border border-slate-200 overflow-hidden">
             <table className="w-full text-left">
               <thead className="bg-slate-100 text-[11px] uppercase text-slate-600">
                 <tr>
                   <th className="px-3 py-2">Subject</th>
-                  <th className="px-3 py-2 text-right">PT-1 (/20)</th>
-                  <th className="px-3 py-2 text-right">Half-Yearly (/80)</th>
+                  <th className="px-3 py-2 text-right">PT (/20)</th>
+                  <th className="px-3 py-2 text-right">Exam (/80)</th>
                   <th className="px-3 py-2 text-right">Total (/100)</th>
                   <th className="px-3 py-2 text-center">Grade</th>
                 </tr>
@@ -72,18 +73,17 @@ export default function HpcReportModal({ student, mark, onClose }) {
                     <td className="px-3 py-2 text-right">{sub.pt}</td>
                     <td className="px-3 py-2 text-right">{sub.hy}</td>
                     <td className="px-3 py-2 text-right font-bold">{sub.total}</td>
-                    <td className="px-3 py-2 text-center font-bold text-indigo-700">{grade(sub.total)}</td>
+                    <td className="px-3 py-2 text-center font-bold text-indigo-700">{sub.grade}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
 
-          {/* 360 Degree NEP Voices */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-3 space-y-1">
               <p className="font-bold text-indigo-900">Student Self-Assessment</p>
-              <p className="text-slate-700">"I enjoy lab experiments and want to get faster at geometry proofs."</p>
+              <p className="text-slate-700">"I enjoy lab experiments and want to improve speed on geometry proofs."</p>
             </div>
             <div className="rounded-lg border border-emerald-100 bg-emerald-50/40 p-3 space-y-1">
               <p className="font-bold text-emerald-900">Peer Feedback</p>

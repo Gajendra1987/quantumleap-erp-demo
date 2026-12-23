@@ -1,3 +1,5 @@
+import { DEFAULT_BRAND } from './brandTheme'
+
 // Indian currency formatters (en-IN Lakhs / Crores grouping)
 export const formatINR = (num) => {
   const n = Number(num || 0)
@@ -59,10 +61,10 @@ EN-405,"Bhatia, Pranav",5,C,"Bhatia, Rohit",9811155667,"9,800",None,N`
 
 export const PERSONAS = [
   { id: 'trustee', label: 'Trustee', role: 'Managing Trustee', module: 'trustee', defaultDensity: 'comfort', desc: 'Cash flow, ROI calculator & approvals' },
-  { id: 'principal', label: 'Principal', role: 'Academic Director', module: 'principal', defaultDensity: 'comfort', desc: 'Campus pulse, exceptions & academics' },
+  { id: 'principal', label: 'Principal', role: 'Academic Director', module: 'principal', defaultDensity: 'comfort', desc: 'Campus pulse, KPIs & reports' },
   { id: 'accountant', label: 'Accountant', role: 'Head Accountant', module: 'finance', defaultDensity: 'compact', desc: 'F8 counter, Students, GST & Tally' },
   { id: 'counsellor', label: 'Counsellor', role: 'Admissions Head', module: 'crm', defaultDensity: 'comfort', desc: 'New enquiry, drips, KYC & enrol' },
-  { id: 'teacher', label: 'Teacher', role: 'Grade 7A Class Teacher', module: 'teacher', defaultDensity: 'comfort', desc: '10-sec offline attendance & diary' },
+  { id: 'teacher', label: 'Teacher', role: 'Grade 7A Class Teacher', module: 'teacher', defaultDensity: 'comfort', desc: '10-sec attendance, KPIs & marks' },
   { id: 'parent', label: 'Parent', role: 'Rajesh Sharma (2 Kids)', module: 'parent', defaultDensity: 'comfort', desc: '1-tap UPI, HPC report, bus & DPDP' },
 ]
 
@@ -194,8 +196,56 @@ export const INITIAL_RTE_CLAIMS = [
   { id: 'RTE-26-Q2', period: 'Q2 (Jul–Sep 2026)', students: 28, amount: 504000, status: 'Submitted' },
 ]
 
+// Single-source academic marksheet generator (guarantees consistency across Marksheet Register & Printable HPC!)
+export const TERM_MULTIPLIERS = { 'PT-1': 0.94, 'Half-Yearly': 1.0, 'Pre-Board': 0.98, 'Annual': 1.03 }
+
+export function computeStudentSubjects(student, markObj, board = 'CBSE', term = 'Half-Yearly') {
+  const baseMath = markObj?.score ?? 85
+  const mult = TERM_MULTIPLIERS[term] ?? 1.0
+  const seed = (student?.id || 'ADM-101').split('').reduce((a, c) => a + c.charCodeAt(0), 0)
+  const clamp = (v) => Math.min(99, Math.max(45, Math.round(v)))
+  const math = clamp(baseMath * mult)
+  const sci = clamp((baseMath + ((seed + 1) % 9) - 4) * mult)
+  const eng = clamp((baseMath + ((seed + 3) % 11) - 4) * mult)
+  const sst = clamp((baseMath + ((seed + 5) % 11) - 6) * mult)
+  const lang = clamp((baseMath + ((seed + 7) % 9) - 3) * mult)
+  const gradeOf = (n) => {
+    if (board === 'IB') return n >= 90 ? '7' : n >= 82 ? '6' : n >= 74 ? '5' : n >= 64 ? '4' : '3'
+    if (board === 'ICSE') return n >= 90 ? 'A+' : n >= 80 ? 'A' : n >= 70 ? 'B+' : n >= 60 ? 'B' : 'C'
+    return n >= 91 ? 'A1' : n >= 81 ? 'A2' : n >= 71 ? 'B1' : n >= 61 ? 'B2' : n >= 51 ? 'C1' : 'C2'
+  }
+  const makeSub = (name, total) => ({ name, pt: Math.round(total * 0.2), hy: total - Math.round(total * 0.2), total, grade: gradeOf(total) })
+  const subjects = [makeSub('Mathematics', math), makeSub('Science', sci), makeSub('English', eng), makeSub('Social Studies', sst), makeSub('2nd Language', lang)]
+  const totalMarks = subjects.reduce((s, x) => s + x.total, 0)
+  const pct = Math.round((totalMarks / 500) * 1000) / 10
+  return { subjects, totalMarks, maxMarks: 500, pct, overallGrade: gradeOf(pct), status: pct >= 85 ? 'Distinction' : pct >= 40 ? 'Pass' : 'Compartment' }
+}
+
+// 3-Horizon Student KPI Profiles (Short: 7-30d, Medium: Term, Long: 1-3 yrs)
+export const STUDENT_KPI_META = {
+  'ADM-101': { short: { attStreak: 14, hwPct: 92, quizAvg: 87, trend: [82, 84, 86, 88] }, medium: { termDelta: +4.2, competencyPct: 86, coScholastic: '4.5/5', trend: [79, 82, 85, 88] }, long: { growthIdx: 112, years: [76, 82, 88], boardReadiness: 'High', retentionRisk: 'Low', portfolioItems: 14 }, tier: 'Thriving' },
+  'ADM-102': { short: { attStreak: 22, hwPct: 98, quizAvg: 95, trend: [91, 93, 94, 95] }, medium: { termDelta: +5.1, competencyPct: 94, coScholastic: '4.9/5', trend: [88, 90, 92, 94] }, long: { growthIdx: 118, years: [84, 89, 94], boardReadiness: 'High', retentionRisk: 'Low', portfolioItems: 19 }, tier: 'Thriving' },
+  'ADM-103': { short: { attStreak: 6, hwPct: 76, quizAvg: 78, trend: [72, 74, 77, 79] }, medium: { termDelta: +6.4, competencyPct: 78, coScholastic: '4.0/5', trend: [68, 72, 75, 79] }, long: { growthIdx: 116, years: [65, 73, 79], boardReadiness: 'On Track', retentionRisk: 'Low', portfolioItems: 9 }, tier: 'On Track' },
+  'ADM-104': { short: { attStreak: 2, hwPct: 88, quizAvg: 90, trend: [89, 90, 88, 91] }, medium: { termDelta: +1.8, competencyPct: 89, coScholastic: '4.6/5', trend: [86, 88, 89, 91] }, long: { growthIdx: 108, years: [84, 88, 91], boardReadiness: 'High', retentionRisk: 'Low', portfolioItems: 16 }, tier: 'On Track' },
+  'ADM-105': { short: { attStreak: 11, hwPct: 84, quizAvg: 81, trend: [80, 79, 82, 83] }, medium: { termDelta: +0.5, competencyPct: 80, coScholastic: '4.1/5', trend: [81, 82, 82, 83] }, long: { growthIdx: 104, years: [79, 81, 83], boardReadiness: 'On Track', retentionRisk: 'Low', portfolioItems: 11 }, tier: 'On Track' },
+  'ADM-106': { short: { attStreak: 19, hwPct: 96, quizAvg: 92, trend: [88, 90, 91, 92] }, medium: { termDelta: +3.6, competencyPct: 91, coScholastic: '4.8/5', trend: [85, 87, 89, 91] }, long: { growthIdx: 114, years: [82, 86, 91], boardReadiness: 'High', retentionRisk: 'Low', portfolioItems: 17 }, tier: 'Thriving' },
+  'ADM-107': { short: { attStreak: 1, hwPct: 54, quizAvg: 61, trend: [74, 68, 63, 59] }, medium: { termDelta: -8.6, competencyPct: 62, coScholastic: '3.2/5', trend: [75, 70, 66, 61] }, long: { growthIdx: 86, years: [78, 72, 61], boardReadiness: 'At Risk', retentionRisk: 'High', portfolioItems: 4 }, tier: 'Needs Support' },
+  'ADM-108': { short: { attStreak: 5, hwPct: 72, quizAvg: 75, trend: [78, 76, 74, 73] }, medium: { termDelta: -2.4, competencyPct: 74, coScholastic: '3.9/5', trend: [79, 77, 76, 74] }, long: { growthIdx: 96, years: [78, 76, 74], boardReadiness: 'Watch', retentionRisk: 'Medium', portfolioItems: 8 }, tier: 'Watch' },
+}
+
+// 3-Horizon Teacher KPI Profiles (fair value-add focus, NOT punitive raw scores!)
+export const TEACHER_KPI_DATA = [
+  { id: 'TK-1', name: 'Mrs. Sunita Verma', dept: 'Mathematics (PGT)', expYrs: 11, short: { attOnTime: 100, marksSlaHrs: 18, hwFeedbackPct: 96, subFairness: '3 / mo', trend: [92, 94, 96, 98] }, medium: { syllabusPct: 94, ptmPct: 95, parentNps: 78, classDelta: +4.8, trend: [86, 89, 92, 94] }, long: { valueAddPts: +5.4, years: [84, 89, 94], pdHours: 48, tetVerified: true, retentionProb: '96%' }, tier: 'Exemplary' },
+  { id: 'TK-2', name: 'Ms. Kavita Rao', dept: 'Mathematics (TGT)', expYrs: 6, short: { attOnTime: 98, marksSlaHrs: 22, hwFeedbackPct: 93, subFairness: '4 / mo', trend: [89, 91, 93, 95] }, medium: { syllabusPct: 91, ptmPct: 92, parentNps: 74, classDelta: +3.9, trend: [83, 86, 89, 91] }, long: { valueAddPts: +4.6, years: [80, 86, 91], pdHours: 42, tetVerified: true, retentionProb: '93%' }, tier: 'Exemplary' },
+  { id: 'TK-3', name: 'Mr. Sandeep Joshi', dept: 'Physics (PGT)', expYrs: 8, short: { attOnTime: 94, marksSlaHrs: 30, hwFeedbackPct: 86, subFairness: '5 / mo', trend: [86, 85, 88, 89] }, medium: { syllabusPct: 88, ptmPct: 87, parentNps: 66, classDelta: +2.1, trend: [82, 84, 86, 88] }, long: { valueAddPts: +2.8, years: [82, 85, 88], pdHours: 34, tetVerified: true, retentionProb: '89%' }, tier: 'On Track' },
+  { id: 'TK-4', name: 'Mrs. Pooja Sen', dept: 'English (TGT)', expYrs: 5, short: { attOnTime: 86, marksSlaHrs: 44, hwFeedbackPct: 79, subFairness: '7 / mo (High)', trend: [84, 82, 79, 80] }, medium: { syllabusPct: 78, ptmPct: 81, parentNps: 54, classDelta: -0.6, trend: [82, 80, 79, 78] }, long: { valueAddPts: +0.4, years: [79, 78, 78], pdHours: 16, tetVerified: true, retentionProb: '76%' }, tier: 'Coaching Needed' },
+  { id: 'TK-5', name: 'Mr. R. Kulkarni', dept: 'Social Studies (TGT)', expYrs: 4, short: { attOnTime: 82, marksSlaHrs: 49, hwFeedbackPct: 74, subFairness: '6 / mo', trend: [79, 78, 76, 75] }, medium: { syllabusPct: 74, ptmPct: 76, parentNps: 48, classDelta: -1.4, trend: [79, 77, 75, 74] }, long: { valueAddPts: -0.8, years: [76, 75, 74], pdHours: 12, tetVerified: false, retentionProb: '71%' }, tier: 'Needs Support' },
+]
+
 export const DEMO_INITIAL_STATE = {
+  brand: DEFAULT_BRAND,
   workingDate: todayISO(),
+  publishedTerms: ['PT-1'],
   students: INITIAL_STUDENTS,
   waivers: INITIAL_WAIVERS,
   receipts: INITIAL_RECEIPTS,
