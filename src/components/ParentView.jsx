@@ -70,16 +70,51 @@ export default function ParentView({ state, onPaySiblings, onAckCircular, onSubm
         )}
       </div>
 
-      {/* Live GPS Bus Card */}
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 flex items-center justify-between gap-3">
-        <div className="flex items-start gap-2.5">
-          <div className="rounded-lg bg-emerald-600 p-2 text-white"><Bus className="h-4 w-4" /></div>
-          <div>
-            <p className="text-xs font-bold text-emerald-950">Bus R-04 · 1.1 km away (~4 min)</p>
-            <p className="text-[11px] text-emerald-800">Next stop: Baner Road Gate 2 · Geofence alert active</p>
+      {/* Live GPS Bus Card with Route Progress */}
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <div className="rounded-lg bg-emerald-600 p-2 text-white"><Bus className="h-4 w-4" /></div>
+            <div>
+              <p className="text-xs font-bold text-emerald-950">Bus R-04 · 1.1 km away (~4 min)</p>
+              <p className="text-[11px] text-emerald-800">Next stop: Baner Road Gate 2 · Geofence alert active</p>
+            </div>
+          </div>
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+        </div>
+        <div className="px-1">
+          <div className="relative h-1.5 rounded-full bg-emerald-200">
+            <div className="h-full rounded-full bg-emerald-600 w-[68%]" />
+            <span className="absolute -top-1 left-[68%] -translate-x-1/2 h-3.5 w-3.5 rounded-full bg-emerald-700 border-2 border-white shadow-xs" />
+          </div>
+          <div className="flex justify-between text-[9px] font-semibold text-emerald-800 mt-1.5">
+            <span>Depot ✓</span><span>Baner Rd ✓</span><span className="text-emerald-950 underline">Gate 2</span><span>Campus</span>
           </div>
         </div>
-        <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+      </div>
+
+      {/* Live Published Marksheets (Synced from Reports & Marksheets!) */}
+      <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3 space-y-2">
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] font-bold text-indigo-950">Published Marksheets & HPCs</p>
+          <span className="text-[10px] font-semibold text-indigo-700">{(state.publishedTerms || ['PT-1']).length} live</span>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {(state.publishedTerms || ['PT-1']).map((termKey) => {
+            const parts = termKey.includes('-') ? termKey.split('-') : ['CBSE', termKey]
+            const b = ['CBSE', 'ICSE', 'IB'].includes(parts[0]) ? parts[0] : 'CBSE'
+            const t = ['CBSE', 'ICSE', 'IB'].includes(parts[0]) ? parts.slice(1).join('-') : termKey
+            return (
+              <button
+                key={termKey}
+                onClick={() => current && onOpenHpc(current, b, t)}
+                className="inline-flex items-center gap-1 rounded-full bg-white border border-indigo-200 px-2.5 py-1 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
+              >
+                <FileText className="h-3 w-3" /> {b} · {t} ✓
+              </button>
+            )
+          })}
+        </div>
       </div>
 
       {/* Diary & Circulars */}

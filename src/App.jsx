@@ -58,6 +58,7 @@ export default function App() {
   const [hpcCtx, setHpcCtx] = useState(null) // { student, board, term }
   const [waOpen, setWaOpen] = useState(false)
   const [brandOpen, setBrandOpen] = useState(false)
+  const [showRoadmap, setShowRoadmap] = useState(false)
   const [density, setDensity] = useState('comfort')
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [showDateModal, setShowDateModal] = useState(false)
@@ -97,7 +98,7 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault(); setPaletteOpen((v) => !v)
       } else if (e.key === 'Escape') {
-        setPaletteOpen(false); setReceiptModal(null); setShowDateModal(false); setStudent360(null); setHpcCtx(null); setWaOpen(false); setBrandOpen(false)
+        setPaletteOpen(false); setReceiptModal(null); setShowDateModal(false); setStudent360(null); setHpcCtx(null); setWaOpen(false); setBrandOpen(false); setShowRoadmap(false)
       } else if (!inInput && e.key === 'F2') {
         e.preventDefault(); setShowDateModal(true)
       } else if (!inInput && e.key === 'F8') {
@@ -195,26 +196,44 @@ export default function App() {
 
   const handleCancelReceipt = (receiptNo, reason) => {
     const r = state.receipts.find((x) => x.receiptNo === receiptNo)
-    if (!r) return
+    if (!r || r.cancelled || r.bounced) return
     setState((prev) => ({
       ...prev,
       receipts: prev.receipts.map((x) => (x.receiptNo === receiptNo ? { ...x, cancelled: true } : x)),
-      students: prev.students.map((s) => (s.id === r.studentId && r.gstClass !== 'taxable' ? { ...s, pending: s.pending + r.amount } : s)),
+      students: prev.students.map((s) => {
+        if (s.id !== r.studentId || r.gstClass === 'taxable') return s
+        return {
+          ...s,
+          pending: s.pending + r.amount,
+          tuition: (s.tuition || 0) + (r.tuitionAmt ?? r.amount),
+          bus: (s.bus || 0) + (r.busAmt || 0),
+          fine: (s.fine || 0) + (r.fineAmt || 0),
+        }
+      }),
       auditLogs: withAudit(prev, 'Accountant', `Reversed #${receiptNo} (${formatINR(r.amount)}): ${reason}`),
     }))
-    notify(`Receipt #${receiptNo} reversed — balance restored!`)
+    notify(`Receipt #${receiptNo} reversed — balance & fee heads restored!`)
   }
 
   const handleToggleBounce = (receiptNo) => {
     const r = state.receipts.find((x) => x.receiptNo === receiptNo)
-    if (!r) return
+    if (!r || r.bounced || r.cancelled) return
     setState((prev) => ({
       ...prev,
       receipts: prev.receipts.map((x) => (x.receiptNo === receiptNo ? { ...x, bounced: true } : x)),
-      students: prev.students.map((s) => (s.id === r.studentId ? { ...s, pending: s.pending + r.amount + 500, fine: s.fine + 500 } : s)),
+      students: prev.students.map((s) => {
+        if (s.id !== r.studentId || r.gstClass === 'taxable') return s
+        return {
+          ...s,
+          pending: s.pending + r.amount + 500,
+          tuition: (s.tuition || 0) + (r.tuitionAmt ?? r.amount),
+          bus: (s.bus || 0) + (r.busAmt || 0),
+          fine: (s.fine || 0) + (r.fineAmt || 0) + 500,
+        }
+      }),
       auditLogs: withAudit(prev, 'Accountant', `Marked cheque #${receiptNo} bounced (+₹500 bounce fee)`),
     }))
-    notify(`Cheque ${receiptNo} bounced — balance restored + ₹500 fee posted!`)
+    notify(`Cheque ${receiptNo} bounced — fee heads restored + ₹500 bounce fee posted!`)
   }
 
   const handleAddLead = (leadData) => {
@@ -310,7 +329,7 @@ export default function App() {
       {showTour && (
         <div className="no-print border-b border-indigo-200 bg-indigo-50/80 px-4 py-2 text-xs text-indigo-950">
           <div className="mx-auto max-w-[1440px] flex items-center justify-between gap-2">
-            <span><strong>New in v5:</strong> Click <strong>Brand</strong> (top right) to re-theme the whole OS live for any school · Open <strong>KPI Hub</strong> for Short/Medium/Long-term Student & Teacher scorecards · Open <strong>Reports & Marksheets</strong> for bulk CBSE/ICSE/IB registers & CSV exports!</span>
+            <span><strong>Final Demo v6.0:</strong> Try <strong>Brand</strong> (top right) for live white-labeling · <strong>Reports → Publish to Parents</strong> unlocks live inside <strong>Parent App</strong> · <strong>Teacher → My KPIs & My Classes KPIs</strong> + <strong>Timetable</strong> · Switch campuses in <strong>Command Center</strong> to see dynamic Aging & Cash-Flow charts!</span>
             <button aria-label="Close tips" onClick={() => setShowTour(false)} className="rounded p-0.5 hover:bg-indigo-100"><X className="h-3.5 w-3.5" /></button>
           </div>
         </div>
@@ -326,10 +345,10 @@ export default function App() {
               </button>
             )
           })}
-          <div className="hidden md:block mt-auto pt-4 border-t border-slate-100 px-2 text-[10px] text-slate-400 space-y-1">
-            <p className="font-semibold text-slate-500">QuantumLeap v5 · White-Label</p>
-            <p>Marksheets · 3-Horizon KPIs</p>
-            <p>DPDP Act 2023 Compliant</p>
+          <div className="hidden md:block mt-auto pt-4 border-t border-slate-100 px-2 text-[10px] text-slate-400 space-y-1.5">
+            <p className="font-semibold text-slate-500">QuantumLeap v6.0 · Final</p>
+            <p>White-Label · KPIs · Marksheets</p>
+            <button onClick={() => setShowRoadmap(true)} className="font-semibold text-indigo-700 hover:underline text-left">Phase 2–3 Roadmap →</button>
           </div>
         </aside>
 
@@ -359,7 +378,7 @@ export default function App() {
               state={state} density={density}
               onOpenTeacherSelf={() => navigate('teacher', 'my-kpi')}
               onOpenStudent360={setStudent360}
-              onOpenHpc={(s) => openHpc(s)}
+              onOpenHpc={(s, board = 'CBSE', term = 'Half-Yearly') => openHpc(s, board, term)}
               onSendCheckIn={(s, horizon) => {
                 setState((p) => ({
                   ...p,
@@ -429,7 +448,7 @@ export default function App() {
               onAddAbsenceSub={(data) => { setState((p) => ({ ...p, substitutions: [{ id: `SUB-${Date.now()}`, ...data, assignedTo: null }, ...p.substitutions] })); notify(`Logged absence for ${data.absentTeacher}!`) }}
               onAssignSub={(subId, name) => { setState((p) => ({ ...p, substitutions: p.substitutions.map((x) => (x.id === subId ? { ...x, assignedTo: name } : x)), auditLogs: withAudit(p, 'Principal', `Assigned substitute ${name}`), waOutbox: withWa(p, name, 'substitution_assigned', 'Push ₹0.00', `📚 Substitution period assigned. Tap to view lesson plan.`) })); notify(`Assigned ${name} & pushed alert!`) }}
               onOpenStudent360={setStudent360}
-              onOpenHpc={(s) => openHpc(s)}
+              onOpenHpc={(s, board = 'CBSE', term = 'Half-Yearly') => openHpc(s, board, term)}
               onSendCheckIn={(s, horizon, teacherName) => {
                 setState((p) => ({
                   ...p,
@@ -471,7 +490,7 @@ export default function App() {
               onSubmitLeave={(student, reason, dates) => { setState((p) => ({ ...p, leaves: [{ id: `LV-${Date.now()}`, studentId: student.id, studentName: `${student.name} (${student.grade}${student.sec})`, dates, reason, status: 'pending' }, ...p.leaves] })); notify('Leave sent to Class Teacher!') }}
               onBookPtm={(b) => { setState((p) => ({ ...p, ptmBookings: [...p.ptmBookings, b] })); notify(`PTM booked for ${b.student} — ${b.slot}!`) }}
               onUpdateConsent={(k) => { setState((p) => ({ ...p, dpdpConsents: { ...p.dpdpConsents, [k]: !p.dpdpConsents[k] }, auditLogs: withAudit(p, 'Parent', `Updated DPDP consent (${k})`) })); notify('DPDP consent updated.') }}
-              onOpenHpc={(s) => openHpc(s)}
+              onOpenHpc={(s, board = 'CBSE', term = 'Half-Yearly') => openHpc(s, board, term)}
               onOpenReceipt={setReceiptModal}
             />
           )}
@@ -513,6 +532,14 @@ export default function App() {
               }}
               onToggleRegime={(id) => setState((p) => ({ ...p, staff: p.staff.map((s) => s.id === id ? { ...s, regime: s.regime === 'New' ? 'Old' : 'New', tds: s.regime === 'New' ? Math.round(s.tds * 1.15) : Math.round(s.tds * 0.87) } : s) }))}
               onAddVisitor={(v) => { setState((p) => ({ ...p, visitors: [{ id: `VS-${Date.now()}`, name: v.name, purpose: v.purpose, phone: '+91 98xxx xxxxx', host: 'Office', timeIn: nowLabel(), status: 'Inside' }, ...p.visitors], auditLogs: withAudit(p, 'Gate Guard', `Checked in visitor ${v.name}`) })); notify(`Visitor ${v.name} checked in!`) }}
+              onReleaseGatePass={(studentLabel, otpCode) => {
+                setState((p) => ({
+                  ...p,
+                  auditLogs: withAudit(p, 'Gate Guard', `Verified OTP ${otpCode} & released ${studentLabel}`),
+                  waOutbox: withWa(p, 'Rajesh Sharma (+91 98765 43210)', 'gate_pickup_verified', 'Push → WA ₹0.12', `🛡️ Early Pickup Confirmed: ${studentLabel} released via OTP ${otpCode} at ${nowLabel()}.`),
+                }))
+                notify(`OTP verified! ${studentLabel} exit logged & WA sent to parent.`)
+              }}
               onToggleBusAlert={(routeId) => {
                 const r = state.routes.find((x) => x.id === routeId)
                 const raising = !r?.safetyAlert
@@ -533,7 +560,7 @@ export default function App() {
       </div>
 
       <footer className="no-print border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-400">
-        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v5 White-Label Demo · Synthetic data stored locally in browser; production enforces Postgres RLS & encrypted India-region storage (DPDP Act 2023).
+        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v6.0 Client-Ready Demo · Synthetic data stored locally; production enforces Postgres RLS & DPDP Act 2023 compliance · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
       </footer>
 
       {showDateModal && (
@@ -547,7 +574,52 @@ export default function App() {
       )}
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} students={state.students} onNavigate={navigate} onSelectStudent={(sid) => { setFocusedStudentId(sid); navigate('finance', 'counter') }} />
-      <ReceiptModal receipt={receiptModal} brand={brand} onClose={() => setReceiptModal(null)} onNotify={notify} />
+      <ReceiptModal
+        receipt={receiptModal}
+        brand={brand}
+        onClose={() => setReceiptModal(null)}
+        onSendWa={(r) => {
+          setState((p) => ({
+            ...p,
+            waOutbox: withWa(p, `${r.studentName} (Parent)`, 'fee_receipt_pdf', 'Push → WA ₹0.12', `📄 ${brand.schoolName}: Fee Receipt #${r.receiptNo} (${formatINR(r.amount)} via ${r.mode}) PDF attached.`),
+            auditLogs: withAudit(p, 'Accountant', `Queued WhatsApp PDF for receipt #${r.receiptNo}`),
+          }))
+          notify(`Receipt #${r.receiptNo} queued in WA Outbox!`)
+        }}
+        onNotify={notify}
+      />
+      {showRoadmap && (
+        <div role="dialog" aria-modal="true" aria-label="Phase 2 and 3 Roadmap" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setShowRoadmap(false)}>
+          <div className="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-3.5 bg-slate-50 border-b border-slate-200">
+              <div><h3 className="text-sm font-bold text-slate-900">Included in Phase 2 & Phase 3 Roadmap</h3><p className="text-[11px] text-slate-500">Beyond this interactive Phase 1–UX demo — zero surprise gaps</p></div>
+              <button aria-label="Close roadmap" onClick={() => setShowRoadmap(false)}><X className="h-4 w-4 text-slate-400" /></button>
+            </div>
+            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-1.5">
+                <p className="font-bold text-indigo-900">Phase 2 (Months 4–6 · Operational Stickiness)</p>
+                <ul className="space-y-1 text-slate-700 list-disc list-inside">
+                  <li>Library barcode circulation & fine ledger</li>
+                  <li>Hostel mess, room allocation & warden passes</li>
+                  <li>Inventory, uniform & asset store PO workflow</li>
+                  <li>Biometric / RFID attendance hardware webhooks</li>
+                  <li>Automated AI-assisted conflict-free timetable</li>
+                </ul>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-1.5">
+                <p className="font-bold text-emerald-900">Phase 3 (Months 7–12 · Enterprise & India Scale)</p>
+                <ul className="space-y-1 text-slate-700 list-disc list-inside">
+                  <li>Vernacular scripts: Hindi, Marathi, Tamil, Telugu, Kannada, Gujarati</li>
+                  <li>SAML / SSO & granular multi-branch RBAC matrix</li>
+                  <li>Predictive fee-default & dropout early-warning AI</li>
+                  <li>Embedded fee EMI financing (NBFC partner API)</li>
+                  <li>Optional India-region AWS (ap-south-1/2) silo DB</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       <Student360Drawer student={student360} state={state} onClose={() => setStudent360(null)} onCollect={(sid) => { setFocusedStudentId(sid); navigate('finance', 'counter') }} onOpenHpc={(s) => openHpc(s)} onOpenReceipt={setReceiptModal} onArchive={handleArchiveStudent} />
       <HpcReportModal student={hpcCtx?.student} mark={hpcCtx?.student ? state.marks[hpcCtx.student.id] : null} brand={brand} initialBoard={hpcCtx?.board || 'CBSE'} initialTerm={hpcCtx?.term || 'Half-Yearly'} onClose={() => setHpcCtx(null)} />
       <WaOutboxDrawer open={waOpen} items={state.waOutbox} onClose={() => setWaOpen(false)} />

@@ -45,12 +45,33 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
   const roiMultiple = (totalBenefit / Math.max(1, annualSaasCost)).toFixed(1)
   const paybackDays = Math.max(8, Math.round((annualSaasCost / Math.max(1, totalBenefit)) * 365))
 
+  // Dynamic campus-scoped Aging Buckets (scales smoothly across All 3 / Pune / Jaipur / Indore!)
+  const campusProfile = {
+    all: { shares: [38, 28, 20, 14], counts: [148, 96, 64, 41] },
+    pune: { shares: [48, 27, 16, 9], counts: [62, 34, 19, 10] },
+    jaipur: { shares: [34, 30, 22, 14], counts: [52, 39, 26, 17] },
+    indore: { shares: [28, 27, 23, 22], counts: [34, 23, 19, 14] },
+  }[campusId] || { shares: [38, 28, 20, 14], counts: [148, 96, 64, 41] }
+
   const buckets = [
-    { key: '0-30', label: '0–30 days', min: 1, max: 30, amount: 4200000, pct: 38, color: 'bg-indigo-500', count: 148 },
-    { key: '31-60', label: '31–60 days', min: 31, max: 60, amount: 3100000, pct: 28, color: 'bg-amber-500', count: 96 },
-    { key: '61-90', label: '61–90 days', min: 61, max: 90, amount: 2300000, pct: 20, color: 'bg-orange-500', count: 64 },
-    { key: '90+', label: '90+ days', min: 91, max: 9999, amount: 1600000, pct: 14, color: 'bg-rose-600', count: 41 },
-  ]
+    { key: '0-30', label: '0–30 days', min: 1, max: 30, color: 'bg-indigo-500' },
+    { key: '31-60', label: '31–60 days', min: 31, max: 60, color: 'bg-amber-500' },
+    { key: '61-90', label: '61–90 days', min: 61, max: 90, color: 'bg-orange-500' },
+    { key: '90+', label: '90+ days', min: 91, max: 9999, color: 'bg-rose-600' },
+  ].map((b, i) => ({
+    ...b,
+    pct: campusProfile.shares[i],
+    count: campusProfile.counts[i],
+    amount: Math.round((livePending * campusProfile.shares[i]) / 100),
+  }))
+
+  const cfScale = campus.target / CAMPUSES[0].target
+  const campusCashflow = CASHFLOW_SERIES.map((m) => ({
+    month: m.month,
+    inflow: Math.round(m.inflow * cfScale),
+    outflow: Math.round(m.outflow * cfScale),
+  }))
+  const cfMax = Math.max(10, ...campusCashflow.flatMap((m) => [m.inflow, m.outflow])) * 1.15
 
   const drillStudents = drillBucket
     ? state.students.filter((s) => !s.rte && s.active !== false && s.pending > 0 && s.daysOverdue >= drillBucket.min && s.daysOverdue <= drillBucket.max)
@@ -165,11 +186,11 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
               </div>
             </div>
             <div className="grid grid-cols-3 gap-6 pt-2 items-end h-36">
-              {CASHFLOW_SERIES.map((m) => (
+              {campusCashflow.map((m) => (
                 <div key={m.month} className="flex flex-col items-center gap-1.5 h-full justify-end">
                   <div className="flex items-end gap-2 w-full justify-center h-24">
-                    <div className="w-8 rounded-t bg-indigo-600 relative" style={{ height: `${(m.inflow / 280) * 100}%` }}><span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] font-semibold tabular-nums text-indigo-700">{m.inflow}L</span></div>
-                    <div className="w-8 rounded-t bg-slate-300 relative" style={{ height: `${(m.outflow / 280) * 100}%` }}><span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] font-medium tabular-nums text-slate-500">{m.outflow}L</span></div>
+                    <div className="w-8 rounded-t bg-indigo-600 relative transition-all duration-300" style={{ height: `${Math.max(8, (m.inflow / cfMax) * 100)}%` }}><span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] font-semibold tabular-nums text-indigo-700">{m.inflow}L</span></div>
+                    <div className="w-8 rounded-t bg-slate-300 relative transition-all duration-300" style={{ height: `${Math.max(8, (m.outflow / cfMax) * 100)}%` }}><span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] font-medium tabular-nums text-slate-500">{m.outflow}L</span></div>
                   </div>
                   <span className="text-xs font-semibold text-slate-700">{m.month} 2027</span>
                 </div>
@@ -291,12 +312,12 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
       {showDigest && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]" onClick={() => setShowDigest(false)}>
           <div className="w-full max-w-sm rounded-2xl overflow-hidden bg-[#ECE5DD] shadow-2xl border border-slate-300" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between bg-[#075E54] px-4 py-3 text-white"><div><p className="text-sm font-semibold">QuantumLeap Executive Bot</p><p className="text-[10px] opacity-80">Daily Digest · 7:00 PM IST</p></div><button aria-label="Close digest" onClick={() => setShowDigest(false)} className="rounded p-1 hover:bg-white/10"><X className="h-4 w-4" /></button></div>
+            <div className="flex items-center justify-between bg-[#075E54] px-4 py-3 text-white"><div><p className="text-sm font-semibold">{state.brand?.schoolName || 'QuantumLeap'} Bot</p><p className="text-[10px] opacity-80">Daily Digest · 7:00 PM IST</p></div><button aria-label="Close digest" onClick={() => setShowDigest(false)} className="rounded p-1 hover:bg-white/10"><X className="h-4 w-4" /></button></div>
             <div className="p-4">
               <div className="rounded-xl bg-white p-3.5 shadow-sm text-xs text-slate-800 space-y-2 leading-relaxed">
                 <p className="font-bold text-slate-900">📊 Daily Trust Pulse — {state.workingDate}</p>
                 <p>💰 <strong>Collected YTD:</strong> {formatCompactINR(liveCollected)} / {formatCompactINR(campus.target)}</p>
-                <p>👩‍🏫 <strong>Attendance:</strong> 93.4% (Lowest: Grade 9B · 84%)</p>
+                <p>👩‍🏫 <strong>Attendance ({campus.short}):</strong> {campus.attendancePct}% (Sandbox classes: 7A, 3B)</p>
                 <p>📝 <strong>Waivers Pending:</strong> {pendingWaivers.length} requests</p>
                 <p>🎯 <strong>Open Pipeline:</strong> {Math.max(0, campus.openLeads + openLeadsDelta)} enquiries</p>
                 <button onClick={() => { setShowDigest(false); onNotify('Digest preview sent to Trustee WA Outbox!') }} className="w-full rounded-lg bg-indigo-50 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100">Queue Test Copy in WA Outbox</button>

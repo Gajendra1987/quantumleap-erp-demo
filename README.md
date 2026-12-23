@@ -1,4 +1,4 @@
-# QuantumLeap — Zero-Training Indian K-12 School OS (Interactive Demo · v5)
+# QuantumLeap — Zero-Training Indian K-12 School OS (Client-Ready Demo · v6.0 Final)
 
 **Live Demo:** https://gajendra1987.github.io/quantumleap-erp-demo/
 
@@ -6,7 +6,16 @@ A zero-backend, client-side interactive demo showcasing **QuantumLeap** — a ne
 
 All state runs locally in browser `localStorage` (`quantumleap_demo_state_v5`) with synthetic demo data — no personal or student data leaves the browser.
 
-## What's New in v5 (`v5.0-demo`)
+## What's New in v6.0 Final (`v6.0-final-demo`)
+- **Zero White-Label Leaks:** Dynamic school brand name, crest, affiliation, and Tailwind v4 color ramp propagate consistently across every portal, **split Fee Receipt (`Tuition A/C`)**, **Tally Payout Entity column**, **7 PM WA Digest**, and **NEP HPC Marksheet**.
+- **Accounting Integrity Fixes:** Reversing a receipt or bouncing a cheque accurately restores `tuition`, `bus`, and `fine` sub-balances (with taxable guard). Dynamic **RTE Claim Batch (`Q3`, `Q4`, …)** numbering.
+- **Dynamic Campus-Scoped Charts:** Switching `All 3 → Pune / Jaipur / Indore` in Command Center dynamically updates **Aging Bucket bars, counts, amounts**, and the **90-Day Cash-Flow forecast**.
+- **Publish-to-Parent Live Loop & Visual Bus Route:** Publishing any board/term in **Reports & Marksheets** immediately unlocks it inside the **Parent App**, alongside a live **GPS Bus Route progress bar**.
+- **Full Teacher Portal:** Added **Weekly Period Timetable** with live substitution overlays, expanded **Marks & NEP HPC** entry to show all active students with class filter (replacing the 5-row slice), plus **My KPIs** & **My Classes KPIs**.
+- **IB MYP Accuracy & Real Exports:** Board-specific `IB` headers (`Formative/Summative/MYP Level 1–7`) and student-specific HPC reflections; real CSV downloads on **UDISE+ 1-Click Export** and **Bank NEFT + Form 24Q**; Receipt **Send on WhatsApp** and **Gate Pass OTP** now log directly to **WA Outbox** and **Audit Log**.
+- **Phase 2–3 Roadmap Modal:** Transparently previews Library, Hostel, Inventory, Biometric Sync, Vernacular Scripts, SSO/RBAC, Predictive AI, and NBFC EMI API.
+
+### Core Showcase Capabilities (v5.0–v5.1)
 - **White-Label School Brand Studio (`Brand` button in header):** 6 curated K-12 presets (`Trust Indigo`, `Royal Emerald`, `Heritage Maroon`, `Oxford Navy`, `Vidya Amber`, `Horizon Teal`), custom hex color picker, live WCAG 2.1 AA contrast checker (`>= 4.5:1`), customizable School Name, Tagline, Crest, and Affiliation line. Dynamically updates CSS custom properties (`--color-indigo-50..950`, `--color-brand*`) across every portal, chart, Parent App checkout card, printable **NEP HPC Marksheet**, and **Exempt Fee Receipt**.
 - **Reports & Marksheets (`Reports & Marksheets`):** Bulk Marksheet Register with live **CBSE / ICSE / IB** board switcher, term selector (`PT-1`, `Half-Yearly`, `Pre-Board`, `Annual`), class filter, cohort KPIs, single-source-of-truth marks & ranks, printable HPC modal, CSV export, R2 PDF pre-render queue action, **Publish to Parents** (synced to WA Outbox + Audit Log), plus a **Report Library (8 downloadable CSVs)**.
 - **Teacher Self-KPI & My Classes Student KPIs (`Teacher Portal` → `My KPIs` & `My Classes KPIs`):** Private teacher self-coaching cockpit with a Trend-vs-Target SVG chart, 3 horizons (`Short`, `Medium`, `Long`), NEP 50-hr PD progress bar, interactive **Perfect My Trend** habit/goal tracker, and class-scoped student KPI tables covering every student across all classes the teacher teaches.
@@ -34,6 +43,8 @@ npm run build
 8. **Reports, KPIs & White-Label:** Click **Brand** in the header to re-theme the entire OS live, then explore **Reports & Marksheets** and **KPI Hub** across all 3 time horizons.
 
 ## Release History
+- **`v6.0-final-demo`** — Client-ready polish pass: zero white-label leaks, reversal/bounce sub-balance fixes, dynamic campus-scoped Aging & Cash-Flow charts, Publish-to-Parent live loop, Bus Route progress bar, Weekly Timetable, full Marks Grid, IB MYP framing, live Gate/Receipt WA logs, real Payroll/UDISE+ CSV exports & Phase 2–3 Roadmap modal
+- **`v5.1-teacher-kpi`** — Teacher Self-KPI trend coaching cockpit (`My KPIs`) & class-scoped `My Classes KPIs`
 - **`v5.0-demo`** — White-Label Brand Studio, Reports & Marksheets module, 3-Horizon Student & Teacher KPI Hub
 - **`v4.0-demo-freeze`** — Taxable vs. exempt `livePending` fix, Tuition-first partial allocation, Tally `Journal` reversals, sibling CSV detect, 48-hr timeline, Staff Cost / Fee % KPI, SaaS Plans modal, CBSE/ICSE/IB HPC switcher & DPDP footer
 - **`v3`** — Principal Pulse, Student 360 drawer, NEP HPC modal, WA Outbox, ROI Calculator, balanced Tally XML, 1-click Sample CSV, Fleet Safety & RTE claims

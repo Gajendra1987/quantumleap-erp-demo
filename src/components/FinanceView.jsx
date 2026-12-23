@@ -78,7 +78,7 @@ export default function FinanceView({
   const liveBusSum = validReceipts.filter((r) => r.gstClass !== 'taxable').reduce((s, r) => s + (r.busAmt || 0), 0)
   const liveTaxableSum = validReceipts.filter((r) => r.gstClass === 'taxable').reduce((s, r) => s + r.amount, 0)
   const liveTallyRows = [
-    { head: 'Tuition Fee', ledger: 'Tuition Fee Income (Exempt)', wing: 'Vidya Education Trust A/C', gst: 'Exempt (999293)', amount: liveTuitionSum },
+    { head: 'Tuition Fee', ledger: 'Tuition Fee Income (Exempt)', wing: `${state.brand?.schoolName || 'Vidya Education Trust'} A/C`, gst: 'Exempt (999293)', amount: liveTuitionSum },
     { head: 'Bus Transport', ledger: 'Transport Fee Society A/C', wing: 'Infra Society A/C', gst: 'Exempt (999294)', amount: liveBusSum },
     { head: 'Uniform & Books', ledger: 'Ancillary Sales Taxable', wing: 'Campus Store Co.', gst: 'Taxable (18% GST)', amount: liveTaxableSum },
   ]
@@ -324,7 +324,7 @@ export default function FinanceView({
               <h2 className="text-sm font-bold text-sky-950 flex items-center gap-2"><Landmark className="h-4 w-4 text-sky-700" /> RTE Sec. 12(1)(c) State Govt. Reimbursement Claims</h2>
               <p className="text-xs text-sky-800">Isolated from parent bad-debt aging · Track Sanctioned vs. Payout status</p>
             </div>
-            <button onClick={onCreateRteClaim} className="rounded-lg bg-sky-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-800">Generate Q3 Claim Batch</button>
+            <button onClick={onCreateRteClaim} className="rounded-lg bg-sky-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-800">Generate Q{state.rteClaims.length + 1} Claim Batch</button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
             {state.rteClaims.map((c) => (

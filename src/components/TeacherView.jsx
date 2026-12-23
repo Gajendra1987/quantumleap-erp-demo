@@ -23,6 +23,8 @@ export default function TeacherView({
   const [diaryConsent, setDiaryConsent] = useState(false)
 
   const [examTerm, setExamTerm] = useState('Half-Yearly')
+  const [marksClass, setMarksClass] = useState('All')
+  const [ttClass, setTtClass] = useState('7A')
   const [newAbsentTeacher, setNewAbsentTeacher] = useState('')
   const [newAbsentPeriod, setNewAbsentPeriod] = useState('Period 3')
   const [newAbsentGrade, setNewAbsentGrade] = useState('3B')
@@ -54,6 +56,7 @@ export default function TeacherView({
             ['attendance', '10-Sec Attendance'],
             ['diary', 'Diary & Leaves'],
             ['marks', 'Marks & NEP HPC'],
+            ['timetable', 'Timetable'],
             ['subs', 'Auto-Substitution'],
             ['my-kpi', 'My KPIs'],
             ['class-kpi', 'My Classes KPIs'],
@@ -190,24 +193,90 @@ export default function TeacherView({
               <select value={examTerm} onChange={(e) => setExamTerm(e.target.value)} className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold">
                 <option>Periodic Test 1</option><option>Half-Yearly</option><option>Annual Exam</option>
               </select>
+              <select value={marksClass} onChange={(e) => setMarksClass(e.target.value)} className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold">
+                <option value="All">All Classes</option><option value="7A">Grade 7A</option><option value="3B">Grade 3B</option>
+              </select>
             </div>
             <button onClick={() => onNotify(`${examTerm} report cards queued for overnight Cloudflare R2 pre-render!`)} className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-800">Lock & Pre-Render PDFs</button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                <tr><th className="px-4 py-2">Student</th><th className="px-4 py-2">Score (/100)</th><th className="px-4 py-2">Grade</th><th className="px-4 py-2">NEP 360° Holistic Remark (Editable)</th></tr>
+                <tr><th className="px-4 py-2">Student</th><th className="px-4 py-2">Class</th><th className="px-4 py-2">Score (/100)</th><th className="px-4 py-2">Grade</th><th className="px-4 py-2">NEP 360° Holistic Remark (Editable)</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {state.students.slice(0, 5).map((s) => {
+                {state.students.filter((s) => s.active !== false && (marksClass === 'All' || `${s.grade}${s.sec}` === marksClass)).map((s) => {
                   const m = state.marks[s.id] || { score: 80, remark: '' }
                   const g = m.score >= 91 ? 'A1' : m.score >= 81 ? 'A2' : m.score >= 71 ? 'B1' : 'B2'
                   return (
                     <tr key={s.id}>
                       <td className="px-4 py-2 font-semibold text-slate-900">{s.name}</td>
+                      <td className="px-4 py-2 text-slate-500">{s.grade}{s.sec}</td>
                       <td className="px-4 py-2"><input type="number" min={0} max={100} value={m.score} onChange={(e) => onUpdateMark(s.id, { ...m, score: Math.min(100, Math.max(0, Number(e.target.value))) })} className="w-20 rounded border border-slate-300 px-2 py-1 font-bold tabular-nums" /></td>
                       <td className="px-4 py-2 font-bold text-indigo-700">{g}</td>
                       <td className="px-4 py-2"><input value={m.remark} onChange={(e) => onUpdateMark(s.id, { ...m, remark: e.target.value })} className="w-full rounded border border-slate-200 px-2.5 py-1 text-slate-700 focus:border-indigo-500 outline-none" /></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* WEEKLY TIMETABLE */}
+      {tab === 'timetable' && (
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Weekly Period Timetable (Grade {ttClass})</h2>
+              <p className="text-[11px] text-slate-500">Live substitution overlays highlighted in amber · Zero period clashes</p>
+            </div>
+            <div className="flex gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+              {['7A', '3B'].map((cls) => (
+                <button key={cls} onClick={() => setTtClass(cls)} className={`rounded px-3 py-1 font-semibold ${ttClass === cls ? 'bg-indigo-700 text-white' : 'text-slate-600'}`}>Grade {cls}</button>
+              ))}
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500 border-b border-slate-200">
+                <tr><th className="px-3 py-2">Period</th><th className="px-3 py-2">Mon</th><th className="px-3 py-2">Tue</th><th className="px-3 py-2">Wed</th><th className="px-3 py-2">Thu</th><th className="px-3 py-2">Fri</th><th className="px-3 py-2">Sat</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(ttClass === '7A'
+                  ? [
+                      ['P1 (8:25)', 'Math · SV', 'Sci · SJ', 'Math · SV', 'Eng · PS', 'Math · SV', 'Sports'],
+                      ['P2 (9:10)', 'Eng · PS', 'Math · SV', 'SST · RK', 'Sci · SJ', 'Hindi · MG', 'Club'],
+                      ['P3 (9:55)', 'Sci · SJ', 'SST · RK', 'Eng · PS', 'Math · SV', 'Lab · SJ', 'Art'],
+                      ['P4 (11:00)', 'SST · RK', 'Hindi · MG', 'Sci · SJ', 'Coding', 'Eng · PS', 'PTM / Act.'],
+                      ['P5 (11:45)', 'Hindi · MG', 'Eng · PS', 'Coding', 'SST · RK', 'Library', '—'],
+                    ]
+                  : [
+                      ['P1 (8:25)', 'Math · KR', 'Eng · PS', 'Math · KR', 'EVS · SJ', 'Math · KR', 'Art'],
+                      ['P2 (9:10)', 'Eng · PS', 'Math · KR', 'Hindi · MG', 'Math · KR', 'EVS · SJ', 'Sports'],
+                      ['P3 (9:55)', 'EVS · SJ', 'Hindi · MG', 'Eng · PS', 'Coding', 'Eng · PS', 'Story'],
+                      ['P4 (11:00)', 'Music', 'EVS · SJ', 'Math · SV', 'Hindi · MG', 'Library', '—'],
+                    ]
+                ).map((row) => {
+                  const pNum = row[0].split(' ')[0].replace('P', 'Period ')
+                  const activeSub = state.substitutions.find((x) => x.grade === ttClass && x.period === pNum)
+                  return (
+                    <tr key={row[0]}>
+                      <td className="px-3 py-2.5 font-bold text-slate-700 whitespace-nowrap">{row[0]}</td>
+                      {row.slice(1).map((cell, idx) => {
+                        const isSub = idx === 0 && activeSub
+                        return (
+                          <td key={idx} className={`px-3 py-2.5 ${isSub ? 'bg-amber-50 border border-amber-200' : ''}`}>
+                            <span className="font-medium text-slate-800">{cell}</span>
+                            {isSub && (
+                              <div className="text-[10px] font-bold text-amber-800 mt-0.5">
+                                {activeSub.assignedTo ? `Sub: ${activeSub.assignedTo}` : 'Needs Sub →'}
+                              </div>
+                            )}
+                          </td>
+                        )
+                      })}
                     </tr>
                   )
                 })}

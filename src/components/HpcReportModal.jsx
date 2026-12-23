@@ -14,6 +14,26 @@ export default function HpcReportModal({ student, mark, brand, initialBoard = 'C
   const { subjects, totalMarks, maxMarks, pct, overallGrade, status } = computeStudentSubjects(student, mark, board, term)
   const schoolName = brand?.schoolName || 'Vidya Education Trust'
   const affiliation = brand?.affiliation || 'CBSE #1130482 · Pune'
+  const isIB = board === 'IB'
+  const seed = (student.id || 'ADM-101').split('').reduce((a, c) => a + c.charCodeAt(0), 0)
+  const selfQuotes = [
+    'I enjoy lab experiments and want to improve speed on geometry proofs.',
+    'Reading non-fiction helps my essays; aiming for clearer step-by-step math work.',
+    'I loved presenting our group science project and want to practice time management.',
+    'Hands-on coding and robotics keep me curious; focusing on neat diagrams next term.',
+  ]
+  const peerQuotes = [
+    'Always helps teammates understand group math projects calmly.',
+    'Encourages quieter group members to share ideas during class debates.',
+    'Reliable partner who finishes lab notes on time and checks everyone’s work.',
+    'Brings positive energy and creative examples during group presentations.',
+  ]
+  const parentQuotes = [
+    'Reading habit has improved noticeably; enjoys evening coding club.',
+    'More confident discussing school concepts at home this quarter.',
+    'Morning routine is steady; appreciates regular teacher feedback notes.',
+    'Excited about science experiments and sports practice after school.',
+  ]
 
   return (
     <div role="dialog" aria-modal="true" aria-label="NEP 2020 Holistic Progress Card" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]" onClick={onClose}>
@@ -59,11 +79,11 @@ export default function HpcReportModal({ student, mark, brand, initialBoard = 'C
             <table className="w-full text-left">
               <thead className="bg-slate-100 text-[11px] uppercase text-slate-600">
                 <tr>
-                  <th className="px-3 py-2">Subject</th>
-                  <th className="px-3 py-2 text-right">PT (/20)</th>
-                  <th className="px-3 py-2 text-right">Exam (/80)</th>
-                  <th className="px-3 py-2 text-right">Total (/100)</th>
-                  <th className="px-3 py-2 text-center">Grade</th>
+                  <th className="px-3 py-2">{isIB ? 'Subject Group' : 'Subject'}</th>
+                  <th className="px-3 py-2 text-right">{isIB ? 'Formative (/20)' : 'PT (/20)'}</th>
+                  <th className="px-3 py-2 text-right">{isIB ? 'Summative (/80)' : 'Exam (/80)'}</th>
+                  <th className="px-3 py-2 text-right">{isIB ? 'Composite (/100)' : 'Total (/100)'}</th>
+                  <th className="px-3 py-2 text-center">{isIB ? 'MYP Level (1–7)' : 'Grade'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -83,15 +103,15 @@ export default function HpcReportModal({ student, mark, brand, initialBoard = 'C
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-3 space-y-1">
               <p className="font-bold text-indigo-900">Student Self-Assessment</p>
-              <p className="text-slate-700">"I enjoy lab experiments and want to improve speed on geometry proofs."</p>
+              <p className="text-slate-700">"{selfQuotes[seed % selfQuotes.length]}"</p>
             </div>
             <div className="rounded-lg border border-emerald-100 bg-emerald-50/40 p-3 space-y-1">
               <p className="font-bold text-emerald-900">Peer Feedback</p>
-              <p className="text-slate-700">"Always helps teammates understand group math projects calmly."</p>
+              <p className="text-slate-700">"{peerQuotes[seed % peerQuotes.length]}"</p>
             </div>
             <div className="rounded-lg border border-amber-100 bg-amber-50/40 p-3 space-y-1">
               <p className="font-bold text-amber-900">Parent Reflection</p>
-              <p className="text-slate-700">"Reading habit has improved noticeably; enjoys evening coding club."</p>
+              <p className="text-slate-700">"{parentQuotes[seed % parentQuotes.length]}"</p>
             </div>
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
               <p className="font-bold text-slate-900">Teacher Qualitative Remark</p>

@@ -9,11 +9,18 @@ export default function PrincipalView({ state, onNavigate, onApproveWaiver, onAp
   const overdueLeads = state.leads.filter((l) => l.slaOverdue && l.stage !== 'Lost' && l.stage !== 'Enrolled')
   const safetyAlerts = state.routes.filter((r) => r.safetyAlert)
 
-  const lowAttendance = [
-    { cls: 'Grade 9B', pct: 84.1, teacher: 'Mr. R. Kulkarni', absent: 7 },
-    { cls: 'Grade 8A', pct: 88.4, teacher: 'Mrs. A. Deshmukh', absent: 5 },
-    { cls: 'Grade 7A', pct: 92.6, teacher: 'Ms. K. Rao', absent: 3 },
-  ]
+  const activeStudents = state.students.filter((s) => s.active !== false)
+  const presentToday = activeStudents.filter((s) => s.status !== 'A').length
+  const liveAttPct = activeStudents.length ? ((presentToday / activeStudents.length) * 100).toFixed(1) : '93.4'
+  const classCodes = [...new Set(activeStudents.map((s) => `${s.grade}${s.sec}`))]
+  const classStats = classCodes.map((cls) => {
+    const kids = activeStudents.filter((s) => `${s.grade}${s.sec}` === cls)
+    const absent = kids.filter((s) => s.status === 'A').length
+    const avg30 = kids.reduce((a, s) => a + (s.attendancePct || 93), 0) / Math.max(1, kids.length)
+    const pct = absent > 0 ? Number((((kids.length - absent) / kids.length) * 100).toFixed(1)) : Number(avg30.toFixed(1))
+    return { cls, pct, teacher: cls === '7A' ? 'Mrs. Sunita Verma' : cls === '3B' ? 'Ms. Kavita Rao' : 'Class Teacher', absent }
+  }).sort((a, b) => a.pct - b.pct)
+  const below90 = classStats.filter((c) => c.pct < 90).length
 
   return (
     <div className="space-y-5">
@@ -25,9 +32,9 @@ export default function PrincipalView({ state, onNavigate, onApproveWaiver, onAp
       {/* Action-First KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="rounded-xl border border-slate-200 border-l-4 border-l-indigo-600 bg-white p-4">
-          <p className="text-[11px] font-medium text-slate-500">School Attendance</p>
-          <p className="text-2xl font-bold tabular-nums mt-1">93.4%</p>
-          <p className="text-[11px] text-slate-500">2 classes below 90%</p>
+          <p className="text-[11px] font-medium text-slate-500">Sandbox Attendance Today</p>
+          <p className="text-2xl font-bold tabular-nums mt-1">{liveAttPct}%</p>
+          <p className="text-[11px] text-slate-500">{below90 > 0 ? `${below90} class${below90 === 1 ? '' : 'es'} below 90%` : `${presentToday}/${activeStudents.length} present/leave`}</p>
         </div>
         <button onClick={() => onNavigate('teacher', 'subs')} className="text-left rounded-xl border border-slate-200 border-l-4 border-l-amber-500 bg-white p-4 hover:border-amber-400 transition">
           <p className="text-[11px] font-medium text-slate-500">Open Substitutions</p>
@@ -84,9 +91,9 @@ export default function PrincipalView({ state, onNavigate, onApproveWaiver, onAp
         <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 space-y-3">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><Clock className="h-4 w-4 text-indigo-600" /> Lowest Attendance Watchlist</h2>
           <div className="space-y-2.5">
-            {lowAttendance.map((c) => (
+            {classStats.map((c) => (
               <div key={c.cls} className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-xs">
-                <div><strong className="text-slate-900">{c.cls}</strong><p className="text-[11px] text-slate-500">{c.teacher} · {c.absent} absent today</p></div>
+                <div><strong className="text-slate-900">Grade {c.cls}</strong><p className="text-[11px] text-slate-500">{c.teacher} · {c.absent} absent today</p></div>
                 <span className={`tabular-nums font-bold px-2 py-0.5 rounded-full border ${c.pct < 85 ? 'bg-rose-50 text-rose-700 border-rose-200' : c.pct < 90 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>{c.pct}%</span>
               </div>
             ))}

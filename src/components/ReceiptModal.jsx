@@ -2,10 +2,11 @@ import React, { useState } from 'react'
 import { X, Printer, MessageCircle, CheckCircle2, QrCode } from 'lucide-react'
 import { formatINR } from '../data/mockData'
 
-export default function ReceiptModal({ receipt, brand, onClose, onNotify }) {
+export default function ReceiptModal({ receipt, brand, onClose, onSendWa, onNotify }) {
   const [format, setFormat] = useState('a4')
   if (!receipt) return null
 
+  const trustName = brand?.schoolName || receipt.trust || 'Vidya Education Trust'
   const isTaxable = receipt.gstClass === 'taxable'
   const hasSplit = !isTaxable && Number(receipt.busAmt) > 0 && Number(receipt.tuitionAmt) > 0
   const baseAmt = isTaxable ? Math.round((receipt.amount / 1.18) * 100) / 100 : receipt.amount
@@ -53,7 +54,7 @@ export default function ReceiptModal({ receipt, brand, onClose, onNotify }) {
                 {hasSplit ? (
                   <>
                     <tr>
-                      <td className="px-3 py-2 text-slate-800">Tuition Fee (SAC 999293) <span className="block text-[10px] text-indigo-700">→ Settled to Vidya Education Trust A/C</span></td>
+                      <td className="px-3 py-2 text-slate-800">Tuition Fee (SAC 999293) <span className="block text-[10px] text-indigo-700">→ Settled to {trustName} A/C</span></td>
                       <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(receipt.tuitionAmt)}</td>
                     </tr>
                     <tr>
@@ -92,7 +93,7 @@ export default function ReceiptModal({ receipt, brand, onClose, onNotify }) {
 
         <div className="no-print flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
           <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"><Printer className="h-3.5 w-3.5" /> Print PDF</button>
-          <button onClick={() => { onNotify(`WhatsApp PDF receipt ${receipt.receiptNo} queued for parent mobile!`); onClose() }} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"><MessageCircle className="h-3.5 w-3.5" /> Send on WhatsApp</button>
+          <button onClick={() => { if (onSendWa) onSendWa(receipt); else onNotify(`WhatsApp PDF receipt ${receipt.receiptNo} queued for parent mobile!`); onClose() }} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"><MessageCircle className="h-3.5 w-3.5" /> Send on WhatsApp</button>
         </div>
       </div>
     </div>
