@@ -43,6 +43,7 @@ export default function App() {
   const [subTab, setSubTab] = useState('overview')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [showAllModules, setShowAllModules] = useState(false)
   const [focusedStudentId, setFocusedStudentId] = useState(null)
   const [student360, setStudent360] = useState(null)
   const [hpcCtx, setHpcCtx] = useState(null) // { student, board, term }
@@ -103,7 +104,7 @@ export default function App() {
 
   const switchPersona = (p) => {
     const modMeta = NAV_TREE.find((n) => n.id === p.module)
-    setPersonaId(p.id); setActiveModule(p.module); setSubTab(modMeta?.defaultTab || null); setDensity(p.defaultDensity)
+    setPersonaId(p.id); setActiveModule(p.module); setSubTab(modMeta?.defaultTab || null); setDensity(p.defaultDensity); setShowAllModules(false)
     notify(`Viewing as ${p.label} — ${p.desc}`)
   }
 
@@ -339,11 +340,14 @@ export default function App() {
 
       <div className="mx-auto w-full max-w-[1440px] flex-1 flex flex-row">
         <SidebarNav
+          personaId={personaId}
           activeModule={activeModule}
           activeTab={subTab}
           collapsed={sidebarCollapsed}
           mobileOpen={mobileNavOpen}
           crmOnlyMode={state.crmOnlyMode}
+          showAllModules={showAllModules}
+          onToggleShowAll={() => setShowAllModules((v) => !v)}
           onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
           onCloseMobile={() => setMobileNavOpen(false)}
           onSelect={(mod, tab) => navigate(mod, tab)}
@@ -579,7 +583,7 @@ export default function App() {
       </div>
 
       <footer className="no-print border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-400">
-        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v6.3 Client-Ready Demo · Synthetic data stored locally; production enforces Postgres RLS & DPDP Act 2023 compliance · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
+        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v6.4 Client-Ready Demo · Synthetic data stored locally; production enforces Postgres RLS & DPDP Act 2023 compliance · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
       </footer>
 
       {showDateModal && (

@@ -119,6 +119,15 @@ export const NAV_TREE = [
   },
 ]
 
+export const ROLE_MODULES = {
+  trustee: ['trustee', 'principal', 'kpis', 'reports', 'finance', 'crm', 'ops'],
+  principal: ['principal', 'kpis', 'reports', 'teacher', 'crm', 'ops'],
+  accountant: ['finance', 'reports', 'ops'],
+  counsellor: ['crm'],
+  teacher: ['teacher'],
+  parent: ['parent'],
+}
+
 export function getModuleMeta(moduleId, tabId) {
   const mod = NAV_TREE.find((n) => n.id === moduleId) || NAV_TREE[0]
   const child = mod.children?.find((c) => c.id === tabId) || mod.children?.[0]
@@ -126,17 +135,27 @@ export function getModuleMeta(moduleId, tabId) {
 }
 
 export default function SidebarNav({
+  personaId = 'trustee',
   activeModule,
   activeTab,
   collapsed,
   mobileOpen,
   crmOnlyMode,
+  showAllModules = false,
+  onToggleShowAll,
   onToggleCollapse,
   onCloseMobile,
   onSelect,
   onOpenRoadmap,
 }) {
-  const visible = crmOnlyMode ? NAV_TREE.filter((n) => n.id === 'crm') : NAV_TREE
+  const allowedIds = crmOnlyMode
+    ? ['crm']
+    : showAllModules
+      ? NAV_TREE.map((n) => n.id)
+      : (ROLE_MODULES[personaId] || NAV_TREE.map((n) => n.id))
+
+  const visible = NAV_TREE.filter((n) => allowedIds.includes(n.id))
+  const singleRoleMenu = visible.length === 1 && !collapsed
 
   const content = (isMobile = false) => {
     const narrow = collapsed && !isMobile
@@ -145,9 +164,16 @@ export default function SidebarNav({
         {/* Collapse Toggle Row */}
         <div className={`flex items-center border-b border-slate-100 px-2.5 py-2 ${narrow ? 'justify-center' : 'justify-between'}`}>
           {!narrow && (
-            <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 px-1.5">
-              Workspace Menu
-            </span>
+            <div className="px-1.5 min-w-0">
+              <span className="block text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                {singleRoleMenu ? visible[0].label : 'Workspace Menu'}
+              </span>
+              {!crmOnlyMode && (
+                <span className="block text-[10px] font-semibold text-indigo-700 capitalize truncate">
+                  {personaId} view {showAllModules ? '(All)' : '· RBAC'}
+                </span>
+              )}
+            </div>
           )}
           {isMobile ? (
             <button
@@ -171,74 +197,109 @@ export default function SidebarNav({
 
         {/* Navigation Groups */}
         <nav className="flex-1 overflow-y-auto px-2 py-2.5 space-y-1">
-          {visible.map((item) => {
-            const Icon = item.icon
-            const isActive = activeModule === item.id
-            const currentTab = activeTab || item.defaultTab
-            return (
-              <div key={item.id} className="space-y-0.5">
-                <button
-                  onClick={() => {
-                    onSelect(item.id, item.defaultTab)
-                    if (isMobile) onCloseMobile()
-                  }}
-                  title={narrow ? item.label : undefined}
-                  className={`w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
-                    narrow ? 'justify-center' : 'justify-between'
-                  } ${
-                    isActive
-                      ? 'bg-indigo-50 text-indigo-900 border border-indigo-100'
-                      : 'text-slate-700 hover:bg-slate-50 border border-transparent'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-indigo-700' : 'text-slate-400'}`} />
-                    {!narrow && <span className="truncate">{item.label}</span>}
-                  </span>
-                  {!narrow && item.children?.length > 0 && (
-                    <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${isActive ? 'rotate-90 text-indigo-600' : ''}`} />
-                  )}
-                </button>
+          {singleRoleMenu ? (
+            // Single-module roles (Teacher, Parent, Counsellor): show every sub-item directly at top level!
+            <div className="space-y-1">
+              {visible[0].children.map((sub) => {
+                const SubIcon = sub.icon
+                const currentTab = activeTab || visible[0].defaultTab
+                const subActive = currentTab === sub.id
+                return (
+                  <button
+                    key={sub.id}
+                    onClick={() => {
+                      onSelect(visible[0].id, sub.id)
+                      if (isMobile) onCloseMobile()
+                    }}
+                    className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs transition text-left ${
+                      subActive
+                        ? 'bg-indigo-700 text-white font-semibold shadow-xs'
+                        : 'text-slate-700 hover:bg-slate-100 font-medium'
+                    }`}
+                  >
+                    <SubIcon className={`h-4 w-4 shrink-0 ${subActive ? 'text-indigo-100' : 'text-slate-400'}`} />
+                    <span className="truncate">{sub.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            visible.map((item) => {
+              const Icon = item.icon
+              const isActive = activeModule === item.id
+              const currentTab = activeTab || item.defaultTab
+              return (
+                <div key={item.id} className="space-y-0.5">
+                  <button
+                    onClick={() => {
+                      onSelect(item.id, item.defaultTab)
+                      if (isMobile) onCloseMobile()
+                    }}
+                    title={narrow ? item.label : undefined}
+                    className={`w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
+                      narrow ? 'justify-center' : 'justify-between'
+                    } ${
+                      isActive
+                        ? 'bg-indigo-50 text-indigo-900 border border-indigo-100'
+                        : 'text-slate-700 hover:bg-slate-50 border border-transparent'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-indigo-700' : 'text-slate-400'}`} />
+                      {!narrow && <span className="truncate">{item.label}</span>}
+                    </span>
+                    {!narrow && item.children?.length > 0 && (
+                      <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${isActive ? 'rotate-90 text-indigo-600' : ''}`} />
+                    )}
+                  </button>
 
-                {/* Nested Sub-Items (Expanded only for active module) */}
-                {!narrow && isActive && item.children?.length > 0 && (
-                  <div className="ml-4 pl-2.5 border-l border-indigo-200/80 space-y-0.5 py-0.5">
-                    {item.children.map((sub) => {
-                      const SubIcon = sub.icon
-                      const subActive = currentTab === sub.id
-                      return (
-                        <button
-                          key={sub.id}
-                          onClick={() => {
-                            onSelect(item.id, sub.id)
-                            if (isMobile) onCloseMobile()
-                          }}
-                          className={`w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[11.5px] transition text-left ${
-                            subActive
-                              ? 'bg-indigo-700 text-white font-semibold shadow-2xs'
-                              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
-                          }`}
-                        >
-                          <SubIcon className={`h-3.5 w-3.5 shrink-0 ${subActive ? 'text-indigo-100' : 'text-slate-400'}`} />
-                          <span className="truncate">{sub.label}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            )
-          })}
+                  {/* Nested Sub-Items (Expanded only for active module) */}
+                  {!narrow && isActive && item.children?.length > 0 && (
+                    <div className="ml-4 pl-2.5 border-l border-indigo-200/80 space-y-0.5 py-0.5">
+                      {item.children.map((sub) => {
+                        const SubIcon = sub.icon
+                        const subActive = currentTab === sub.id
+                        return (
+                          <button
+                            key={sub.id}
+                            onClick={() => {
+                              onSelect(item.id, sub.id)
+                              if (isMobile) onCloseMobile()
+                            }}
+                            className={`w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[11.5px] transition text-left ${
+                              subActive
+                                ? 'bg-indigo-700 text-white font-semibold shadow-2xs'
+                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
+                            }`}
+                          >
+                            <SubIcon className={`h-3.5 w-3.5 shrink-0 ${subActive ? 'text-indigo-100' : 'text-slate-400'}`} />
+                            <span className="truncate">{sub.label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })
+          )}
         </nav>
 
         {/* Footer Info */}
-        <div className={`border-t border-slate-100 p-2.5 text-[10px] text-slate-400 ${narrow ? 'text-center' : 'space-y-1'}`}>
+        <div className={`border-t border-slate-100 p-2.5 text-[10px] text-slate-400 ${narrow ? 'text-center' : 'space-y-1.5'}`}>
           {narrow ? (
-            <button onClick={onOpenRoadmap} title="QuantumLeap v6.3 · Roadmap" className="mx-auto block font-bold text-indigo-700">v6.3</button>
+            <button onClick={onOpenRoadmap} title="QuantumLeap v6.4 · Roadmap" className="mx-auto block font-bold text-indigo-700">v6.4</button>
           ) : (
             <>
-              <p className="font-semibold text-slate-600">QuantumLeap v6.3 · OS</p>
-              <p>Collapsible Nav · Executive Write</p>
+              {!crmOnlyMode && onToggleShowAll && (
+                <button
+                  onClick={onToggleShowAll}
+                  className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 text-center"
+                >
+                  {showAllModules ? 'Apply Role RBAC' : 'Demo: Show All Modules'}
+                </button>
+              )}
+              <p className="font-semibold text-slate-600">QuantumLeap v6.4 · OS</p>
               <button onClick={onOpenRoadmap} className="font-semibold text-indigo-700 hover:underline text-left">
                 Phase 2–3 Roadmap →
               </button>

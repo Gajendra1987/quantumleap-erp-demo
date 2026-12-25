@@ -71,75 +71,179 @@ export default function TeacherView({
         </div>
       </div>
 
-      {/* ATTENDANCE */}
-      {tab === 'attendance' && (
-        <div className="max-w-2xl mx-auto rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900">
-                <option value="7A">Grade 7A</option>
-                <option value="3B">Grade 3B</option>
-                <option value="All">All Classes</option>
-              </select>
-              <button onClick={() => onMarkAllPresent(classFilter)} className="text-[11px] font-semibold text-indigo-700 hover:underline">Mark All Present</button>
-            </div>
-            <button
-              onClick={() => {
-                const next = !offlineMode
-                setOfflineMode(next)
-                if (!next && queuedCount > 0) { setQueuedCount(0); onSubmitAttendance(absentCount, classFilter) }
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${offlineMode ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}
-            >
-              {offlineMode ? <><WifiOff className="h-3.5 w-3.5" /> Offline Sim ON</> : <><Wifi className="h-3.5 w-3.5" /> Online</>}
-            </button>
-          </div>
+      {/* ATTENDANCE (Full-Width 2-Column Classroom Cockpit) */}
+      {tab === 'attendance' && (() => {
+        const presentCount = classStudents.length - absentCount - leaveCount
+        const livePct = classStudents.length ? Math.round(((presentCount + leaveCount) / classStudents.length) * 100) : 100
+        const absentStudents = classStudents.filter((s) => s.status === 'A')
+        const leaveStudents = classStudents.filter((s) => s.status === 'L')
+        const pendingLeavesCount = state.leaves.filter((l) => l.status === 'pending').length
 
-          {offlineMode && (
-            <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 font-medium">
-              Zero classroom signal simulated — attendance writes to local SQLite queue {queuedCount > 0 ? `(${queuedCount} waiting)` : ''}.
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-1.5 px-4 py-2 border-b border-slate-100 bg-white text-[11px]">
-            {[['All', `All (${classStudents.length})`], ['P', `Present (${classStudents.length - absentCount - leaveCount})`], ['A', `Absent (${absentCount})`], ['L', `On Leave (${leaveCount})`]].map(([k, lbl]) => (
-              <button key={k} onClick={() => setAttFilter(k)} className={`rounded-full px-2.5 py-1 font-semibold border transition ${attFilter === k ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}`}>{lbl}</button>
-            ))}
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {shownAttStudents.length === 0 ? (
-              <div className="py-10 px-4 text-center space-y-2">
-                <UserCheck className="h-7 w-7 mx-auto text-emerald-500" />
-                <p className="text-sm font-semibold text-slate-800">Nobody marked {attFilter === 'A' ? 'Absent' : attFilter === 'L' ? 'On Leave' : 'here'} right now!</p>
-                <button onClick={() => setAttFilter('All')} className="text-xs font-semibold text-indigo-700 hover:underline">Show all students</button>
-              </div>
-            ) : shownAttStudents.map((s) => (
-              <div key={s.id} className="flex items-center justify-between px-4 py-2.5 min-h-[54px] hover:bg-slate-50/70 transition">
-                <div className="flex items-center gap-3 min-w-0">
-                  <StudentAvatar name={s.name} id={s.id} />
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-900 truncate">{s.name} <span className="text-[11px] font-normal text-slate-400">· {s.grade}{s.sec}</span></p>
-                    <p className="text-[11px] text-slate-500 truncate">{s.id}{s.leaveNote ? ` · ${s.leaveNote}` : ''}</p>
-                  </div>
+        return (
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            {/* Left Main Roll-Call Grid */}
+            <div className="xl:col-span-8 rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900">
+                    <option value="7A">Grade 7A</option>
+                    <option value="3B">Grade 3B</option>
+                    <option value="All">All Classes</option>
+                  </select>
+                  <button onClick={() => onMarkAllPresent(classFilter)} className="text-xs font-semibold text-indigo-700 hover:underline">Mark All Present</button>
                 </div>
-                <div className="flex gap-1.5 shrink-0">
-                  {[['P', 'bg-emerald-600 text-white border-emerald-600'], ['A', 'bg-rose-600 text-white border-rose-600'], ['L', 'bg-amber-500 text-white border-amber-500']].map(([code, cls]) => (
-                    <button key={code} onClick={() => onToggleAttendance(s.id, code)} className={`h-10 w-10 rounded-lg border text-xs font-bold transition ${s.status === code ? cls : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'}`}>{code}</button>
+                <button
+                  onClick={() => {
+                    const next = !offlineMode
+                    setOfflineMode(next)
+                    if (!next && queuedCount > 0) { setQueuedCount(0); onSubmitAttendance(absentCount, classFilter) }
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${offlineMode ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}
+                >
+                  {offlineMode ? <><WifiOff className="h-3.5 w-3.5" /> Offline Sim ON</> : <><Wifi className="h-3.5 w-3.5" /> Online</>}
+                </button>
+              </div>
+
+              {offlineMode && (
+                <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 font-medium">
+                  Zero classroom signal simulated — attendance writes to local SQLite queue {queuedCount > 0 ? `(${queuedCount} waiting)` : ''}.
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-slate-100 bg-white text-[11px]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[['All', `All (${classStudents.length})`], ['P', `Present (${presentCount})`], ['A', `Absent (${absentCount})`], ['L', `On Leave (${leaveCount})`]].map(([k, lbl]) => (
+                    <button key={k} onClick={() => setAttFilter(k)} className={`rounded-full px-3 py-1 font-semibold border transition ${attFilter === k ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}`}>{lbl}</button>
                   ))}
                 </div>
+                <span className="text-[11px] text-slate-400 hidden sm:inline">Tap P / A / L · instant WhatsApp preview on right</span>
               </div>
-            ))}
-          </div>
 
-          <div className="border-t border-slate-200 bg-slate-50 p-3.5 flex items-center justify-between gap-3">
-            <p className="text-xs text-slate-600"><strong className="text-rose-700">{absentCount} Absent</strong> · Push → WA alert in &lt;60s</p>
-            <button onClick={handleSubmitAttendance} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-800">
-              <Send className="h-3.5 w-3.5" /> {offlineMode ? 'Save Offline' : 'Submit & Alert Parents'}
-            </button>
+              {shownAttStudents.length === 0 ? (
+                <div className="py-12 px-4 text-center space-y-2">
+                  <UserCheck className="h-8 w-8 mx-auto text-emerald-500" />
+                  <p className="text-sm font-semibold text-slate-800">Nobody marked {attFilter === 'A' ? 'Absent' : attFilter === 'L' ? 'On Leave' : 'here'} right now!</p>
+                  <button onClick={() => setAttFilter('All')} className="text-xs font-semibold text-indigo-700 hover:underline">Show all students</button>
+                </div>
+              ) : (
+                <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {shownAttStudents.map((s) => (
+                    <div
+                      key={s.id}
+                      className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 transition ${
+                        s.status === 'A'
+                          ? 'border-rose-200 bg-rose-50/40'
+                          : s.status === 'L'
+                            ? 'border-amber-200 bg-amber-50/40'
+                            : 'border-slate-200 bg-white hover:border-indigo-200'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <StudentAvatar name={s.name} id={s.id} />
+                        <div className="min-w-0">
+                          <button onClick={() => onOpenStudent360(s)} className="text-sm font-semibold text-slate-900 hover:text-indigo-700 truncate block text-left">
+                            {s.name} <span className="text-[11px] font-normal text-slate-400">· {s.grade}{s.sec}</span>
+                          </button>
+                          <p className="text-[11px] text-slate-500 truncate">{s.id}{s.leaveNote ? ` · ${s.leaveNote}` : ''}</p>
+                        </div>
+                      </div>
+                      <div className="flex gap-1.5 shrink-0">
+                        {[['P', 'bg-emerald-600 text-white border-emerald-600'], ['A', 'bg-rose-600 text-white border-rose-600'], ['L', 'bg-amber-500 text-white border-amber-500']].map(([code, cls]) => (
+                          <button key={code} onClick={() => onToggleAttendance(s.id, code)} className={`h-9 w-9 rounded-lg border text-xs font-bold transition ${s.status === code ? cls : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'}`}>{code}</button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="border-t border-slate-200 bg-slate-50 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-slate-600"><strong className="text-rose-700">{absentCount} Absent</strong> · <strong className="text-amber-700">{leaveCount} On Leave</strong> · Push → WA alert in &lt;60s</p>
+                <button onClick={handleSubmitAttendance} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-800 shadow-xs">
+                  <Send className="h-3.5 w-3.5" /> {offlineMode ? 'Save Offline' : 'Submit & Alert Parents'}
+                </button>
+              </div>
+            </div>
+
+            {/* Right Live Session Summary & Quick Actions */}
+            <div className="xl:col-span-4 space-y-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3.5 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-slate-900">Today&apos;s Roll Summary</h2>
+                  <span className="rounded-full bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800">{classFilter === 'All' ? 'All Classes' : `Grade ${classFilter}`}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 text-center">
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                    <p className="text-2xl font-extrabold tabular-nums text-emerald-700">{presentCount}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">Present</p>
+                  </div>
+                  <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3">
+                    <p className="text-2xl font-extrabold tabular-nums text-rose-700">{absentCount}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-rose-800">Absent</p>
+                  </div>
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                    <p className="text-2xl font-extrabold tabular-nums text-amber-700">{leaveCount}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">On Leave</p>
+                  </div>
+                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3">
+                    <p className="text-2xl font-extrabold tabular-nums text-indigo-800">{livePct}%</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-900">Accounted</p>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden flex">
+                    <div className="bg-emerald-600 h-full transition-all" style={{ width: `${(presentCount / Math.max(1, classStudents.length)) * 100}%` }} />
+                    <div className="bg-amber-500 h-full transition-all" style={{ width: `${(leaveCount / Math.max(1, classStudents.length)) * 100}%` }} />
+                    <div className="bg-rose-600 h-full transition-all" style={{ width: `${(absentCount / Math.max(1, classStudents.length)) * 100}%` }} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5 shadow-xs">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">WhatsApp Absent Alerts Queue</h3>
+                {absentStudents.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/50 p-4 text-center text-xs text-emerald-800 font-medium">
+                    <CheckCircle2 className="h-5 w-5 mx-auto mb-1 text-emerald-600" />
+                    Zero absentees marked — no parent alerts queued!
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {absentStudents.map((s) => (
+                      <div key={s.id} className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50/50 px-3 py-2 text-xs">
+                        <span className="font-semibold text-rose-900">{s.name}</span>
+                        <span className="text-[10px] text-rose-700 font-mono">{s.phone}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {leaveStudents.length > 0 && (
+                  <p className="text-[11px] text-slate-500 pt-1">
+                    <strong>Pre-approved leave:</strong> {leaveStudents.map((s) => s.name.split(' ')[0]).join(', ')} (auto-skipped from absent alerts)
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2 shadow-xs">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Quick Academic Shortcuts</h3>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <button onClick={() => setTab('diary')} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-800 hover:bg-indigo-50 hover:border-indigo-200 transition">
+                    Diary &amp; Leaves {pendingLeavesCount > 0 && <span className="ml-1 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] text-white">{pendingLeavesCount}</span>}
+                  </button>
+                  <button onClick={() => setTab('marks')} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-800 hover:bg-indigo-50 hover:border-indigo-200 transition">
+                    Marks &amp; HPC
+                  </button>
+                  <button onClick={() => setTab('my-kpi')} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-800 hover:bg-indigo-50 hover:border-indigo-200 transition">
+                    My KPIs
+                  </button>
+                  <button onClick={() => setTab('class-kpi')} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-800 hover:bg-indigo-50 hover:border-indigo-200 transition">
+                    My Classes
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* DIARY & LEAVES */}
       {tab === 'diary' && (
