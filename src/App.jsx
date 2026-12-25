@@ -19,10 +19,11 @@ import TeacherView from './components/TeacherView'
 import ParentView from './components/ParentView'
 import CrmView from './components/CrmView'
 import OpsView from './components/OpsView'
+import SetupMasterView from './components/SetupMasterView'
 import ReportsView from './components/ReportsView'
 import KpiView from './components/KpiView'
 
-const STORAGE_KEY = 'quantumleap_demo_state_v6'
+const STORAGE_KEY = 'quantumleap_demo_state_v7'
 
 const nowLabel = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
 
@@ -658,11 +659,27 @@ export default function App() {
               onNotify={notify}
             />
           )}
+
+          {activeModule === 'setup' && (
+            <SetupMasterView
+              state={state}
+              activeTab={subTab || 'campuses'}
+              onUpdateMaster={(key, nextValue, auditMsg) => {
+                setState((p) => ({ ...p, [key]: nextValue, auditLogs: withAudit(p, personaId === 'trustee' ? 'Trustee' : 'Principal', auditMsg) }))
+                notify(auditMsg)
+              }}
+              onUpdateBusZones={(busZones) => {
+                setState((p) => ({ ...p, feeConfig: { ...p.feeConfig, busZones }, auditLogs: withAudit(p, personaId === 'trustee' ? 'Trustee' : 'Principal', 'Updated Bus Transport Zones') }))
+                notify('Bus Transport Zones saved & synced to Student Master!')
+              }}
+              onNotify={notify}
+            />
+          )}
         </main>
       </div>
 
       <footer className="no-print border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-400">
-        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v6.6 Hardened Demo · Synthetic data stored locally; production enforces Postgres RLS & DPDP Act 2023 compliance · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
+        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v7.0 Full School OS · Synthetic data stored locally; production enforces Postgres RLS & DPDP Act 2023 compliance · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
       </footer>
 
       {showDateModal && (

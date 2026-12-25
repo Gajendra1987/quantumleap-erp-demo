@@ -6,7 +6,7 @@ import {
   BarChart3, Landmark, Calculator, Megaphone, ClipboardCheck, ListChecks,
   GraduationCap, Receipt, FileText, Settings2, CheckSquare, CalendarDays,
   ArrowLeftRight, UserCheck, Target, Home, Bus, Kanban, Table2, Archive,
-  UploadCloud, Wallet, DoorOpen
+  UploadCloud, Wallet, DoorOpen, Building2, Layers, Tags, ShoppingBag, Award, UserCog
 } from 'lucide-react'
 
 export const NAV_TREE = [
@@ -117,11 +117,27 @@ export const NAV_TREE = [
       { id: 'udise', label: 'UDISE+', icon: ShieldCheck },
     ],
   },
+  {
+    id: 'setup',
+    label: 'School Setup (Masters)',
+    icon: Settings2,
+    defaultTab: 'campuses',
+    children: [
+      { id: 'campuses', label: 'Campuses & Banks', icon: Building2 },
+      { id: 'classes', label: 'Classes & Subjects', icon: Layers },
+      { id: 'fees', label: 'Fee Heads & Zones', icon: Tags },
+      { id: 'transport', label: 'Bus Routes & Fleet', icon: Bus },
+      { id: 'staff', label: 'Staff & HR Master', icon: Users },
+      { id: 'store', label: 'Store SKUs & HSN', icon: ShoppingBag },
+      { id: 'exams', label: 'Exam Terms & Scales', icon: Award },
+      { id: 'rbac', label: 'Users & Permissions', icon: UserCog },
+    ],
+  },
 ]
 
 export const ROLE_MODULES = {
-  trustee: ['trustee', 'principal', 'kpis', 'reports', 'finance', 'crm', 'ops'],
-  principal: ['principal', 'kpis', 'reports', 'teacher', 'crm', 'ops'],
+  trustee: ['trustee', 'principal', 'kpis', 'reports', 'finance', 'crm', 'ops', 'setup'],
+  principal: ['principal', 'kpis', 'reports', 'teacher', 'crm', 'ops', 'setup'],
   accountant: ['finance', 'reports', 'ops'],
   counsellor: ['crm'],
   teacher: ['teacher'],
@@ -305,7 +321,7 @@ export default function SidebarNav({
         {/* Footer Info */}
         <div className={`border-t border-slate-100 p-2.5 text-[10px] text-slate-400 ${narrow ? 'text-center' : 'space-y-1.5'}`}>
           {narrow ? (
-            <button onClick={onOpenRoadmap} title="QuantumLeap v6.6 · Roadmap" className="mx-auto block font-bold text-indigo-700">v6.6</button>
+            <button onClick={onOpenRoadmap} title="QuantumLeap v7.0 · Roadmap" className="mx-auto block font-bold text-indigo-700">v7.0</button>
           ) : (
             <>
               {!crmOnlyMode && onToggleShowAll && (
@@ -316,7 +332,7 @@ export default function SidebarNav({
                   {showAllModules ? 'Apply Role RBAC' : 'Demo: Show All Modules'}
                 </button>
               )}
-              <p className="font-semibold text-slate-600">QuantumLeap v6.6 · OS</p>
+              <p className="font-semibold text-slate-600">QuantumLeap v7.0 · OS</p>
               <button onClick={onOpenRoadmap} className="font-semibold text-indigo-700 hover:underline text-left">
                 Phase 2–3 Roadmap →
               </button>

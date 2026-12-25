@@ -366,7 +366,7 @@ export default function TeacherView({
                 <option>PT-1</option><option>Half-Yearly</option><option>Pre-Board</option><option>Annual</option>
               </select>
               <select aria-label="Select subject" value={marksSubject} onChange={(e) => setMarksSubject(e.target.value)} className="rounded border border-indigo-300 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-bold text-indigo-900">
-                {['Mathematics', 'Science', 'English', 'Social Studies', '2nd Language'].map((sub) => (
+                {(state.subjectsMaster?.length ? state.subjectsMaster.map((x) => x.name) : ['Mathematics', 'Science', 'English', 'Social Studies', '2nd Language']).map((sub) => (
                   <option key={sub} value={sub}>{sub}</option>
                 ))}
               </select>
