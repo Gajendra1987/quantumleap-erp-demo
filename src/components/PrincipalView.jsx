@@ -125,22 +125,24 @@ export default function PrincipalView({
               )}
             </div>
 
-            <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+            <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 space-y-3 h-fit">
               <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><Clock className="h-4 w-4 text-indigo-600" /> Lowest Attendance Watchlist</h2>
               <div className="space-y-2.5">
                 {classStats.map((c) => (
-                  <div key={c.cls} className="flex items-center justify-between rounded-lg border border-slate-200 p-3 text-xs">
-                    <div><strong className="text-slate-900">Grade {c.cls}</strong><p className="text-[11px] text-slate-500">{c.teacher} · {c.absent} absent today</p></div>
-                    <span className={`tabular-nums font-bold px-2 py-0.5 rounded-full border ${c.pct < 85 ? 'bg-rose-50 text-rose-700 border-rose-200' : c.pct < 90 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>{c.pct}%</span>
+                  <div key={c.cls} className="rounded-lg border border-slate-200 p-3 text-xs space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div><strong className="text-slate-900">Grade {c.cls}</strong><p className="text-[11px] text-slate-500">{c.teacher} · {c.absent} absent today</p></div>
+                      <span className={`tabular-nums font-bold px-2 py-0.5 rounded-full border ${c.pct < 85 ? 'bg-rose-50 text-rose-700 border-rose-200' : c.pct < 90 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>{c.pct}%</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                      <div className={`h-full rounded-full ${c.pct < 85 ? 'bg-rose-600' : c.pct < 90 ? 'bg-amber-500' : 'bg-emerald-600'}`} style={{ width: `${Math.min(100, c.pct)}%` }} />
+                    </div>
                   </div>
                 ))}
               </div>
-              <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
-                <button onClick={() => onNavigate('reports', 'marksheets')} className="flex items-center justify-between rounded-lg border border-slate-200 p-2.5 font-semibold hover:bg-slate-50"><span className="flex items-center gap-1.5"><BookOpen className="h-3.5 w-3.5 text-indigo-600" /> Marksheets</span><ArrowRight className="h-3 w-3" /></button>
-                <button onClick={() => onNavigate('kpis', 'students')} className="flex items-center justify-between rounded-lg border border-slate-200 p-2.5 font-semibold hover:bg-slate-50"><span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5 text-emerald-600" /> KPI Hub</span><ArrowRight className="h-3 w-3" /></button>
-                <button onClick={() => onNavigate('ops', 'udise')} className="flex items-center justify-between rounded-lg border border-slate-200 p-2.5 font-semibold hover:bg-slate-50"><span className="flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-indigo-600" /> UDISE+</span><ArrowRight className="h-3 w-3" /></button>
-                <button onClick={() => onNavigate('ops', 'transport')} className="flex items-center justify-between rounded-lg border border-slate-200 p-2.5 font-semibold hover:bg-slate-50"><span className="flex items-center gap-1.5"><Bus className="h-3.5 w-3.5 text-amber-600" /> Fleet Safety</span><ArrowRight className="h-3 w-3" /></button>
-              </div>
+              <p className="pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+                Use the left menu to open <strong>Marksheets</strong>, <strong>KPI Hub</strong>, <strong>UDISE+</strong>, or <strong>Fleet Safety</strong>.
+              </p>
             </div>
           </div>
         </>

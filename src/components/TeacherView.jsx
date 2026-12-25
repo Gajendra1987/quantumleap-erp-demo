@@ -224,21 +224,22 @@ export default function TeacherView({
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2 shadow-xs">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Quick Academic Shortcuts</h3>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <button onClick={() => setTab('diary')} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-800 hover:bg-indigo-50 hover:border-indigo-200 transition">
-                    Diary &amp; Leaves {pendingLeavesCount > 0 && <span className="ml-1 rounded-full bg-amber-500 px-1.5 py-0.5 text-[9px] text-white">{pendingLeavesCount}</span>}
-                  </button>
-                  <button onClick={() => setTab('marks')} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-800 hover:bg-indigo-50 hover:border-indigo-200 transition">
-                    Marks &amp; HPC
-                  </button>
-                  <button onClick={() => setTab('my-kpi')} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-800 hover:bg-indigo-50 hover:border-indigo-200 transition">
-                    My KPIs
-                  </button>
-                  <button onClick={() => setTab('class-kpi')} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left font-semibold text-slate-800 hover:bg-indigo-50 hover:border-indigo-200 transition">
-                    My Classes
-                  </button>
-                </div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Leave Requests Pending Review</h3>
+                {pendingLeavesCount === 0 ? (
+                  <p className="text-xs text-slate-500">No pending parent leave requests for today.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {state.leaves.filter((l) => l.status === 'pending').map((lv) => (
+                      <div key={lv.id} className="rounded-lg border border-amber-200 bg-amber-50/50 px-3 py-2 text-xs">
+                        <strong className="text-slate-900">{lv.studentName}</strong>
+                        <p className="text-[11px] text-slate-600">{lv.dates} · {lv.reason}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[11px] text-slate-400 pt-1">
+                  All other screens (Diary &amp; Leaves, Marks, Timetable, My KPIs, My Classes) live in the left menu.
+                </p>
               </div>
             </div>
           </div>

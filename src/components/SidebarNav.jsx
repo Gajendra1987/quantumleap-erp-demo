@@ -1,8 +1,8 @@
-import React from 'react'
+import React, { useState, useEffect } from 'react'
 import {
   LayoutDashboard, ShieldCheck, TrendingUp, FileSpreadsheet, IndianRupee,
   BookOpen, Smartphone, Users, Rocket, PanelLeftClose, PanelLeftOpen,
-  ChevronRight, X,
+  ChevronDown, X,
   BarChart3, Landmark, Calculator, Megaphone, ClipboardCheck, ListChecks,
   GraduationCap, Receipt, FileText, Settings2, CheckSquare, CalendarDays,
   ArrowLeftRight, UserCheck, Target, Home, Bus, Kanban, Table2, Archive,
@@ -148,6 +148,14 @@ export default function SidebarNav({
   onSelect,
   onOpenRoadmap,
 }) {
+  // Every module group starts EXPANDED so personas immediately see ALL available options on the left!
+  const [closedGroups, setClosedGroups] = useState({})
+
+  // Whenever the active module changes, ensure its group is open
+  useEffect(() => {
+    setClosedGroups((prev) => (prev[activeModule] ? { ...prev, [activeModule]: false } : prev))
+  }, [activeModule])
+
   const allowedIds = crmOnlyMode
     ? ['crm']
     : showAllModules
@@ -156,6 +164,10 @@ export default function SidebarNav({
 
   const visible = NAV_TREE.filter((n) => allowedIds.includes(n.id))
   const singleRoleMenu = visible.length === 1 && !collapsed
+
+  const toggleGroup = (id) => {
+    setClosedGroups((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
 
   const content = (isMobile = false) => {
     const narrow = collapsed && !isMobile
@@ -166,7 +178,7 @@ export default function SidebarNav({
           {!narrow && (
             <div className="px-1.5 min-w-0">
               <span className="block text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                {singleRoleMenu ? visible[0].label : 'Workspace Menu'}
+                {singleRoleMenu ? visible[0].label : 'All Features Menu'}
               </span>
               {!crmOnlyMode && (
                 <span className="block text-[10px] font-semibold text-indigo-700 capitalize truncate">
@@ -195,15 +207,14 @@ export default function SidebarNav({
           )}
         </div>
 
-        {/* Navigation Groups */}
-        <nav className="flex-1 overflow-y-auto px-2 py-2.5 space-y-1">
+        {/* Navigation Groups — ALL options visible by default */}
+        <nav className="flex-1 overflow-y-auto px-2 py-2.5 space-y-2">
           {singleRoleMenu ? (
-            // Single-module roles (Teacher, Parent, Counsellor): show every sub-item directly at top level!
             <div className="space-y-1">
               {visible[0].children.map((sub) => {
                 const SubIcon = sub.icon
                 const currentTab = activeTab || visible[0].defaultTab
-                const subActive = currentTab === sub.id
+                const subActive = activeModule === visible[0].id && currentTab === sub.id
                 return (
                   <button
                     key={sub.id}
@@ -211,7 +222,7 @@ export default function SidebarNav({
                       onSelect(visible[0].id, sub.id)
                       if (isMobile) onCloseMobile()
                     }}
-                    className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs transition text-left ${
+                    className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs transition text-left ${
                       subActive
                         ? 'bg-indigo-700 text-white font-semibold shadow-xs'
                         : 'text-slate-700 hover:bg-slate-100 font-medium'
@@ -226,39 +237,45 @@ export default function SidebarNav({
           ) : (
             visible.map((item) => {
               const Icon = item.icon
-              const isActive = activeModule === item.id
+              const isActiveModule = activeModule === item.id
+              const isOpen = !closedGroups[item.id]
               const currentTab = activeTab || item.defaultTab
-              return (
-                <div key={item.id} className="space-y-0.5">
+
+              if (narrow) {
+                return (
                   <button
-                    onClick={() => {
-                      onSelect(item.id, item.defaultTab)
-                      if (isMobile) onCloseMobile()
-                    }}
-                    title={narrow ? item.label : undefined}
-                    className={`w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-semibold transition ${
-                      narrow ? 'justify-center' : 'justify-between'
-                    } ${
-                      isActive
-                        ? 'bg-indigo-50 text-indigo-900 border border-indigo-100'
-                        : 'text-slate-700 hover:bg-slate-50 border border-transparent'
+                    key={item.id}
+                    onClick={() => onSelect(item.id, item.defaultTab)}
+                    title={item.label}
+                    className={`w-full flex items-center justify-center rounded-lg p-2 transition ${
+                      isActiveModule ? 'bg-indigo-700 text-white shadow-xs' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
                     }`}
                   >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-indigo-700' : 'text-slate-400'}`} />
-                      {!narrow && <span className="truncate">{item.label}</span>}
+                    <Icon className="h-4 w-4" />
+                  </button>
+                )
+              }
+
+              return (
+                <div key={item.id} className="space-y-0.5">
+                  {/* Group Header (clickable to fold/unfold, defaults OPEN) */}
+                  <button
+                    onClick={() => toggleGroup(item.id)}
+                    className="w-full flex items-center justify-between gap-2 rounded-md px-2 py-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition"
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <Icon className={`h-3.5 w-3.5 shrink-0 ${isActiveModule ? 'text-indigo-700' : 'text-slate-400'}`} />
+                      <span className={`truncate ${isActiveModule ? 'text-indigo-900' : ''}`}>{item.label}</span>
                     </span>
-                    {!narrow && item.children?.length > 0 && (
-                      <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${isActive ? 'rotate-90 text-indigo-600' : ''}`} />
-                    )}
+                    <ChevronDown className={`h-3 w-3 shrink-0 text-slate-400 transition-transform ${isOpen ? '' : '-rotate-90'}`} />
                   </button>
 
-                  {/* Nested Sub-Items (Expanded only for active module) */}
-                  {!narrow && isActive && item.children?.length > 0 && (
-                    <div className="ml-4 pl-2.5 border-l border-indigo-200/80 space-y-0.5 py-0.5">
+                  {/* Always-Visible Child Option Buttons */}
+                  {isOpen && (
+                    <div className="ml-2.5 pl-2 border-l border-slate-200 space-y-0.5">
                       {item.children.map((sub) => {
                         const SubIcon = sub.icon
-                        const subActive = currentTab === sub.id
+                        const subActive = isActiveModule && currentTab === sub.id
                         return (
                           <button
                             key={sub.id}
@@ -288,7 +305,7 @@ export default function SidebarNav({
         {/* Footer Info */}
         <div className={`border-t border-slate-100 p-2.5 text-[10px] text-slate-400 ${narrow ? 'text-center' : 'space-y-1.5'}`}>
           {narrow ? (
-            <button onClick={onOpenRoadmap} title="QuantumLeap v6.4 · Roadmap" className="mx-auto block font-bold text-indigo-700">v6.4</button>
+            <button onClick={onOpenRoadmap} title="QuantumLeap v6.5 · Roadmap" className="mx-auto block font-bold text-indigo-700">v6.5</button>
           ) : (
             <>
               {!crmOnlyMode && onToggleShowAll && (
@@ -299,7 +316,7 @@ export default function SidebarNav({
                   {showAllModules ? 'Apply Role RBAC' : 'Demo: Show All Modules'}
                 </button>
               )}
-              <p className="font-semibold text-slate-600">QuantumLeap v6.4 · OS</p>
+              <p className="font-semibold text-slate-600">QuantumLeap v6.5 · OS</p>
               <button onClick={onOpenRoadmap} className="font-semibold text-indigo-700 hover:underline text-left">
                 Phase 2–3 Roadmap →
               </button>
