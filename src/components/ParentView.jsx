@@ -17,6 +17,7 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
   const [showPtm, setShowPtm] = useState(false)
   const [ptmSlot, setPtmSlot] = useState('Sat 26 Dec, 10:20 AM')
   const [showDpdp, setShowDpdp] = useState(false)
+  const [showPayConfirm, setShowPayConfirm] = useState(false)
 
   const siblings = state.students.filter((s) => s.siblingGroup === 'SHARMA-1')
   const current = siblings.find((s) => s.id === activeSibling) || siblings[0]
@@ -27,12 +28,13 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
   const childRoute = state.routes.find((r) => r.id === current?.busRoute)
   const childGradeCode = `${current?.grade || ''}${current?.sec || ''}`
   const visibleDiary = state.diary.filter((d) => {
-    if (d.audience === 'internal') return false
-    if (d.subject && /faculty/i.test(d.subject)) return false
+    if (d.audience === 'internal' || d.audience === 'wing_9_12') return false
+    if (d.subject && /faculty|senior|board directive/i.test(d.subject)) return false
     return !d.grade || d.grade === 'All' || d.grade === childGradeCode
   })
   const childLeaves = state.leaves.filter((lv) => lv.studentId === current?.id)
-  const latestPublished = (state.publishedTerms || ['PT-1'])[0]
+  const publishedList = state.publishedTerms || ['PT-1']
+  const latestPublished = publishedList[publishedList.length - 1] || 'PT-1'
   const lpParts = latestPublished.includes('-') ? latestPublished.split('-') : ['CBSE', latestPublished]
   const lpBoard = ['CBSE', 'ICSE', 'IB'].includes(lpParts[0]) ? lpParts[0] : 'CBSE'
   const lpTerm = ['CBSE', 'ICSE', 'IB'].includes(lpParts[0]) ? lpParts.slice(1).join('-') : latestPublished
@@ -67,7 +69,7 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
             </div>
             <p className="text-2xl font-bold tabular-nums">{formatINR(payableAmount)}</p>
             <p className="text-[10px] text-indigo-100/90 mt-0.5">
-              {(payScope === 'combined' ? siblings : [current]).filter(Boolean).map((x) => `${x.name.split(' ')[0]}: Tuition ${formatINR(x.tuition || 0)} + Bus ${formatINR(x.bus || 0)}`).join(' · ')} · ₹0 UPI fee
+              {(payScope === 'combined' ? siblings : [current]).filter(Boolean).map((x) => `${x.name.split(' ')[0]}: Tuition ${formatINR(x.tuition || 0)} + Bus ${formatINR(x.bus || 0)}${x.fine ? ` + Fine ${formatINR(x.fine)}` : ''}`).join(' · ')} · ₹0 UPI fee
             </p>
           </div>
           <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold">GST Exempt</span>
@@ -76,7 +78,7 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
         {payableAmount > 0 ? (
           <div className="mt-3 space-y-2">
             <div className="flex gap-2">
-              <button onClick={() => { if (window.confirm(`Confirm UPI payment of ${formatINR(payableAmount)} (₹0 convenience fee)?`)) onPaySiblings(payScope === 'combined' ? 'all' : current.id) }} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-indigo-900 hover:bg-indigo-50">
+              <button onClick={() => setShowPayConfirm(true)} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-indigo-900 hover:bg-indigo-50">
                 <IndianRupee className="h-3.5 w-3.5" /> 1-Tap Pay via UPI
               </button>
               <button onClick={() => setShowEmi(!showEmi)} className="rounded-xl bg-white/15 px-3 py-2.5 text-xs font-semibold text-white hover:bg-white/25">EMI?</button>
@@ -128,8 +130,12 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
               <div className={`h-full rounded-full w-[68%] ${childRoute.safetyAlert ? 'bg-rose-600' : 'bg-emerald-600'}`} />
               <span className={`absolute -top-1 left-[68%] -translate-x-1/2 h-3.5 w-3.5 rounded-full border-2 border-white shadow-xs ${childRoute.safetyAlert ? 'bg-rose-700' : 'bg-emerald-700'}`} />
             </div>
-            <div className="flex justify-between text-[9px] font-semibold text-emerald-800 mt-1.5">
+            <div className={`flex justify-between text-[9px] font-semibold mt-1.5 ${childRoute.safetyAlert ? 'text-rose-800' : 'text-emerald-800'}`}>
               <span>Depot ✓</span><span>En Route ✓</span><span className="text-slate-900 underline">Near Stop</span><span>Campus</span>
+            </div>
+            <div className="flex items-center justify-between pt-1.5 text-[10px]">
+              <a href="tel:+919820000000" className={`font-semibold underline ${childRoute.safetyAlert ? 'text-rose-800' : 'text-emerald-800'}`}>Call Driver / Office</a>
+              <span className="text-slate-500">Pickup Gate OTP ready in School Office</span>
             </div>
           </div>
         )}
@@ -170,7 +176,7 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
           <p className="text-[11px] text-slate-500 py-2">No homework or notices posted for Grade {childGradeCode} yet.</p>
         ) : visibleDiary.map((d) => {
           const ackKey = `${current?.id}:${d.id}`
-          const acked = !!state.circularsAck[ackKey] || !!state.circularsAck[d.id]
+          const acked = !!state.circularsAck[ackKey]
           return (
             <div key={d.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 space-y-1.5">
               <div className="flex items-start justify-between gap-2">
@@ -191,7 +197,7 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
       {/* Leave Request with Dates & Proof Attachment */}
       {(section === 'diary') && (
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
-        <p className="text-xs font-bold text-slate-900">Apply Leave (syncs to Teacher screen)</p>
+        <p className="text-xs font-bold text-slate-900">Apply for Leave</p>
         <div className="grid grid-cols-2 gap-1.5 text-[11px]">
           <input type="date" value={leaveFrom} onChange={(e) => setLeaveFrom(e.target.value)} className="rounded border border-slate-300 px-2 py-1" />
           <input type="date" value={leaveTo} onChange={(e) => setLeaveTo(e.target.value)} className="rounded border border-slate-300 px-2 py-1" />
@@ -214,9 +220,12 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
           <div className="pt-2 border-t border-slate-100 space-y-1">
             <p className="text-[10px] font-bold uppercase text-slate-400">Your Leave History</p>
             {childLeaves.map((lv) => (
-              <div key={lv.id} className="flex justify-between text-[11px] bg-slate-50 rounded px-2 py-1">
-                <span className="truncate">{lv.dates} · {lv.reason}</span>
-                <span className={`font-bold uppercase shrink-0 ml-2 ${lv.status === 'approved' ? 'text-emerald-700' : lv.status === 'declined' ? 'text-rose-700' : 'text-amber-700'}`}>{lv.status}</span>
+              <div key={lv.id} className="bg-slate-50 rounded px-2 py-1.5 space-y-1 text-[11px]">
+                <div className="flex justify-between">
+                  <span className="truncate">{lv.dates} · {lv.reason}</span>
+                  <span className={`font-bold uppercase shrink-0 ml-2 ${lv.status === 'approved' ? 'text-emerald-700' : lv.status === 'declined' ? 'text-rose-700' : 'text-amber-700'}`}>{lv.status}</span>
+                </div>
+                {lv.attachments && lv.attachments.length > 0 && <AttachmentChips files={lv.attachments} compact />}
               </div>
             ))}
           </div>
@@ -240,12 +249,20 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
       {section === 'home' && childReceipts.length > 0 && (
         <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5 text-xs">
           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Receipt History ({current?.name.split(' ')[0]})</p>
-          {childReceipts.map((r) => (
-            <button key={r.receiptNo} onClick={() => onOpenReceipt(r)} className="w-full flex items-center justify-between rounded-lg bg-slate-50 hover:bg-indigo-50 px-2.5 py-1.5 text-left">
-              <span><strong className="font-mono text-[11px]">{r.receiptNo}</strong> · {r.date}</span>
-              <span className="font-bold tabular-nums text-indigo-800">{formatINR(r.amount)} →</span>
-            </button>
-          ))}
+          {childReceipts.map((r) => {
+            const share = (r.allocations || []).find((a) => a.studentId === current?.id)
+            const isCombined = (r.allocations || []).length > 1
+            return (
+              <button key={r.receiptNo} onClick={() => onOpenReceipt(r)} className="w-full flex items-center justify-between rounded-lg bg-slate-50 hover:bg-indigo-50 px-2.5 py-1.5 text-left">
+                <span>
+                  <strong className="font-mono text-[11px]">{r.receiptNo}</strong> · {r.date}
+                  {isCombined && <span className="ml-1 rounded bg-indigo-50 px-1 text-[9px] font-bold text-indigo-700">Combined</span>}
+                  {(r.bounced || r.cancelled) && <span className="ml-1 rounded bg-rose-100 px-1 text-[9px] font-bold text-rose-700">{r.bounced ? 'BOUNCED' : 'CANCELLED'}</span>}
+                </span>
+                <span className="font-bold tabular-nums text-indigo-800">{formatINR(isCombined && share ? share.amount : r.amount)}{isCombined ? ` / ${formatINR(r.amount)}` : ''} →</span>
+              </button>
+            )
+          })}
         </div>
       )}
 
@@ -260,7 +277,7 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Parent & Student Super-App</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Parent Portal</h1>
           <p className="text-xs text-slate-500">Single login for siblings · Pay combined or individually · PTM & DPDP controls</p>
         </div>
         <button onClick={() => setPhoneFrame(!phoneFrame)} className="hidden md:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
@@ -275,6 +292,20 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
         </div>
       ) : (
         <div className="max-w-2xl mx-auto">{inner}</div>
+      )}
+
+      {/* Custom UPI Confirmation Modal (replaces window.confirm) */}
+      {showPayConfirm && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setShowPayConfirm(false)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 p-5 space-y-3 shadow-2xl text-xs" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between items-center"><h3 className="text-sm font-bold text-slate-900">Confirm 1-Tap UPI Payment</h3><button aria-label="Close payment confirmation" onClick={() => setShowPayConfirm(false)}><X className="h-4 w-4" /></button></div>
+            <p className="text-slate-600">Pay <strong className="text-slate-900">{formatINR(payableAmount)}</strong> with <strong>₹0 UPI convenience fee</strong> for {payScope === 'combined' ? siblings.map((x) => x.name.split(' ')[0]).join(' & ') : current?.name}.</p>
+            <div className="flex gap-2">
+              <button onClick={() => setShowPayConfirm(false)} className="flex-1 rounded-lg border border-slate-300 py-2 font-semibold text-slate-700">Cancel</button>
+              <button onClick={() => { setShowPayConfirm(false); onPaySiblings(payScope === 'combined' ? 'all' : current.id) }} className="flex-1 rounded-lg bg-indigo-700 py-2 font-bold text-white hover:bg-indigo-800">Pay {formatINR(payableAmount)}</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* PTM Slot Modal */}

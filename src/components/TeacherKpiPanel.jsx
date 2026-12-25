@@ -81,6 +81,7 @@ function tierBadge(tier) {
 
 export default function TeacherKpiPanel({
   mode = 'self',
+  role = 'teacher',
   state,
   teacherId,
   onChangeTeacher,
@@ -124,7 +125,7 @@ export default function TeacherKpiPanel({
   const classCards = teacher.assignedClasses.map((cls) => {
     const kids = assignedStudents.filter((s) => `${s.grade}${s.sec}` === cls)
     const avgPct = kids.length
-      ? (kids.reduce((acc, s) => acc + computeStudentSubjects(s, state.marks[s.id], 'CBSE', 'Half-Yearly').pct, 0) / kids.length).toFixed(1)
+      ? (kids.reduce((acc, s) => acc + computeStudentSubjects(s, state.marks[s.id], 'CBSE', 'Half-Yearly', state.subjectMarks, state.subjectsMaster).pct, 0) / kids.length).toFixed(1)
       : '0.0'
     const support = kids.filter((s) => {
       const t = buildStudentMeta(s).tier
@@ -184,7 +185,7 @@ export default function TeacherKpiPanel({
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              {mode === 'self' && typeof window !== 'undefined' && teacher.id ? (
+              {role === 'teacher' || mode === 'self' ? (
                 <span className="font-bold text-sm text-slate-900">{teacher.name} ({teacher.subject})</span>
               ) : (
                 <select

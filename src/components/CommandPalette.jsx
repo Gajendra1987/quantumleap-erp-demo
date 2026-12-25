@@ -14,7 +14,7 @@ export default function CommandPalette({ open, onClose, role = 'trustee', studen
     }
   }, [open])
 
-  if (!open) return null
+  if (!open || role === 'parent') return null
 
   const allowed = ROLE_MODULES[role] || ROLE_MODULES.trustee
   const canFinance = allowed.includes('finance')
@@ -38,7 +38,12 @@ export default function CommandPalette({ open, onClose, role = 'trustee', studen
   const matchedStudents = role === 'parent' || role === 'counsellor'
     ? []
     : students
-        .filter((s) => !q || s.name.toLowerCase().includes(q) || s.id.toLowerCase().includes(q) || (qDigits.length >= 4 && phoneDigits10(s.phone).includes(qDigits)))
+        .filter((s) => {
+          if (role === 'teacher' && !['7A', '3B'].includes(`${s.grade}${s.sec}`)) return false
+          const matchText = !q || s.name.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)
+          const matchPhone = role !== 'teacher' && qDigits.length >= 4 && phoneDigits10(s.phone).includes(qDigits)
+          return matchText || matchPhone
+        })
         .slice(0, 5)
 
   const matchedLeads = allowed.includes('crm')

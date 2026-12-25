@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { UploadCloud, CheckCircle2, Sun, ShieldCheck, FileDown, Send, AlertTriangle, UserPlus, Sparkles, Bus } from 'lucide-react'
-import { MIGRATION_PRESETS, SAMPLE_ENTAB_CSV, parseCsvLine, formatINR, normalizeIndianPhone, phoneDigits10 } from '../data/mockData'
+import { MIGRATION_PRESETS, SAMPLE_ENTAB_CSV, parseCsvLine, csvCell, formatINR, normalizeIndianPhone, phoneDigits10 } from '../data/mockData'
 import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
 
 function downloadCsv(content, filename) {
@@ -38,6 +38,8 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
     const lines = text.split(/\r?\n/).filter((l) => l.trim())
     if (lines.length < 2) return
     const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase())
+    const totalRows = lines.length - 1
+    const truncated = totalRows > 24
     const rows = lines.slice(1, 25).map((line) => {
       const cols = parseCsvLine(line)
       const obj = {}
@@ -58,7 +60,7 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
     const sibPairs = Object.values(phoneCounts).filter((c) => c > 1).length
     setSiblingPairsCount(sibPairs)
     setParsedRows(rows)
-    onNotify(`RFC-4180 Parser cleaned ${rows.length} rows (${sibPairs} sibling group${sibPairs === 1 ? '' : 's'} auto-detected!) from ${label}`)
+    onNotify(`RFC-4180 Parser cleaned ${rows.length}${truncated ? ` of ${totalRows} (demo capped at 24 rows!)` : ''} rows (${sibPairs} sibling group${sibPairs === 1 ? '' : 's'} auto-detected!) from ${label}`)
   }
 
   const handleFileUpload = (e) => {
@@ -177,7 +179,9 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
       {tab === 'transport' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {state.routes.map((r) => {
-                const daysToFc = Math.ceil((new Date(r.fcExpiry) - new Date(state.workingDate)) / 86400000)
+                const fcDate = new Date(r.fcExpiry)
+                const refDate = new Date(`${state.workingDate}T00:00:00`)
+                const daysToFc = Number.isNaN(fcDate.getTime()) ? NaN : Math.ceil((fcDate - refDate) / 86400000)
                 const fcSoon = !Number.isNaN(daysToFc) && daysToFc <= 30
                 return (
             <div key={r.id} className={`rounded-xl border bg-white p-4 space-y-3 ${r.safetyAlert ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200'}`}>
@@ -209,10 +213,10 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
               <button onClick={() => setShowAddStaff(!showAddStaff)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"><UserPlus className="h-3.5 w-3.5" /> Add Staff</button>
               <button
                 onClick={() => {
-                  const hdr = 'StaffId,Name,Role,Regime,Basic,HRA,EPF,ESI,PT,TDS_192,NetPay\n'
-                  const body = state.staff.map((p) => `${p.id},"${p.name}","${p.role}",${p.regime},${p.basic},${p.hra},${p.pf},${p.esi},${p.pt},${p.tds},${p.basic + p.hra - p.pf - p.esi - p.pt - p.tds}`).join('\n')
+                  const hdr = 'StaffId,Name,Role,Regime,Basic,HRA,EPF,EmployerPF,ESI,EmployerESI,PT,TDS_192,NetPay\n'
+                  const body = state.staff.map((p) => [p.id, p.name, p.role, p.regime, p.basic, p.hra, p.pf, p.employerPf ?? p.pf, p.esi, p.employerEsi ?? 0, p.pt, p.tds, p.basic + p.hra - p.pf - p.esi - p.pt - p.tds].map(csvCell).join(',')).join('\n')
                   downloadCsv(hdr + body, `neft-advice-form24q-${state.workingDate}.csv`)
-                  onNotify('Downloaded Bank NEFT Advice + Form 24Q CSV!')
+                  onNotify('Downloaded formula-safe Bank NEFT Advice + Form 24Q CSV!')
                 }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white"
               >
@@ -251,7 +255,7 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
           </div>
           {gateMode === 'pickup' ? (
             <div className={`rounded-2xl border-2 p-5 space-y-4 transition ${sunlightMode ? 'border-black bg-white text-black' : 'border-slate-200 bg-white'}`}>
-              <div className="flex items-center justify-between"><div><h2 className="text-base font-bold">Early Pickup OTP Gate</h2><p className="text-xs">Sample valid OTP: <strong>4821</strong></p></div><button onClick={() => setSunlightMode(!sunlightMode)} className={`inline-flex items-center gap-1 rounded-lg border-2 px-3 py-1.5 text-xs font-bold ${sunlightMode ? 'border-black bg-black text-white' : 'border-slate-200'}`}><Sun className="h-3.5 w-3.5" /> {sunlightMode ? '7:1 ON' : 'Sunlight'}</button></div>
+              <div className="flex items-center justify-between"><div><h2 className="text-base font-bold">Early Pickup OTP Gate</h2><p className="text-[11px] text-amber-800">Sandbox demo PIN: <strong>4821</strong> · Prod uses 6-digit CSPRNG OTP (5-min TTL, 3-try lock)</p></div><button onClick={() => setSunlightMode(!sunlightMode)} className={`inline-flex items-center gap-1 rounded-lg border-2 px-3 py-1.5 text-xs font-bold ${sunlightMode ? 'border-black bg-black text-white' : 'border-slate-200'}`}><Sun className="h-3.5 w-3.5" /> {sunlightMode ? '7:1 ON' : 'Sunlight'}</button></div>
               <div className={`rounded-xl border-2 p-3 text-sm ${sunlightMode ? 'border-black' : 'border-slate-200 bg-slate-50'}`}><strong>Diya Sharma (Grade 3B)</strong><p className="text-xs mt-0.5">Pickup by: Mother · Dentist appt</p></div>
               <input value={otp} onChange={(e) => setOtp(e.target.value)} maxLength={4} placeholder="Enter 4-digit OTP" className={`w-full rounded-xl border-2 px-4 py-3 text-center text-xl font-bold tracking-[0.4em] outline-none ${sunlightMode ? 'border-black' : 'border-slate-300 focus:border-indigo-700'}`} />
               <AttachmentPicker compact files={pickupFiles} onChange={setPickupFiles} label="Attach authorization letter / ID (optional)" />
@@ -285,7 +289,7 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
       {/* UDISE+ */}
       {tab === 'udise' && (
         <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-bold flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-emerald-600" /> UDISE+ Live Completeness & Quick Fix</h2><p className="text-xs text-slate-500">Auto-fills missing APAAR/PEN numbers live</p></div><button onClick={() => { const hdr = 'AdmNo,Student,Class,APAAR,PEN,RTE\n'; const body = state.students.filter((s) => s.active !== false).map((s) => `${s.id},"${s.name}",${s.grade}${s.sec},${s.apaar || 'MISSING'},${s.pen || 'MISSING'},${s.rte ? 'Y' : 'N'}`).join('\n'); downloadCsv(hdr + body, `udise-plus-${state.workingDate}.csv`); onNotify('Downloaded UDISE+ column-mapped CSV!') }} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white"><FileDown className="h-3.5 w-3.5" /> 1-Click Export</button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-bold flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-emerald-600" /> UDISE+ Live Completeness & Quick Fix</h2><p className="text-xs text-slate-500">Auto-fills missing APAAR/PEN numbers live</p></div><button onClick={() => { const hdr = 'AdmNo,Student,Class,APAAR,PEN,RTE\n'; const body = state.students.filter((s) => s.active !== false).map((s) => [s.id, s.name, `${s.grade}${s.sec}`, s.apaar || 'MISSING', s.pen || 'MISSING', s.rte ? 'Y' : 'N'].map(csvCell).join(',')).join('\n'); downloadCsv(hdr + body, `udise-plus-${state.workingDate}.csv`); onNotify('Downloaded formula-safe UDISE+ column-mapped CSV!') }} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white"><FileDown className="h-3.5 w-3.5" /> 1-Click Export</button></div>
           <div className="space-y-3">
             {[['APAAR ID (One Nation One Student)', apaarPct, missingApaar.length], ['PEN (Permanent Education No.)', penPct, missingPen.length]].map(([label, pct, miss]) => (
               <div key={label} className="space-y-1"><div className="flex justify-between text-xs"><span className="font-semibold">{label}</span><span className="tabular-nums font-bold">{miss > 0 ? <span className="text-amber-700 mr-2"><AlertTriangle className="inline h-3 w-3" /> {miss} missing</span> : <span className="text-emerald-700 mr-2">Complete ✓</span>}{pct}%</span></div><div className="h-2.5 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full rounded-full ${pct === 100 ? 'bg-emerald-600' : 'bg-indigo-600'}`} style={{ width: `${pct}%` }} /></div></div>

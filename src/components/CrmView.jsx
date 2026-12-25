@@ -7,14 +7,15 @@ import { CAMPUS_NAMES, normalizeIndianPhone, phoneDigits10 } from '../data/mockD
 import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
 
 const ACTIVE_STAGES = ['New', 'Contacted', 'Tour Booked', 'Offered', 'Enrolled']
-const SOURCES = ['Meta Ads', 'WhatsApp CTWA', 'Walk-In QR', 'Website', 'Parent Referral']
-const GRADES = ['Nursery', 'LKG', 'UKG', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11']
-const CAMPUSES = CAMPUS_NAMES
+const SOURCES = ['Meta Ads', 'WhatsApp CTWA', 'Walk-In QR', 'Website', 'Inbound Call', 'Parent Referral']
+const GRADES = ['Nursery', 'LKG', 'UKG', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12']
 const LOST_REASONS = ['Fee too high', 'Distance / Transport', 'Board preference', 'No seat in grade', 'Joined competitor', 'Relocating city']
 
 export default function CrmView({
   state,
   initialTab,
+  focusedLeadId,
+  onClearFocusedLead,
   onAddLead,
   onAdvanceLead,
   onScheduleTour,
@@ -26,7 +27,15 @@ export default function CrmView({
   onUpdateKyc,
   onToggleCrmOnly,
 }) {
+  const CAMPUSES = (state.campusMaster?.length ? state.campusMaster.filter((c) => c.active !== false).map((c) => c.name) : CAMPUS_NAMES)
   const [selectedLeadId, setSelectedLeadId] = useState(null)
+
+  useEffect(() => {
+    if (focusedLeadId) {
+      setSelectedLeadId(focusedLeadId)
+      onClearFocusedLead && onClearFocusedLead()
+    }
+  }, [focusedLeadId])
   const view = initialTab || 'kanban'
   const [search, setSearch] = useState('')
   const [campusFilter, setCampusFilter] = useState('All')
@@ -58,7 +67,7 @@ export default function CrmView({
     state.students.some((s) => phoneDigits10(s.phone) === phoneDigits10(phone))
 
   const duplicateLead = phoneDigits10(phone).length === 10 &&
-    state.leads.find((l) => phoneDigits10(l.phone) === phoneDigits10(phone) && l.stage !== 'Lost')
+    state.leads.find((l) => phoneDigits10(l.phone) === phoneDigits10(phone) && l.stage !== 'Lost' && l.stage !== 'Enrolled')
 
   useEffect(() => {
     const onKey = (e) => {
@@ -372,7 +381,7 @@ export default function CrmView({
                 <div className="flex gap-2">
                   <input type="date" value={tourDate} onChange={(e) => setTourDate(e.target.value)} className="flex-1 rounded border border-slate-300 px-2 py-1.5" />
                   <select value={tourTime} onChange={(e) => setTourTime(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 bg-white">
-                    {['9:30 AM', '10:30 AM', '11:30 AM', '2:30 PM', '3:30 PM'].map((t) => <option key={t}>{t}</option>)}
+                    {['9:30 AM', '10:30 AM', '11:30 AM', '2:30 PM', '3:30 PM', '5:00 PM', 'Sat 10:30 AM'].map((t) => <option key={t}>{t}</option>)}
                   </select>
                   <button onClick={() => onScheduleTour(selectedLead.id, `${tourDate}, ${tourTime}`)} className="rounded bg-indigo-700 px-3 py-1.5 font-semibold text-white hover:bg-indigo-800">Book</button>
                 </div>
@@ -412,7 +421,7 @@ export default function CrmView({
                                   id: `kyc-${Date.now()}`,
                                   name: f.name,
                                   sizeKB: Math.round(f.size / 1024),
-                                  type: f.type || 'application/pdf',
+                                  type: f.type || '',
                                 })
                                 e.target.value = ''
                               }}

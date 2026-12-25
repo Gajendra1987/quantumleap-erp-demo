@@ -39,19 +39,54 @@ export default function TrusteeView({
     setTargets(state.campusTargets || [])
   }, [state.campusTargets])
 
-  const campus = CAMPUSES.find((c) => c.id === campusId) || CAMPUSES[0]
+  // Unified Campus List derived from single source of truth: state.campusMaster
+  const masterList = (state.campusMaster || []).filter((c) => c.active !== false)
+  const campusRows = masterList.length > 0
+    ? masterList.map((c) => ({
+        id: c.id, name: `${c.name} (${c.board})`, short: c.short || c.name, board: c.board,
+        students: c.seatCapacity || 800,
+        collected: c.collectedSeed ?? 0,
+        target: Math.round((c.targetFeeCr || 4) * 10000000),
+        pendingParent: c.pendingParentSeed ?? 0,
+        rteGovtDue: c.rteGovtDue ?? 0,
+        attendancePct: c.attendancePct ?? 94.0,
+        openLeads: c.openLeads ?? 0,
+        conversionPct: c.conversionPct ?? 30,
+        surplusPerStudent: c.surplusPerStudent ?? 12000,
+        status: c.status || 'Healthy',
+      }))
+    : CAMPUSES.filter((c) => c.id !== 'all')
+  const allCampusAgg = {
+    id: 'all', name: `All ${campusRows.length} Campuses`, short: `All ${campusRows.length}`,
+    students: campusRows.reduce((s, c) => s + c.students, 0),
+    collected: campusRows.reduce((s, c) => s + c.collected, 0),
+    target: campusRows.reduce((s, c) => s + c.target, 0),
+    pendingParent: campusRows.reduce((s, c) => s + c.pendingParent, 0),
+    rteGovtDue: campusRows.reduce((s, c) => s + c.rteGovtDue, 0),
+    attendancePct: Number((campusRows.reduce((s, c) => s + c.attendancePct, 0) / Math.max(1, campusRows.length)).toFixed(1)),
+    openLeads: campusRows.reduce((s, c) => s + c.openLeads, 0),
+    conversionPct: Number((campusRows.reduce((s, c) => s + c.conversionPct, 0) / Math.max(1, campusRows.length)).toFixed(1)),
+    surplusPerStudent: Math.round(campusRows.reduce((s, c) => s + c.surplusPerStudent, 0) / Math.max(1, campusRows.length)),
+    status: 'Healthy',
+  }
+  const allCampuses = [allCampusAgg, ...campusRows]
+  const campus = allCampuses.find((c) => c.id === campusId) || allCampusAgg
+
+  // Filter live receipts strictly by selected campus (never lump Jaipur/Indore into Pune!)
   const exemptReceiptNet = state.receipts.reduce((sum, r) => {
     if (r.gstClass === 'taxable') return sum
+    if (campusId !== 'all' && (r.campus || 'pune') !== campusId) return sum
     if (r.isSeed) return (r.bounced || r.cancelled) ? sum - r.amount : sum
     return (!r.bounced && !r.cancelled) ? sum + r.amount : sum
   }, 0)
   const taxableStoreNet = state.receipts.reduce((sum, r) => {
     if (r.gstClass !== 'taxable' || r.bounced || r.cancelled) return sum
+    if (campusId !== 'all' && (r.campus || 'pune') !== campusId) return sum
     return sum + r.amount
   }, 0)
 
-  const liveCollected = Math.max(0, campus.collected + (campusId === 'all' || campusId === 'pune' ? exemptReceiptNet : 0))
-  const livePending = Math.max(0, campus.pendingParent - (campusId === 'all' || campusId === 'pune' ? exemptReceiptNet : 0))
+  const liveCollected = Math.max(0, campus.collected + exemptReceiptNet)
+  const livePending = Math.max(0, campus.pendingParent - exemptReceiptNet)
   const payrollPct = campusId === 'pune' ? '56.4%' : campusId === 'jaipur' ? '61.2%' : campusId === 'indore' ? '67.8%' : '59.6%'
   const pendingWaivers = state.waivers.filter((w) => w.status === 'pending')
   const pendingCapex = (state.capexRequests || []).filter((c) => c.status === 'pending')
@@ -59,15 +94,18 @@ export default function TrusteeView({
   const activeStudentsCount = state.students.filter((s) => s.active !== false).length
   const headcountDelta = activeStudentsCount - 8
 
-  // ROI Calculations
+  // ROI Calculations (incl. non-creditable 18% GST for Educational Trusts + WhatsApp BSP estimate)
   const annualFeePool = roiStudents * roiAvgFee
-  const leakageRecovered = Math.round(annualFeePool * 0.018)
-  const dsoSavings = Math.round((annualFeePool / 12) * 0.082)
-  const smsSavings = roiStudents * 110
+  const leakageRecovered = Math.round(annualFeePool * 0.015)
+  const dsoSavings = Math.round((annualFeePool / 12) * 0.06)
+  const smsSavings = roiStudents * 95
   const totalBenefit = leakageRecovered + dsoSavings + smsSavings
-  const annualSaasCost = roiStudents * 320
+  const baseSaasCost = roiStudents * 320
+  const gstOnSaas = Math.round(baseSaasCost * 0.18) // Non-creditable for GST-exempt schools
+  const waBspCost = roiStudents * 18
+  const annualSaasCost = baseSaasCost + gstOnSaas + waBspCost
   const roiMultiple = (totalBenefit / Math.max(1, annualSaasCost)).toFixed(1)
-  const paybackDays = Math.max(8, Math.round((annualSaasCost / Math.max(1, totalBenefit)) * 365))
+  const paybackDays = Math.max(12, Math.round((annualSaasCost / Math.max(1, totalBenefit)) * 365))
 
   const campusProfile = {
     all: { shares: [38, 28, 20, 14], counts: [148, 96, 64, 41] },
@@ -132,7 +170,7 @@ export default function TrusteeView({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
-                {CAMPUSES.map((c) => (
+                {allCampuses.map((c) => (
                   <button key={c.id} onClick={() => setCampusId(c.id)} className={`rounded-md px-2.5 py-1.5 font-medium transition ${campusId === c.id ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{c.short}</button>
                 ))}
               </div>
@@ -263,7 +301,7 @@ export default function TrusteeView({
             <table className="w-full text-left">
               <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200"><tr><th className={pad}>Campus</th><th className={`${pad} text-right`}>Students</th><th className={`${pad} text-right`}>Collection %</th><th className={`${pad} text-right`}>Attendance %</th><th className={`${pad} text-right`}>Lead → Seat</th><th className={`${pad} text-right`}>Surplus / Student</th><th className={pad}>Status</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
-                {CAMPUSES.filter((c) => c.id !== 'all').map((c) => (
+                {campusRows.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50"><td className={`${pad} font-semibold`}>{c.name}</td><td className={`${pad} text-right tabular-nums`}>{c.students.toLocaleString('en-IN')}</td><td className={`${pad} text-right tabular-nums font-medium`}>{Math.round((c.collected / c.target) * 100)}%</td><td className={`${pad} text-right tabular-nums`}>{c.attendancePct}%</td><td className={`${pad} text-right tabular-nums`}>{c.conversionPct}%</td><td className={`${pad} text-right tabular-nums font-semibold`}>{formatINR(c.surplusPerStudent)}</td><td className={pad}><span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold border ${c.status === 'Healthy' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : c.status === 'Watch' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>{c.status}</span></td></tr>
                 ))}
               </tbody>
@@ -374,9 +412,10 @@ export default function TrusteeView({
                 <input required value={capexTitle} onChange={(e) => setCapexTitle(e.target.value)} placeholder="e.g. 2 Electric School Buses (Route R-05)" className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-indigo-600" />
                 <div className="grid grid-cols-2 gap-2">
                   <select value={capexCampus} onChange={(e) => setCapexCampus(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-2">
-                    <option>Pune Main</option><option>Jaipur North</option><option>Indore City</option><option>All Campuses</option>
+                    {masterList.map((c) => <option key={c.id}>{c.name}</option>)}
+                    <option>All Campuses</option>
                   </select>
-                  <input required type="number" value={capexAmt} onChange={(e) => setCapexAmt(e.target.value)} placeholder="Amount (₹)" className="rounded-lg border border-slate-300 px-3 py-2 tabular-nums outline-none focus:border-indigo-600" />
+                  <input required type="number" min={1} value={capexAmt} onChange={(e) => setCapexAmt(e.target.value)} placeholder="Amount (₹)" className="rounded-lg border border-slate-300 px-3 py-2 tabular-nums outline-none focus:border-indigo-600" />
                 </div>
                 <textarea rows={2} value={capexRationale} onChange={(e) => setCapexRationale(e.target.value)} placeholder="ROI / payback rationale for Trust board..." className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-indigo-600" />
                 <AttachmentPicker compact files={capexFiles} onChange={setCapexFiles} label="Attach vendor quote / DPR" sampleLabel="solar-vendor-quote.pdf" />
@@ -448,7 +487,7 @@ export default function TrusteeView({
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
               <div className="rounded-xl bg-white border border-slate-200 p-4"><p className="text-[11px] text-slate-500">Leakage + DSO + SMS Gain</p><p className="text-xl font-extrabold text-emerald-700 tabular-nums mt-1">{formatCompactINR(totalBenefit)}</p></div>
-              <div className="rounded-xl bg-white border border-slate-200 p-4"><p className="text-[11px] text-slate-500">Growth SaaS (₹320/st)</p><p className="text-xl font-extrabold text-slate-900 tabular-nums mt-1">{formatCompactINR(annualSaasCost)}</p></div>
+              <div className="rounded-xl bg-white border border-slate-200 p-4"><p className="text-[11px] text-slate-500">All-In Cost (₹320 + 18% GST + WA)</p><p className="text-xl font-extrabold text-slate-900 tabular-nums mt-1">{formatCompactINR(annualSaasCost)}</p><p className="text-[10px] text-slate-400">₹{Math.round(annualSaasCost / Math.max(1, roiStudents))}/st/yr cash</p></div>
               <div className="rounded-xl bg-white border border-slate-200 p-4"><p className="text-[11px] text-slate-500">Net Year-1 Surplus</p><p className="text-xl font-extrabold text-indigo-800 tabular-nums mt-1">{formatCompactINR(totalBenefit - annualSaasCost)}</p></div>
               <div className="rounded-xl bg-emerald-600 text-white p-4"><p className="text-[11px] text-emerald-100">ROI &amp; Payback</p><p className="text-xl font-extrabold tabular-nums mt-1">{roiMultiple}x · {paybackDays}d</p></div>
             </div>

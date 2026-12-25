@@ -12,6 +12,8 @@ export default function PrincipalView({
   onNavigate, onApproveWaiver, onRejectWaiver, onApproveLeave, onDeclineLeave,
   onPostCircular, onAddObservation, onAddAction, onToggleAction, onAddCalendarEvent,
 }) {
+  const [rejectWaiverId, setRejectWaiverId] = useState(null)
+  const [rejectWaiverNote, setRejectWaiverNote] = useState('')
   // Broadcast Circular state
   const [circAudience, setCircAudience] = useState('All Parents & Staff')
   const [circTitle, setCircTitle] = useState('')
@@ -40,6 +42,10 @@ export default function PrincipalView({
   const openSubs = state.substitutions.filter((s) => !s.assignedTo)
   const overdueLeads = state.leads.filter((l) => l.slaOverdue && l.stage !== 'Lost' && l.stage !== 'Enrolled')
   const safetyAlerts = state.routes.filter((r) => r.safetyAlert)
+  const fcExpiringSoon = state.routes.filter((r) => {
+    const d = Math.ceil((new Date(r.fcExpiry) - new Date(`${state.workingDate}T00:00:00`)) / 86400000)
+    return !Number.isNaN(d) && d <= 30
+  })
 
   const activeStudents = state.students.filter((s) => s.active !== false)
   const presentToday = activeStudents.filter((s) => s.status !== 'A').length
@@ -85,10 +91,10 @@ export default function PrincipalView({
               <p className="text-2xl font-bold tabular-nums mt-1 text-rose-700">{overdueLeads.length}</p>
               <p className="text-[11px] text-rose-700 font-semibold">Escalate counsellors →</p>
             </button>
-            <button onClick={() => onNavigate('ops', 'transport')} className="text-left rounded-xl border border-slate-200 border-l-4 border-l-emerald-600 bg-white p-4 hover:border-emerald-400 transition">
+            <button onClick={() => onNavigate('ops', 'transport')} className={`text-left rounded-xl border border-slate-200 border-l-4 ${safetyAlerts.length > 0 ? 'border-l-rose-600' : fcExpiringSoon.length > 0 ? 'border-l-amber-500' : 'border-l-emerald-600'} bg-white p-4 hover:border-amber-400 transition`}>
               <p className="text-[11px] font-medium text-slate-500">Bus Safety Status</p>
-              <p className="text-2xl font-bold tabular-nums mt-1">{safetyAlerts.length > 0 ? `${safetyAlerts.length} Alert` : 'All Clear'}</p>
-              <p className="text-[11px] text-slate-500">{state.routes.length} active routes</p>
+              <p className="text-2xl font-bold tabular-nums mt-1">{safetyAlerts.length > 0 ? `${safetyAlerts.length} Alert` : fcExpiringSoon.length > 0 ? `${fcExpiringSoon.length} FC Soon` : 'All Clear'}</p>
+              <p className="text-[11px] text-slate-500">{fcExpiringSoon.length > 0 ? `${fcExpiringSoon.map((x) => x.id).join(', ')} FC ≤30d` : `${state.routes.length} active routes`}</p>
             </button>
           </div>
 
@@ -97,17 +103,33 @@ export default function PrincipalView({
               <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-amber-600" /> Needs Your Decision Today</h2>
 
               {pendingWaivers.map((w) => {
-                const overLimit = w.amount > (state.feeConfig?.waiverApprovalLimit || 200)
+                const limit = state.feeConfig?.waiverApprovalLimit ?? 200
+                const overLimit = w.amount > limit
                 return (
-                  <div key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-xs">
-                    <div>
-                      <strong className="text-slate-900">Waiver: {w.studentName} ({formatINR(w.amount)})</strong>
-                      <p className="text-[11px] text-slate-600">{w.reason}{overLimit ? ' · Over ₹200 limit (Trustee co-approval recommended)' : ''}</p>
+                  <div key={w.id} className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-xs space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <strong className="text-slate-900">Waiver: {w.studentName} ({formatINR(w.amount)})</strong>
+                        <p className="text-[11px] text-slate-600">{w.reason}{overLimit ? ` · Exceeds ${formatINR(limit)} limit — Trustee approval required` : ''}</p>
+                      </div>
+                      <div className="flex gap-1.5 shrink-0">
+                        <button
+                          disabled={overLimit}
+                          onClick={() => onApproveWaiver(w.id)}
+                          title={overLimit ? `Exceeds Principal limit (${formatINR(limit)})` : 'Approve waiver'}
+                          className={`rounded-md px-3 py-1.5 font-semibold text-white ${overLimit ? 'bg-slate-400 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700'}`}
+                        >
+                          {overLimit ? 'Escalate → Trustee' : 'Approve'}
+                        </button>
+                        {onRejectWaiver && <button onClick={() => { setRejectWaiverId(w.id); setRejectWaiverNote('') }} className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700">Decline</button>}
+                      </div>
                     </div>
-                    <div className="flex gap-1.5 shrink-0">
-                      <button onClick={() => onApproveWaiver(w.id)} className="rounded-md bg-emerald-600 px-3 py-1.5 font-semibold text-white">Approve</button>
-                      {onRejectWaiver && <button onClick={() => onRejectWaiver(w.id, 'Declined by Principal')} className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700">Decline</button>}
-                    </div>
+                    {rejectWaiverId === w.id && (
+                      <div className="flex gap-2 pt-1 border-t border-amber-200">
+                        <input value={rejectWaiverNote} onChange={(e) => setRejectWaiverNote(e.target.value)} placeholder="Mandatory decline reason..." className="flex-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs" />
+                        <button disabled={!rejectWaiverNote.trim()} onClick={() => { onRejectWaiver(w.id, rejectWaiverNote.trim()); setRejectWaiverId(null) }} className="rounded bg-rose-700 px-3 py-1 font-bold text-white disabled:opacity-40">Confirm</button>
+                      </div>
+                    )}
                   </div>
                 )
               })}
@@ -200,7 +222,7 @@ export default function PrincipalView({
 
           <div className="lg:col-span-5 space-y-2.5">
             <h2 className="text-sm font-bold text-slate-900">Published Notices &amp; Read Receipts</h2>
-            {state.diary.map((d) => (
+            {state.diary.filter((d) => !/Board Directive/i.test(d.subject || '')).map((d) => (
               <div key={d.id} className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>

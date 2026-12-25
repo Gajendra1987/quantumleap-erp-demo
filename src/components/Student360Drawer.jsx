@@ -1,12 +1,18 @@
 import React, { useState } from 'react'
 import { X, IndianRupee, Bus, ShieldCheck, GraduationCap, Archive, Phone, Users, ChevronLeft, ChevronRight } from 'lucide-react'
-import { formatINR } from '../data/mockData'
+import { formatINR, maskPhone } from '../data/mockData'
+import { AttachmentChips } from './AttachmentPicker'
 import StudentAvatar from './StudentAvatar'
 
 export default function Student360Drawer({ student, students = [], role = 'trustee', onSelectStudent, state, onClose, onCollect, onOpenHpc, onOpenReceipt, onArchive }) {
   const isTeacher = role === 'teacher'
   const canFinance = !isTeacher && role !== 'counsellor' && role !== 'parent'
-  const [tab, setTab] = useState(isTeacher ? 'academics' : 'ledger')
+  const [tab, setTab] = useState(canFinance ? 'ledger' : 'academics')
+
+  React.useEffect(() => {
+    setTab(canFinance ? 'ledger' : 'academics')
+  }, [role, student?.id, canFinance])
+
   if (!student) return null
 
   const activeList = students.filter((s) => s.active !== false)
@@ -32,7 +38,7 @@ export default function Student360Drawer({ student, students = [], role = 'trust
                 {student.active === false && <span className="text-[10px] font-bold text-slate-600 bg-slate-200 rounded px-1.5 py-0.5">TC Issued</span>}
               </div>
               <h2 className="text-lg font-bold text-slate-900 mt-0.5 truncate">{student.name}</h2>
-              <p className="text-xs text-slate-500">Grade {student.grade}{student.sec} · {student.guardian} · <span className="inline-flex items-center gap-0.5"><Phone className="h-3 w-3" /> {student.phone}</span></p>
+              <p className="text-xs text-slate-500">Grade {student.grade}{student.sec} · {student.guardian} · <span className="inline-flex items-center gap-0.5"><Phone className="h-3 w-3" /> {isTeacher ? maskPhone(student.phone) : student.phone}</span></p>
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -57,7 +63,7 @@ export default function Student360Drawer({ student, students = [], role = 'trust
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-          {tab === 'ledger' && (
+          {canFinance && tab === 'ledger' && (
             <>
               <div className="grid grid-cols-3 gap-2.5">
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3"><p className="text-slate-500">Pending Dues</p><p className={`text-base font-bold tabular-nums mt-0.5 ${student.pending > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{student.rte ? '₹0 (RTE)' : formatINR(student.pending)}</p></div>
@@ -111,10 +117,23 @@ export default function Student360Drawer({ student, students = [], role = 'trust
                 <strong>{student.busRoute || 'Self'} ({student.busZone})</strong>
               </div>
               <div className="rounded-lg border border-slate-200 p-3 space-y-1.5">
-                <div className="flex justify-between"><span>APAAR ID</span><strong className="font-mono">{student.apaar || 'Missing'}</strong></div>
-                <div className="flex justify-between"><span>PEN Number</span><strong className="font-mono">{student.pen || 'Missing'}</strong></div>
-                <div className="flex justify-between"><span>Concession</span><strong>{student.concession}</strong></div>
+                {canFinance && (
+                  <>
+                    <div className="flex justify-between"><span>APAAR ID</span><strong className="font-mono">{student.apaar || 'Missing'}</strong></div>
+                    <div className="flex justify-between"><span>PEN Number</span><strong className="font-mono">{student.pen || 'Missing'}</strong></div>
+                    <div className="flex justify-between"><span>Concession</span><strong>{student.concession}</strong></div>
+                  </>
+                )}
+                {!canFinance && (
+                  <div className="flex justify-between"><span>UDISE+ Status</span><strong className={student.apaar && student.pen ? 'text-emerald-700' : 'text-amber-700'}>{student.apaar && student.pen ? 'Verified' : 'Office Pending'}</strong></div>
+                )}
               </div>
+              {student.kycFiles && Object.keys(student.kycFiles).length > 0 && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Verified Onboarding KYC</p>
+                  <AttachmentChips files={Object.values(student.kycFiles).filter(Boolean)} compact />
+                </div>
+              )}
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 flex items-center gap-2 text-emerald-900">
                 <ShieldCheck className="h-4 w-4 shrink-0" /> DPDP Act 2023 Sec. 9 verifiable parental consent active (Zero Ads).
               </div>

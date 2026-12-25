@@ -3,7 +3,7 @@ import {
   IndianRupee, Search, CheckCircle2, FileSpreadsheet, AlertCircle, RotateCcw,
   Send, UserPlus, Download, X, Settings2, Archive, Landmark
 } from 'lucide-react'
-import { formatINR, normalizeIndianPhone, xmlEscape, campusIdFromName } from '../data/mockData'
+import { formatINR, normalizeIndianPhone, xmlEscape, csvCell, campusIdFromName } from '../data/mockData'
 import StudentAvatar from './StudentAvatar'
 import AttachmentPicker from './AttachmentPicker'
 
@@ -48,10 +48,14 @@ export default function FinanceView({
 
   const searchRef = useRef(null)
   const amountRef = useRef(null)
+  const refInputRef = useRef(null)
 
   useEffect(() => { setCfg(state.feeConfig) }, [state.feeConfig])
   useEffect(() => { if (focusedStudentId) { setSelectedId(focusedStudentId); setSearch(''); setTab('counter') } }, [focusedStudentId])
   useEffect(() => { if (tab === 'counter') setTimeout(() => searchRef.current?.focus(), 40) }, [tab])
+  useEffect(() => {
+    setIncludeTuition(true); setIncludeBus(true); setIncludeFine(true)
+  }, [selectedId])
 
   const activeStudents = state.students.filter((s) => s.active !== false)
   const selected = activeStudents.find((s) => s.id === selectedId) || activeStudents[0]
@@ -120,15 +124,20 @@ export default function FinanceView({
     const fmt = (n) => Number(n || 0).toFixed(2)
     const vouchers = state.receipts.flatMap((r) => {
       const isTax = r.gstClass === 'taxable'
-      const bankLedger = r.mode === 'Cash'
-        ? (isTax ? 'Cash-in-Hand Store Drawer' : 'Cash-in-Hand Trust Counter')
-        : (isTax ? 'HDFC Store GSTIN Current A/C' : 'HDFC Bank Trust Current A/C')
-      const baseTax = Math.round((r.amount / 1.18) * 100) / 100
+      const cObj = (state.campusMaster || []).find((c) => c.id === r.campus)
+      const bankLedger = xmlEscape(
+        r.mode === 'Cash'
+          ? (isTax ? 'Cash-in-Hand Store Drawer' : 'Cash-in-Hand Trust Counter')
+          : (isTax ? (cObj?.storeBank || 'Store GSTIN Current A/C') : (cObj?.trustBank || 'Trust Current A/C'))
+      )
+      const gstRate = isTax ? 0.18 : 0
+      const baseTax = Math.round((r.amount / (1 + gstRate)) * 100) / 100
       const halfGst = Math.round(((r.amount - baseTax) / 2) * 100) / 100
       const otherHalfGst = Math.round((r.amount - baseTax - halfGst) * 100) / 100
       const party = xmlEscape(r.studentName)
       const narr = xmlEscape(`${r.mode} ${r.ref || ''}`.trim())
       const rcptNo = xmlEscape(r.receiptNo)
+      const safeDate = xmlEscape(String(r.date || '').replace(/-/g, ''))
 
       // 1. Always emit the original Receipt voucher (never drop it on bounce/cancel!)
       const origLegs = [`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${bankLedger}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(r.amount)}</AMOUNT></ALLLEDGERENTRIES.LIST>`]
@@ -145,12 +154,13 @@ export default function FinanceView({
         if (f > 0) origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Late Fine &amp; Recovery Income</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(f)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
       }
       const out = [
-        `  <TALLYMESSAGE><VOUCHER VCHTYPE="Receipt" ACTION="Create">\n    <DATE>${r.date.replace(/-/g, '')}</DATE>\n    <VOUCHERNUMBER>${rcptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${party}</PARTYLEDGERNAME>\n    <NARRATION>${narr}</NARRATION>\n${origLegs.join('\n')}\n  </VOUCHER></TALLYMESSAGE>`,
+        `  <TALLYMESSAGE><VOUCHER VCHTYPE="Receipt" ACTION="Create">\n    <DATE>${safeDate}</DATE>\n    <VOUCHERNUMBER>${rcptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${party}</PARTYLEDGERNAME>\n    <NARRATION>${narr}</NARRATION>\n${origLegs.join('\n')}\n  </VOUCHER></TALLYMESSAGE>`,
       ]
 
       // 2. If bounced/cancelled, emit balanced reversal Journal on reversedDate reversing EXACT sub-heads (+ ₹500 bounce fee if bounced)
       if (r.bounced || r.cancelled) {
-        const revDate = (r.reversedDate || state.workingDate).replace(/-/g, '')
+        const revDate = xmlEscape(String(r.reversedDate || state.workingDate).replace(/-/g, ''))
+        const primaryParty = xmlEscape(r.allocations?.[0]?.studentName || r.studentName)
         const revLegs = []
         if (isTax) {
           revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Ancillary Sales Taxable (GSTIN arm)</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(baseTax)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
@@ -167,21 +177,27 @@ export default function FinanceView({
         revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${bankLedger}</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(r.amount)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
         out.push(`  <TALLYMESSAGE><VOUCHER VCHTYPE="Journal" ACTION="Create">\n    <DATE>${revDate}</DATE>\n    <VOUCHERNUMBER>REV-${rcptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${party}</PARTYLEDGERNAME>\n    <NARRATION>${xmlEscape(`REVERSAL (${r.bounced ? 'Cheque Bounced' : 'Cancelled'}) of ${r.receiptNo}`)}</NARRATION>\n${revLegs.join('\n')}\n  </VOUCHER></TALLYMESSAGE>`)
         if (r.bounced) {
-          out.push(`  <TALLYMESSAGE><VOUCHER VCHTYPE="Journal" ACTION="Create">\n    <DATE>${revDate}</DATE>\n    <VOUCHERNUMBER>BNC-${rcptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${party}</PARTYLEDGERNAME>\n    <NARRATION>${xmlEscape(`Cheque bounce charge on ${r.receiptNo}`)}</NARRATION>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${party}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Cheque Bounce Recovery Income</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\n  </VOUCHER></TALLYMESSAGE>`)
+          out.push(`  <TALLYMESSAGE><VOUCHER VCHTYPE="Journal" ACTION="Create">\n    <DATE>${revDate}</DATE>\n    <VOUCHERNUMBER>BNC-${rcptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${primaryParty}</PARTYLEDGERNAME>\n    <NARRATION>${xmlEscape(`Accrued cheque bounce charge on ${r.receiptNo}`)}</NARRATION>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${primaryParty} (Receivable)</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Cheque Bounce Recovery Income (Accrual)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\n  </VOUCHER></TALLYMESSAGE>`)
         }
       }
       return out
-    }).join('\n')
-    const xml = `<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME></REQUESTDESC><REQUESTDATA>\n${vouchers}\n</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`
+    })
+    // 3. Emit Credit Note / Journal vouchers for approved waivers
+    const waiverVouchers = (state.waivers || []).filter((w) => w.status === 'approved').map((w) => {
+      const wDate = xmlEscape(String(state.workingDate || '').replace(/-/g, ''))
+      const wParty = xmlEscape(w.studentName)
+      return `  <TALLYMESSAGE><VOUCHER VCHTYPE="Credit Note" ACTION="Create">\n    <DATE>${wDate}</DATE>\n    <VOUCHERNUMBER>CN-${xmlEscape(w.id)}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${wParty}</PARTYLEDGERNAME>\n    <NARRATION>${xmlEscape(`Approved waiver ${w.id}: ${w.reason}`)}</NARRATION>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Fee Concessions &amp; Waivers Allowed</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(w.amount)}</AMOUNT></ALLLEDGERENTRIES.LIST>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${wParty}</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(w.amount)}</AMOUNT></ALLLEDGERENTRIES.LIST>\n  </VOUCHER></TALLYMESSAGE>`
+    })
+    const xml = `<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME></REQUESTDESC><REQUESTDATA>\n${[...vouchers, ...waiverVouchers].join('\n')}\n</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`
     downloadBlob(xml, `quantumleap-tally-balanced-${state.workingDate}.xml`, 'application/xml')
     onTallySync()
   }
 
   const handleExportDaybookCsv = () => {
     const header = 'ReceiptNo,Date,StudentId,StudentName,Mode,Reference,GSTClass,Amount,Status\n'
-    const rows = state.receipts.map((r) => `${r.receiptNo},${r.date},${r.studentId},"${r.studentName}",${r.mode},"${r.ref}",${r.gstClass},${r.amount},${r.bounced ? 'BOUNCED' : r.cancelled ? 'CANCELLED' : 'VALID'}`).join('\n')
+    const rows = state.receipts.map((r) => [r.receiptNo, r.date, r.studentId, r.studentName, r.mode, r.ref, r.gstClass, r.amount, r.bounced ? 'BOUNCED' : r.cancelled ? 'CANCELLED' : 'VALID'].map(csvCell).join(',')).join('\n')
     downloadBlob(header + rows, `daybook-${state.workingDate}.csv`, 'text/csv')
-    onNotify('Daybook CSV downloaded!')
+    onNotify('Daybook CSV downloaded (formula-safe)!')
   }
 
   const handleAddStudentSubmit = (e) => {
@@ -308,11 +324,14 @@ export default function FinanceView({
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1 items-end">
               <div className="sm:col-span-4">
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Amount (₹) · Enter</label>
-                <input ref={amountRef} type="number" value={amountInput} onChange={(e) => setAmountInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') handleCollect() }} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-bold tabular-nums outline-none focus:border-indigo-600" />
+                <input ref={amountRef} type="number" min={1} value={amountInput} onChange={(e) => setAmountInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { if (mode !== 'Cash' && !payRef.trim()) refInputRef.current?.focus(); else handleCollect() } }} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-bold tabular-nums outline-none focus:border-indigo-600" />
+                {gstClass !== 'taxable' && !selected.rte && Number(amountInput) > selected.pending && (
+                  <p className="text-[10px] font-semibold text-amber-700 mt-1">+{formatINR(Number(amountInput) - selected.pending)} excess will credit Advance Fee Liability</p>
+                )}
               </div>
               <div className="sm:col-span-4">
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">{mode === 'Cheque' ? 'Cheque # / Bank' : mode === 'UPI' ? 'UTR / Ref #' : 'Counter Note'}</label>
-                <input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder={mode === 'Cheque' ? 'HDFC #551029' : 'Auto if blank'} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-xs outline-none focus:border-indigo-600" />
+                <input ref={refInputRef} value={payRef} onChange={(e) => setPayRef(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') handleCollect() }} placeholder={mode === 'Cheque' ? 'HDFC #551029' : 'Auto if blank'} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-xs outline-none focus:border-indigo-600" />
               </div>
               <div className="sm:col-span-4">
                 <button onClick={handleCollect} disabled={Number(amountInput) <= 0 || (selected.rte && gstClass !== 'taxable')} className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-40"><IndianRupee className="h-4 w-4" /> {selected.rte && gstClass !== 'taxable' ? 'RTE Quota (Govt.)' : 'Collect & Receipt'}</button>

@@ -88,6 +88,7 @@ export default function RichTextEditor({
           <textarea
             ref={taRef}
             rows={rows}
+            maxLength={5000}
             value={value}
             onChange={(e) => onChange(e.target.value)}
             placeholder={placeholder}

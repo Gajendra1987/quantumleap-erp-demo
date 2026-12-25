@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import { FileSpreadsheet, Download, Award, Send, CheckCircle2, Cloud, Printer, BarChart3, Users, IndianRupee, ShieldCheck, Landmark, Clock, MessageSquare, Sparkles } from 'lucide-react'
-import { computeStudentSubjects, STUDENT_KPI_META } from '../data/mockData'
+import { computeStudentSubjects, STUDENT_KPI_META, csvCell } from '../data/mockData'
 import StudentAvatar, { draftAiRemark } from './StudentAvatar'
 
 function downloadCsv(content, filename) {
@@ -13,7 +13,7 @@ function downloadCsv(content, filename) {
   URL.revokeObjectURL(url)
 }
 
-export default function ReportsView({ state, initialTab, density, onOpenHpc, onOpenStudent360, onPublishTerm, onUpdateMark, onNotify }) {
+export default function ReportsView({ state, initialTab, density, onOpenHpc, onOpenStudent360, onPublishTerm, onUpdateMark, onUpdateSubjectMark, onNotify }) {
   const tab = initialTab || 'marksheets'
   const [board, setBoard] = useState('CBSE')
   const [term, setTerm] = useState('Half-Yearly')
@@ -24,12 +24,14 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
 
   const rows = useMemo(() => {
     const computed = activeStudents.map((s) => {
-      const calc = computeStudentSubjects(s, state.marks[s.id], board, term, state.subjectMarks)
+      const calc = computeStudentSubjects(s, state.marks[s.id], board, term, state.subjectMarks, state.subjectsMaster)
       return { student: s, ...calc }
     })
     const sorted = [...computed].sort((a, b) => b.totalMarks - a.totalMarks)
     return computed.map((r) => ({ ...r, rank: sorted.findIndex((x) => x.student.id === r.student.id) + 1 }))
-  }, [activeStudents, state.marks, board, term])
+  }, [activeStudents, state.marks, state.subjectMarks, state.subjectsMaster, board, term])
+  const subjectsList = rows[0]?.subjects || (state.subjectsMaster || []).map((x) => ({ name: x.name, maxMarks: x.maxMarks || 100 }))
+  const totalMaxMarks = rows[0]?.maxMarks || subjectsList.reduce((s, x) => s + (x.maxMarks || 100), 0) || 500
 
   const avgPct = rows.length ? (rows.reduce((s, r) => s + r.pct, 0) / rows.length).toFixed(1) : '0.0'
   const distinctions = rows.filter((r) => r.pct >= 85).length
@@ -39,13 +41,14 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
   const pad = density === 'compact' ? 'py-1.5 px-2.5 text-xs' : 'py-2.5 px-3.5 text-sm'
 
   const handleExportMarksheetsCsv = () => {
-    const hdr = 'Rank,AdmNo,Student,Class,Board,Term,Math,Science,English,SST,Lang2,Total,Pct,Grade,Attendance,Status\n'
+    const subHdr = subjectsList.map((x) => csvCell(x.name)).join(',')
+    const hdr = `Rank,AdmNo,Student,Class,Board,Term,${subHdr},Total,Pct,Grade,Attendance,Status\n`
     const body = rows.map((r) => {
-      const m = r.subjects.map((x) => x.total).join(',')
-      return `${r.rank},${r.student.id},"${r.student.name}",${r.student.grade}${r.student.sec},${board},${term},${m},${r.totalMarks},${r.pct}%,${r.overallGrade},${r.student.attendancePct || 94}%,${r.status}`
+      const m = r.subjects.map((x) => csvCell(x.total)).join(',')
+      return `${[r.rank, r.student.id, r.student.name, `${r.student.grade}${r.student.sec}`, board, term].map(csvCell).join(',')},${m},${[r.totalMarks, `${r.pct}%`, r.overallGrade, `${r.student.attendancePct || 94}%`, r.status].map(csvCell).join(',')}`
     }).join('\n')
     downloadCsv(hdr + body, `marksheet-register-${board}-${term}.csv`)
-    onNotify(`Downloaded ${board} ${term} Marksheet Register CSV!`)
+    onNotify(`Downloaded formula-safe ${board} ${term} Marksheet Register CSV!`)
   }
 
   const reportCatalog = [
@@ -56,7 +59,7 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
       desc: 'Student-level pending dues, concession tags, overdue days & separate RTE govt. bucket.',
       export: () => {
         const hdr = 'AdmNo,Student,Class,Guardian,Phone,PendingParent,RTEGovtDue,DaysOverdue,Concession\n'
-        const body = state.students.map((s) => `${s.id},"${s.name}",${s.grade}${s.sec},"${s.guardian}",${s.phone},${s.rte ? 0 : s.pending},${s.rteDue || 0},${s.daysOverdue},"${s.concession}"`).join('\n')
+        const body = state.students.map((s) => [s.id, s.name, `${s.grade}${s.sec}`, s.guardian, s.phone, s.rte ? 0 : s.pending, s.rteDue || 0, s.daysOverdue, s.concession].map(csvCell).join(',')).join('\n')
         downloadCsv(hdr + body, `fee-aging-${state.workingDate}.csv`)
         onNotify('Downloaded Fee Aging CSV!')
       },
@@ -68,7 +71,7 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
       desc: 'Splits SAC 999293/999294 exempt education fees vs. 18% taxable uniform/book store sales.',
       export: () => {
         const hdr = 'ReceiptNo,Date,Student,Mode,GSTClass,Amount,Status\n'
-        const body = state.receipts.map((r) => `${r.receiptNo},${r.date},"${r.studentName}",${r.mode},${r.gstClass},${r.amount},${r.bounced ? 'BOUNCED' : r.cancelled ? 'CANCELLED' : 'VALID'}`).join('\n')
+        const body = state.receipts.map((r) => [r.receiptNo, r.date, r.studentName, r.mode, r.gstClass, r.amount, r.bounced ? 'BOUNCED' : r.cancelled ? 'CANCELLED' : 'VALID'].map(csvCell).join(',')).join('\n')
         downloadCsv(hdr + body, `gst-split-summary-${state.workingDate}.csv`)
         onNotify('Downloaded GST Split Summary CSV!')
       },
@@ -80,7 +83,7 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
       desc: 'Tracks quarterly state portal claims, sanctioned student counts & settlement aging.',
       export: () => {
         const hdr = 'ClaimId,Period,Students,Amount,Status\n'
-        const body = state.rteClaims.map((c) => `${c.id},"${c.period}",${c.students},${c.amount},${c.status}`).join('\n')
+        const body = state.rteClaims.map((c) => [c.id, c.period, c.students, c.amount, c.status].map(csvCell).join(',')).join('\n')
         downloadCsv(hdr + body, `rte-claims-${state.workingDate}.csv`)
         onNotify('Downloaded RTE Claim Register CSV!')
       },
@@ -92,7 +95,7 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
       desc: 'Current class-wise attendance snapshot, pre-approved leaves & 30-day average %.',
       export: () => {
         const hdr = 'AdmNo,Student,Class,TodayStatus,MonthlyPct\n'
-        const body = state.students.filter((s) => s.active !== false).map((s) => `${s.id},"${s.name}",${s.grade}${s.sec},${s.status},${s.attendancePct || 94}%`).join('\n')
+        const body = state.students.filter((s) => s.active !== false).map((s) => [s.id, s.name, `${s.grade}${s.sec}`, s.status, `${s.attendancePct || 94}%`].map(csvCell).join(',')).join('\n')
         downloadCsv(hdr + body, `attendance-${state.workingDate}.csv`)
         onNotify('Downloaded Daily Attendance Register CSV!')
       },
@@ -111,7 +114,7 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
       desc: 'Omnichannel leads, source attribution, tour slots, SLA status & Lost reasons.',
       export: () => {
         const hdr = 'LeadId,Child,Grade,Campus,Source,Stage,SiblingMatch,LostReason\n'
-        const body = state.leads.map((l) => `${l.id},"${l.childName}",${l.grade},${l.campus},${l.source},${l.stage},${l.siblingMatch},"${l.lostReason || ''}"`).join('\n')
+        const body = state.leads.map((l) => [l.id, l.childName, l.grade, l.campus, l.source, l.stage, l.siblingMatch, l.lostReason || ''].map(csvCell).join(',')).join('\n')
         downloadCsv(hdr + body, `admissions-funnel-${state.workingDate}.csv`)
         onNotify('Downloaded Admissions Funnel CSV!')
       },
@@ -123,7 +126,7 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
       desc: 'Basic, HRA, EPF, ESI, state PT, TDS Sec. 192 & net bank advice ready for Form 24Q.',
       export: () => {
         const hdr = 'StaffId,Name,Role,Regime,Basic,HRA,EPF,ESI,PT,TDS,NetPay\n'
-        const body = state.staff.map((p) => `${p.id},"${p.name}","${p.role}",${p.regime},${p.basic},${p.hra},${p.pf},${p.esi},${p.pt},${p.tds},${p.basic + p.hra - p.pf - p.esi - p.pt - p.tds}`).join('\n')
+        const body = state.staff.map((p) => [p.id, p.name, p.role, p.regime, p.basic, p.hra, p.pf, p.esi, p.pt, p.tds, p.basic + p.hra - p.pf - p.esi - p.pt - p.tds].map(csvCell).join(',')).join('\n')
         downloadCsv(hdr + body, `payroll-summary-${state.workingDate}.csv`)
         onNotify('Downloaded Staff Payroll Summary CSV!')
       },
@@ -135,7 +138,7 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
       desc: 'Column-mapped MoE student identifier sheet flagging any missing APAAR or PEN.',
       export: () => {
         const hdr = 'AdmNo,Student,Class,APAAR,PEN,RTE\n'
-        const body = state.students.filter((s) => s.active !== false).map((s) => `${s.id},"${s.name}",${s.grade}${s.sec},${s.apaar || 'MISSING'},${s.pen || 'MISSING'},${s.rte ? 'Y' : 'N'}`).join('\n')
+        const body = state.students.filter((s) => s.active !== false).map((s) => [s.id, s.name, `${s.grade}${s.sec}`, s.apaar || 'MISSING', s.pen || 'MISSING', s.rte ? 'Y' : 'N'].map(csvCell).join(',')).join('\n')
         downloadCsv(hdr + body, `udise-plus-ready-${state.workingDate}.csv`)
         onNotify('Downloaded UDISE+ Ready CSV!')
       },
@@ -196,26 +199,33 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
                 <tr className="border-b border-slate-200/80">
                   <th rowSpan={2} className={`${pad} align-bottom`}>Rank</th>
                   <th rowSpan={2} className={`${pad} align-bottom`}>Student</th>
-                  <th colSpan={5} className="px-3 py-1.5 text-center border-x border-slate-200/80 bg-indigo-50/40 text-indigo-800">{board} · {term} Subjects (/100)</th>
+                  <th colSpan={subjectsList.length} className="px-3 py-1.5 text-center border-x border-slate-200/80 bg-indigo-50/40 text-indigo-800">{board} · {term} Subjects (/100)</th>
                   <th colSpan={2} className="px-3 py-1.5 text-center border-r border-slate-200/80 bg-emerald-50/40 text-emerald-800">Term Summary</th>
                   <th rowSpan={2} className={`${pad} text-center align-bottom`}>Remark</th>
                   <th rowSpan={2} className={`${pad} align-bottom`}>Action</th>
                 </tr>
                 <tr className="text-[10px]">
-                  <th className="px-2.5 py-1.5 text-right border-l border-slate-200/80">Math</th>
-                  <th className="px-2.5 py-1.5 text-right">Sci</th>
-                  <th className="px-2.5 py-1.5 text-right">Eng</th>
-                  <th className="px-2.5 py-1.5 text-right">SST</th>
-                  <th className="px-2.5 py-1.5 text-right border-r border-slate-200/80">Lang 2</th>
-                  <th className="px-2.5 py-1.5 text-right">Total / 500</th>
+                  {subjectsList.map((sub, si) => (
+                    <th key={sub.name} className={`px-2.5 py-1.5 text-right whitespace-nowrap ${si === 0 ? 'border-l border-slate-200/80' : ''} ${si === subjectsList.length - 1 ? 'border-r border-slate-200/80' : ''}`}>
+                      {sub.name.length > 10 ? sub.name.slice(0, 8) + '…' : sub.name}
+                    </th>
+                  ))}
+                  <th className="px-2.5 py-1.5 text-right">Total / {totalMaxMarks}</th>
                   <th className="px-2.5 py-1.5 text-right border-r border-slate-200/80">% & Grade</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 tabular-nums">
                 {rows.map((r) => {
-                  const m = state.marks[r.student.id] || { score: r.subjects[0]?.total || 84, remark: '' }
+                  const key = `${term}::Mathematics::${r.student.id}`
+                  const savedCell = state.subjectMarks?.[key]
+                  const baseM = state.marks[r.student.id] || { score: r.subjects[0]?.total || 84, remark: '' }
+                  const m = savedCell || { score: r.subjects[0]?.total || baseM.score, remark: term === 'Half-Yearly' ? (baseM.remark || '') : '' }
                   const remarkOpen = openRemarkId === r.student.id
                   const kpiMeta = STUDENT_KPI_META[r.student.id]
+                  const saveRemark = (nextRemark) => {
+                    if (onUpdateSubjectMark) onUpdateSubjectMark(term, 'Mathematics', r.student.id, { ...m, remark: nextRemark })
+                    else if (onUpdateMark) onUpdateMark(r.student.id, { ...baseM, remark: nextRemark })
+                  }
                   return (
                     <React.Fragment key={r.student.id}>
                       <tr className="hover:bg-slate-50/80 transition">
@@ -233,7 +243,7 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
                           </div>
                         </td>
                         {r.subjects.map((sub, si) => (
-                          <td key={sub.name} className={`px-2.5 py-2 text-right text-slate-700 ${si === 0 ? 'border-l border-slate-100' : ''} ${si === 4 ? 'border-r border-slate-100' : ''}`}>{sub.total}</td>
+                          <td key={sub.name} className={`px-2.5 py-2 text-right text-slate-700 ${si === 0 ? 'border-l border-slate-100' : ''} ${si === r.subjects.length - 1 ? 'border-r border-slate-100' : ''}`}>{sub.total}</td>
                         ))}
                         <td className="px-2.5 py-2 text-right font-bold text-slate-900">{r.totalMarks}</td>
                         <td className="px-2.5 py-2 text-right border-r border-slate-100 whitespace-nowrap">
@@ -258,19 +268,19 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
                       </tr>
                       {remarkOpen && (
                         <tr className="bg-indigo-50/35">
-                          <td colSpan={11} className="px-4 py-3">
+                          <td colSpan={subjectsList.length + 6} className="px-4 py-3">
                             <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-xs">
-                              <span className="font-bold text-indigo-900 whitespace-nowrap">NEP Remark · {r.student.name.split(' ')[0]}:</span>
+                              <span className="font-bold text-indigo-900 whitespace-nowrap">NEP Remark ({term}) · {r.student.name.split(' ')[0]}:</span>
                               <input
                                 value={m.remark}
-                                onChange={(e) => onUpdateMark && onUpdateMark(r.student.id, { ...m, remark: e.target.value })}
+                                onChange={(e) => saveRemark(e.target.value)}
                                 placeholder="Write or AI-draft holistic feedback…"
                                 className="flex-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 outline-none focus:border-indigo-700"
                               />
                               <button
                                 onClick={() => {
                                   const draft = draftAiRemark(r.student, m, kpiMeta)
-                                  onUpdateMark && onUpdateMark(r.student.id, { ...m, remark: draft.text })
+                                  saveRemark(draft.text)
                                   onNotify(`AI drafted remark (${draft.evidence})!`)
                                 }}
                                 className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-3 py-1.5 font-semibold text-white hover:bg-indigo-800 whitespace-nowrap"

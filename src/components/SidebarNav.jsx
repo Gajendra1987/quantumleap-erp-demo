@@ -138,10 +138,43 @@ export const NAV_TREE = [
 export const ROLE_MODULES = {
   trustee: ['trustee', 'principal', 'kpis', 'reports', 'finance', 'crm', 'ops', 'setup'],
   principal: ['principal', 'kpis', 'reports', 'teacher', 'crm', 'ops', 'setup'],
-  accountant: ['finance', 'reports', 'ops'],
+  accountant: ['finance', 'reports', 'ops', 'setup'],
   counsellor: ['crm'],
   teacher: ['teacher'],
   parent: ['parent'],
+}
+
+// Granular Need-to-Know Tab Isolation (SoD)
+export const ROLE_SETUP_TABS = {
+  trustee: ['campuses', 'classes', 'fees', 'transport', 'staff', 'store', 'exams', 'rbac'],
+  principal: ['classes', 'exams', 'transport', 'staff'],
+  accountant: ['fees', 'store', 'campuses', 'staff'],
+}
+
+export const ROLE_SETUP_WRITABLE = {
+  trustee: ['campuses', 'classes', 'fees', 'transport', 'staff', 'store', 'exams', 'rbac'],
+  principal: ['classes', 'exams'],
+  accountant: ['fees', 'store'],
+}
+
+export const ROLE_OPS_TABS = {
+  trustee: ['migration', 'transport', 'payroll', 'gate', 'udise'],
+  principal: ['migration', 'transport', 'udise'],
+  accountant: ['payroll', 'migration'],
+}
+
+export const ROLE_REPORTS_TABS = {
+  trustee: ['marksheets', 'library'],
+  principal: ['marksheets', 'library'],
+  accountant: ['library'],
+}
+
+export function getAllowedTabs(personaId, moduleId, children = [], showAll = false) {
+  if (showAll) return children
+  if (moduleId === 'setup' && ROLE_SETUP_TABS[personaId]) return children.filter((c) => ROLE_SETUP_TABS[personaId].includes(c.id))
+  if (moduleId === 'ops' && ROLE_OPS_TABS[personaId]) return children.filter((c) => ROLE_OPS_TABS[personaId].includes(c.id))
+  if (moduleId === 'reports' && ROLE_REPORTS_TABS[personaId]) return children.filter((c) => ROLE_REPORTS_TABS[personaId].includes(c.id))
+  return children
 }
 
 export function getModuleMeta(moduleId, tabId) {
@@ -178,7 +211,10 @@ export default function SidebarNav({
       ? NAV_TREE.map((n) => n.id)
       : (ROLE_MODULES[personaId] || NAV_TREE.map((n) => n.id))
 
-  const visible = NAV_TREE.filter((n) => allowedIds.includes(n.id))
+  const visible = NAV_TREE
+    .filter((n) => allowedIds.includes(n.id))
+    .map((n) => ({ ...n, children: getAllowedTabs(personaId, n.id, n.children, showAllModules) }))
+    .filter((n) => n.children.length > 0)
   const singleRoleMenu = visible.length === 1 && !collapsed
 
   const toggleGroup = (id) => {
@@ -321,18 +357,22 @@ export default function SidebarNav({
         {/* Footer Info */}
         <div className={`border-t border-slate-100 p-2.5 text-[10px] text-slate-400 ${narrow ? 'text-center' : 'space-y-1.5'}`}>
           {narrow ? (
-            <button onClick={onOpenRoadmap} title="QuantumLeap v7.0 · Roadmap" className="mx-auto block font-bold text-indigo-700">v7.0</button>
+            <button onClick={onOpenRoadmap} title="QuantumLeap v7.1 · Roadmap" className="mx-auto block font-bold text-indigo-700">v7.1</button>
           ) : (
             <>
               {!crmOnlyMode && onToggleShowAll && (
                 <button
                   onClick={onToggleShowAll}
-                  className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 text-center"
+                  className={`w-full rounded-md border px-2 py-1 text-[10px] font-semibold text-center transition ${
+                    showAllModules
+                      ? 'border-amber-400 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
                 >
-                  {showAllModules ? 'Apply Role RBAC' : 'Demo: Show All Modules'}
+                  {showAllModules ? '⚠ Exit Demo Override (RBAC)' : 'Demo Override: Show All'}
                 </button>
               )}
-              <p className="font-semibold text-slate-600">QuantumLeap v7.0 · OS</p>
+              <p className="font-semibold text-slate-600">QuantumLeap v7.1 · Hardened</p>
               <button onClick={onOpenRoadmap} className="font-semibold text-indigo-700 hover:underline text-left">
                 Phase 2–3 Roadmap →
               </button>

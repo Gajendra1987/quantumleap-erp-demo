@@ -3,10 +3,11 @@ import {
   Building2, Layers, Tags, Bus, Users, ShoppingBag, Award, UserCog,
   Plus, Trash2, CheckCircle2, Lock, Unlock, ShieldCheck, IndianRupee
 } from 'lucide-react'
-import { formatINR } from '../data/mockData'
-import { ROLE_MODULES } from './SidebarNav'
+import { formatINR, computePayrollRow, isValidPan, safeId } from '../data/mockData'
+import { ROLE_MODULES, ROLE_SETUP_WRITABLE } from './SidebarNav'
 
-export default function SetupMasterView({ state, activeTab = 'campuses', onUpdateMaster, onUpdateBusZones, onNotify }) {
+export default function SetupMasterView({ state, role = 'trustee', showAllModules = false, activeTab = 'campuses', onUpdateMaster, onUpdateBusZones, onNotify }) {
+  const canWrite = showAllModules || (ROLE_SETUP_WRITABLE[role] || ROLE_SETUP_WRITABLE.trustee).includes(activeTab)
   // Campus form
   const [cName, setCName] = useState('')
   const [cBoard, setCBoard] = useState('CBSE')
@@ -110,6 +111,9 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
             <HeaderIcon className="h-5 w-5 text-indigo-700" /> {meta.title}
+            {!canWrite && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-300 px-2 py-0.5 text-[10px] font-bold text-slate-600"><Lock className="h-3 w-3" /> Read-Only ({role})</span>
+            )}
           </h1>
           <p className="text-xs text-slate-500">{meta.sub}</p>
         </div>
@@ -119,21 +123,33 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
         </div>
       </div>
 
+      {!canWrite && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-2 text-xs text-amber-900 flex items-center gap-2">
+          <Lock className="h-4 w-4 shrink-0 text-amber-700" />
+          <span><strong>Segregation of Duties Active:</strong> Your <strong className="capitalize">{role}</strong> role has read-only access to <strong>{meta.title}</strong>. Changes require the designated owner (Trustee / Accountant / Principal).</span>
+        </div>
+      )}
+
       {/* 1. CAMPUSES & BANK ENTITIES */}
       {activeTab === 'campuses' && (
         <div className="space-y-4">
+          {canWrite && (
           <form
             onSubmit={(e) => {
               e.preventDefault()
               if (!cName.trim()) return
               const id = cName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')
+              if (campuses.some((c) => c.id === id)) { onNotify && onNotify(`Campus "${cName.trim()}" already exists.`); return }
+              const cap = Math.max(1, Number(cCap) || 800)
+              const tgt = Math.max(0.1, Number(cTarget) || 4.0)
               onUpdateMaster('campusMaster', [
                 ...campuses,
                 {
                   id, name: cName.trim(), short: cName.trim(), board: cBoard,
                   affiliation: cAff.trim() || 'Pending Affiliation', gstin: cGstin.trim() || '—',
                   trustBank: cTrustBank.trim() || 'Trust Bank A/C', storeBank: cStoreBank.trim() || 'Store Bank A/C',
-                  seatCapacity: Number(cCap) || 800, targetFeeCr: Number(cTarget) || 4.0, active: true,
+                  seatCapacity: cap, targetFeeCr: tgt,
+                  collectedSeed: 0, pendingParentSeed: 0, rteGovtDue: 0, attendancePct: 95, openLeads: 0, conversionPct: 0, surplusPerStudent: 12000, status: 'Healthy', active: true,
                 },
               ], `Added campus ${cName.trim()} (${cBoard})`)
               setCName(''); setCAff(''); setCGstin(''); setCTrustBank(''); setCStoreBank('')
@@ -148,10 +164,14 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
               <input value={cGstin} onChange={(e) => setCGstin(e.target.value)} placeholder="Store GSTIN" className="rounded-lg border border-slate-300 px-3 py-2 font-mono" />
               <input value={cTrustBank} onChange={(e) => setCTrustBank(e.target.value)} placeholder="Trust Bank A/C (Exempt)" className="rounded-lg border border-slate-300 px-3 py-2" />
               <input value={cStoreBank} onChange={(e) => setCStoreBank(e.target.value)} placeholder="Store Bank A/C (Taxable)" className="rounded-lg border border-slate-300 px-3 py-2" />
-              <input type="number" value={cCap} onChange={(e) => setCCap(e.target.value)} placeholder="Seat Capacity" className="rounded-lg border border-slate-300 px-3 py-2 tabular-nums" />
+              <div className="grid grid-cols-2 gap-1.5">
+                <input type="number" min={1} value={cCap} onChange={(e) => setCCap(e.target.value)} placeholder="Seats" className="rounded-lg border border-slate-300 px-2.5 py-2 tabular-nums" />
+                <input type="number" min={0.1} step={0.1} value={cTarget} onChange={(e) => setCTarget(e.target.value)} placeholder="₹ Cr" className="rounded-lg border border-slate-300 px-2.5 py-2 tabular-nums" />
+              </div>
               <button type="submit" className="rounded-lg bg-indigo-700 px-4 py-2 font-bold text-white hover:bg-indigo-800">Add Campus</button>
             </div>
           </form>
+          )}
 
           <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -169,12 +189,14 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
                     <td className="px-4 py-3 text-right tabular-nums">{c.seatCapacity}</td>
                     <td className="px-4 py-3 text-right tabular-nums font-bold">₹{c.targetFeeCr} Cr</td>
                     <td className="px-4 py-3">
-                      <button
-                        onClick={() => onUpdateMaster('campusMaster', campuses.map((x) => x.id === c.id ? { ...x, active: x.active === false } : x), `Toggled campus ${c.name}`)}
-                        className="text-[11px] font-semibold text-indigo-700 hover:underline"
-                      >
-                        {c.active === false ? 'Activate' : 'Deactivate'}
-                      </button>
+                      {canWrite ? (
+                        <button
+                          onClick={() => onUpdateMaster('campusMaster', campuses.map((x) => x.id === c.id ? { ...x, active: x.active === false } : x), `Toggled campus ${c.name}`)}
+                          className="text-[11px] font-semibold text-indigo-700 hover:underline"
+                        >
+                          {c.active === false ? 'Activate' : 'Deactivate'}
+                        </button>
+                      ) : <span className="text-[10px] text-slate-400">Read-only</span>}
                     </td>
                   </tr>
                 ))}
@@ -192,10 +214,11 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
               onSubmit={(e) => {
                 e.preventDefault()
                 const code = `${csGrade}${csSec}`
+                const cObj = campuses.find((c) => c.name === csCampus)
                 onUpdateMaster('classSections', [
                   ...classes,
-                  { id: `CS-${code}-${Date.now().toString().slice(-3)}`, grade: csGrade, sec: csSec, campus: csCampus, board: 'CBSE', room: csRoom || 'TBD', capacity: Number(csCap) || 40, classTeacher: csTeacher || 'Unassigned' },
-                ], `Added class section ${code} (${csCampus})`)
+                  { id: safeId(`CS-${code}`), grade: csGrade, sec: csSec, campus: csCampus, board: cObj?.board || 'CBSE', room: csRoom || 'TBD', capacity: Math.max(1, Number(csCap) || 40), classTeacher: csTeacher || 'Unassigned' },
+                ], `Added class section ${code} (${csCampus}, ${cObj?.board || 'CBSE'})`)
                 setCsRoom(''); setCsTeacher('')
               }}
               className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5 text-xs"
@@ -219,15 +242,18 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {classes.map((cs) => {
-                    const enrolled = state.students.filter((s) => s.active !== false && String(s.grade) === String(cs.grade) && s.sec === cs.sec).length
+                    const csCampusId = (campuses.find((c) => c.name === cs.campus) || {}).id
+                    const enrolled = state.students.filter((s) => s.active !== false && String(s.grade) === String(cs.grade) && s.sec === cs.sec && (!csCampusId || s.campus === csCampusId)).length
                     return (
                       <tr key={cs.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-2.5 font-bold text-slate-900">Grade {cs.grade}{cs.sec}</td>
+                        <td className="px-4 py-2.5 font-bold text-slate-900">Grade {cs.grade}{cs.sec} <span className="text-[10px] font-normal text-slate-400">{cs.board}</span></td>
                         <td className="px-4 py-2.5">{cs.campus} · <span className="text-slate-500">{cs.room}</span></td>
                         <td className="px-4 py-2.5">{cs.classTeacher}</td>
                         <td className="px-4 py-2.5 text-right tabular-nums"><strong className="text-indigo-800">{enrolled}</strong> / {cs.capacity}</td>
                         <td className="px-4 py-2.5 text-right">
-                          <button aria-label={`Delete ${cs.grade}${cs.sec}`} onClick={() => onUpdateMaster('classSections', classes.filter((x) => x.id !== cs.id), `Removed section ${cs.grade}${cs.sec}`)} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button>
+                          {canWrite && (
+                            <button aria-label={`Delete ${cs.grade}${cs.sec}`} onClick={() => { if (enrolled > 0) { onNotify && onNotify(`Cannot delete Grade ${cs.grade}${cs.sec}: ${enrolled} active student(s) enrolled.`); return } if (window.confirm(`Remove section ${cs.grade}${cs.sec} (${cs.campus})?`)) onUpdateMaster('classSections', classes.filter((x) => x.id !== cs.id), `Removed section ${cs.grade}${cs.sec}`) }} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button>
+                          )}
                         </td>
                       </tr>
                     )
@@ -300,7 +326,7 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
                 <input required type="number" value={fhAmt} onChange={(e) => setFhAmt(e.target.value)} placeholder="Amount (₹)" className="rounded-lg border border-slate-300 px-2.5 py-2 tabular-nums" />
                 <select value={fhFreq} onChange={(e) => setFhFreq(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2 py-2"><option>Quarterly</option><option>Annual</option><option>Monthly</option><option>One-Time</option></select>
               </div>
-              <button type="submit" className="rounded-lg bg-indigo-700 px-4 py-2 font-bold text-white">+ Add Fee Head</button>
+              <button type="submit" disabled={!canWrite} className="rounded-lg bg-indigo-700 px-4 py-2 font-bold text-white disabled:opacity-40">+ Add Fee Head</button>
             </form>
 
             <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
@@ -316,7 +342,7 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
                       <td className="px-4 py-2.5">{f.gstClass}</td>
                       <td className="px-4 py-2.5">{f.entity}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums font-bold">{formatINR(f.amount)}</td>
-                      <td className="px-4 py-2.5 text-right"><button aria-label={`Delete ${f.name}`} onClick={() => onUpdateMaster('feeHeads', feeHeads.filter((x) => x.id !== f.id), `Deleted fee head ${f.name}`)} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button></td>
+                      <td className="px-4 py-2.5 text-right">{canWrite && <button aria-label={`Delete ${f.name}`} onClick={() => { if (window.confirm(`Delete fee head "${f.name}"?`)) onUpdateMaster('feeHeads', feeHeads.filter((x) => x.id !== f.id), `Deleted fee head ${f.name}`) }} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -344,9 +370,26 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
 
             <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 text-xs">
               {Object.entries(busZones).map(([z, amt]) => (
-                <div key={z} className="flex items-center justify-between px-4 py-2.5">
+                <div key={z} className="flex items-center justify-between px-4 py-2.5 gap-2">
                   <strong className="text-slate-900">{z}</strong>
-                  <span className="tabular-nums font-bold text-indigo-800">{formatINR(amt)} / Qtr</span>
+                  <div className="flex items-center gap-2">
+                    <span className="tabular-nums font-bold text-indigo-800">{formatINR(amt)} / Qtr</span>
+                    {canWrite && z !== 'None' && (
+                      <button
+                        aria-label={`Delete ${z}`}
+                        onClick={() => {
+                          const used = state.students.some((s) => s.active !== false && s.busZone === z)
+                          if (used) { onNotify && onNotify(`Cannot delete ${z}: active students are assigned.`); return }
+                          if (window.confirm(`Remove bus zone ${z}?`)) {
+                            const next = { ...busZones }
+                            delete next[z]
+                            onUpdateBusZones(next)
+                          }
+                        }}
+                        className="text-slate-400 hover:text-rose-700"
+                      ><Trash2 className="h-3.5 w-3.5" /></button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -390,7 +433,7 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
                     <td className="px-4 py-2.5">{r.driver}</td>
                     <td className="px-4 py-2.5 tabular-nums">{r.seats}</td>
                     <td className="px-4 py-2.5">{r.fcExpiry}</td>
-                    <td className="px-4 py-2.5 text-right"><button aria-label={`Delete ${r.id}`} onClick={() => onUpdateMaster('routes', routes.filter((x) => x.id !== r.id), `Removed bus route ${r.id}`)} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button></td>
+                    <td className="px-4 py-2.5 text-right">{canWrite && <button aria-label={`Delete ${r.id}`} onClick={() => { const used = state.students.some((s) => s.active !== false && s.busRoute === r.id); if (used) { onNotify && onNotify(`Cannot delete route ${r.id}: active students assigned.`); return } if (window.confirm(`Delete bus route ${r.id}?`)) onUpdateMaster('routes', routes.filter((x) => x.id !== r.id), `Removed bus route ${r.id}`) }} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -405,12 +448,11 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (!stName.trim()) return
-              const b = Number(stBasic) || 30000
-              const h = Number(stHra) >= 0 ? Number(stHra) : Math.round(b * 0.4)
-              const gross = b + h
+              if (!canWrite || !stName.trim()) return
+              if (stPan.trim() && !isValidPan(stPan)) { onNotify && onNotify('Invalid PAN format (expected e.g. ABCDE1234F).'); return }
+              const calc = computePayrollRow({ basic: stBasic, hra: stHra, regime: 'New' })
               onUpdateMaster('staff', [
-                { id: `ST-${Date.now().toString().slice(-4)}`, name: stName.trim(), role: stRole, regime: 'New', basic: b, hra: h, pf: Math.min(1800, Math.round(b * 0.12)), esi: gross <= 21000 ? Math.round(gross * 0.0075) : 0, pt: 200, tds: gross > 100000 ? 4500 : 0, pan: stPan || '—' },
+                { id: safeId('ST'), name: stName.trim(), role: stRole, regime: 'New', ...calc, pan: stPan.trim().toUpperCase() || '—' },
                 ...staff,
               ], `Added staff ${stName.trim()} (synced to Payroll!)`)
               setStName(''); setStPan('')
@@ -438,7 +480,7 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
                     <td className="px-4 py-2.5">{p.regime}</td>
                     <td className="px-4 py-2.5 text-right font-semibold">{formatINR(p.basic + p.hra)}</td>
                     <td className="px-4 py-2.5 text-right text-slate-600">{formatINR(p.pf)} / {formatINR(p.esi)} / {formatINR(p.pt)}</td>
-                    <td className="px-4 py-2.5 text-right"><button aria-label={`Remove ${p.name}`} onClick={() => onUpdateMaster('staff', staff.filter((x) => x.id !== p.id), `Removed staff ${p.name}`)} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button></td>
+                    <td className="px-4 py-2.5 text-right">{canWrite && <button aria-label={`Remove ${p.name}`} onClick={() => { if (window.confirm(`Remove staff member "${p.name}" from master & payroll?`)) onUpdateMaster('staff', staff.filter((x) => x.id !== p.id), `Removed staff ${p.name}`) }} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -484,7 +526,7 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
                     <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${k.gstPct === 0 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>{k.gstPct === 0 ? '0% Exempt' : `${k.gstPct}% GST`}</span></td>
                     <td className="px-4 py-2.5 text-right font-bold">{formatINR(k.price)}</td>
                     <td className="px-4 py-2.5 text-right">{k.stock}</td>
-                    <td className="px-4 py-2.5 text-right"><button aria-label={`Delete ${k.name}`} onClick={() => onUpdateMaster('storeSkus', skus.filter((x) => x.id !== k.id), `Removed SKU ${k.code}`)} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button></td>
+                    <td className="px-4 py-2.5 text-right">{canWrite && <button aria-label={`Delete ${k.name}`} onClick={() => { if (window.confirm(`Remove SKU ${k.code}?`)) onUpdateMaster('storeSkus', skus.filter((x) => x.id !== k.id), `Removed SKU ${k.code}`) }} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -535,7 +577,7 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
                           {ex.locked ? <><Lock className="h-3 w-3" /> Locked</> : <><Unlock className="h-3 w-3" /> Open</>}
                         </button>
                       </td>
-                      <td className="px-4 py-2.5 text-right"><button aria-label={`Delete ${ex.name}`} onClick={() => onUpdateMaster('examTermsMaster', exams.filter((x) => x.id !== ex.id), `Deleted term ${ex.name}`)} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button></td>
+                      <td className="px-4 py-2.5 text-right">{canWrite && !ex.locked && <button aria-label={`Delete ${ex.name}`} onClick={() => { if (window.confirm(`Delete exam term ${ex.name}?`)) onUpdateMaster('examTermsMaster', exams.filter((x) => x.id !== ex.id), `Deleted term ${ex.name}`) }} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -596,12 +638,18 @@ export default function SetupMasterView({ state, activeTab = 'campuses', onUpdat
                     <td className="px-4 py-2.5"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${u.status === 'Active' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : u.status === 'Invited' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>{u.status}</span></td>
                     <td className="px-4 py-2.5 text-slate-500">{u.lastActive}</td>
                     <td className="px-4 py-2.5 text-right">
-                      <button
-                        onClick={() => onUpdateMaster('usersMaster', users.map((x) => x.id === u.id ? { ...x, status: x.status === 'Disabled' ? 'Active' : 'Disabled' } : x), `Toggled access for ${u.name}`)}
-                        className="text-[11px] font-semibold text-indigo-700 hover:underline"
-                      >
-                        {u.status === 'Disabled' ? 'Enable' : 'Disable'}
-                      </button>
+                      {!canWrite ? (
+                        <span className="text-[10px] text-slate-400">Read-only</span>
+                      ) : u.id === 'USR-1' && u.role === 'Trustee' ? (
+                        <span className="text-[10px] font-semibold text-emerald-700 inline-flex items-center gap-0.5"><ShieldCheck className="h-3 w-3" /> Protected</span>
+                      ) : (
+                        <button
+                          onClick={() => onUpdateMaster('usersMaster', users.map((x) => x.id === u.id ? { ...x, status: x.status === 'Disabled' ? 'Active' : 'Disabled' } : x), `Toggled access for ${u.name}`)}
+                          className="text-[11px] font-semibold text-indigo-700 hover:underline"
+                        >
+                          {u.status === 'Disabled' ? 'Enable' : 'Disable'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -28,18 +28,74 @@ export const normalizeIndianPhone = (raw = '') => {
 
 export const xmlEscape = (str = '') =>
   String(str)
+    // Strip illegal XML 1.0 control characters (\x00-\x08, \x0B, \x0C, \x0E-\x1F)
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;')
 
-export const campusIdFromName = (name = '') => {
-  const n = name.toLowerCase()
+// CWE-1236 safe RFC-4180 CSV cell formatter (neutralizes formula prefixes = + - @ \t \r)
+export const csvCell = (val = '') => {
+  const s = String(val ?? '')
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
+  return `"${safe.replace(/"/g, '""')}"`
+}
+
+// Cryptographically random short ID (never Math.random)
+export const safeId = (prefix = 'ID') => {
+  try {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+      return `${prefix}-${crypto.randomUUID().slice(0, 8)}`
+    }
+    const buf = new Uint32Array(1)
+    crypto.getRandomValues(buf)
+    return `${prefix}-${Date.now().toString(36)}-${buf[0].toString(36)}`
+  } catch {
+    return `${prefix}-${Date.now().toString(36)}`
+  }
+}
+
+export const maskPhone = (raw = '') => {
+  const d = raw.replace(/\D/g, '')
+  const tail = d.length >= 10 ? d.slice(-10) : d
+  if (tail.length === 10) return `+91 ${tail.slice(0, 2)}••• ••${tail.slice(8)}`
+  return raw ? '••••••••' : '—'
+}
+
+// Statutory Indian Payroll calculator (ESI uses Math.ceil per ESIC Act; blank HRA defaults to 40% Basic)
+export const computePayrollRow = ({ basic, hra, regime = 'New' }) => {
+  const b = Math.max(0, Number(basic) || 0)
+  const h = hra === '' || hra === null || hra === undefined ? Math.round(b * 0.4) : Math.max(0, Number(hra) || 0)
+  const gross = b + h
+  const pf = Math.min(1800, Math.round(b * 0.12))
+  const employerPf = Math.min(1800, Math.round(b * 0.12))
+  const esi = gross <= 21000 ? Math.ceil(gross * 0.0075) : 0
+  const employerEsi = gross <= 21000 ? Math.ceil(gross * 0.0325) : 0
+  const pt = gross <= 7500 ? 0 : gross <= 10000 ? 175 : 200
+  const annual = gross * 12
+  const tds = annual > 1200000 ? Math.round(((annual - 1200000) * 0.15) / 12) : regime === 'Old' && annual > 500000 ? Math.round(((annual - 500000) * 0.05) / 12) : 0
+  return { basic: b, hra: h, gross, pf, employerPf, esi, employerEsi, pt, tds, net: gross - pf - esi - pt - tds }
+}
+
+export const campusIdFromName = (name = '', campusMaster = null) => {
+  const n = String(name || '').toLowerCase()
+  if (Array.isArray(campusMaster) && campusMaster.length) {
+    const match = campusMaster.find((c) => c.id.toLowerCase() === n || c.name.toLowerCase() === n || n.includes(c.name.toLowerCase()) || n.includes(c.short.toLowerCase()))
+    if (match) return match.id
+  }
   if (n.includes('jaipur')) return 'jaipur'
   if (n.includes('indore')) return 'indore'
   return 'pune'
 }
+
+export const resolveCampusName = (campusIdOrName = '', campusMaster = []) => {
+  const found = (campusMaster || []).find((c) => c.id === campusIdOrName || c.name === campusIdOrName)
+  return found ? found.name : (campusIdOrName === 'jaipur' ? 'Jaipur North' : campusIdOrName === 'indore' ? 'Indore City' : 'Pune Main')
+}
+
+export const isValidPan = (pan = '') => !pan || /^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(pan.trim())
 
 export const phoneDigits10 = (raw = '') => {
   const d = raw.replace(/\D/g, '')
@@ -206,7 +262,7 @@ export const INITIAL_MARKS = {
 }
 
 export const INITIAL_WA_OUTBOX = [
-  { id: 'WA-1', to: 'Hitesh Patel (+91 98200 11223)', template: 'fee_receipt_ready', channel: 'Push ₹0.00', body: '✅ Receipt #QL-26-4021 ready for Meera Patel (₹16,000 paid via UPI). GST Exempt SAC 999293.', ts: '2:15 PM' },
+  { id: 'WA-1', to: 'Hitesh Patel (+91 98200 11223)', template: 'fee_receipt_ready', channel: 'Push ₹0.00', body: '✅ Receipt #TRUST-26-4021 ready for Meera Patel (₹16,000 paid via UPI). GST Exempt SAC 999293.', ts: '2:15 PM' },
   { id: 'WA-2', to: 'Neha Joshi (+91 98220 44551)', template: 'admission_drip_v1', channel: 'WA Utility ₹0.12', body: '👋 Thank you for enquiring for Advait Joshi (Grade 1). Here is our brochure & campus tour slot link!', ts: '11:11 AM' },
 ]
 
@@ -218,7 +274,7 @@ export const INITIAL_RTE_CLAIMS = [
 // Single-source academic marksheet generator (guarantees consistency across Marksheet Register & Printable HPC!)
 export const TERM_MULTIPLIERS = { 'PT-1': 0.94, 'Half-Yearly': 1.0, 'Pre-Board': 0.98, 'Annual': 1.03 }
 
-export function computeStudentSubjects(student, markObj, board = 'CBSE', term = 'Half-Yearly', subjectMarks = {}) {
+export function computeStudentSubjects(student, markObj, board = 'CBSE', term = 'Half-Yearly', subjectMarks = {}, subjectsMaster = null) {
   const baseMath = markObj?.score ?? 80
   const mult = TERM_MULTIPLIERS[term] ?? 1.0
   const seed = (student?.id || 'ADM-101').split('').reduce((a, c) => a + c.charCodeAt(0), 0)
@@ -227,21 +283,40 @@ export function computeStudentSubjects(student, markObj, board = 'CBSE', term = 
     const rec = subjectMarks?.[`${term}::${subj}::${student?.id}`]
     return rec && typeof rec.score === 'number' ? rec.score : null
   }
-  const math = override('Mathematics') ?? clamp(baseMath * mult)
-  const sci = override('Science') ?? clamp((baseMath + ((seed + 1) % 9) - 4) * mult)
-  const eng = override('English') ?? clamp((baseMath + ((seed + 3) % 11) - 4) * mult)
-  const sst = override('Social Studies') ?? clamp((baseMath + ((seed + 5) % 11) - 6) * mult)
-  const lang = override('2nd Language') ?? clamp((baseMath + ((seed + 7) % 9) - 3) * mult)
+  const offsetMap = {
+    Mathematics: 0,
+    Science: ((seed + 1) % 9) - 4,
+    English: ((seed + 3) % 11) - 4,
+    'Social Studies': ((seed + 5) % 11) - 6,
+    '2nd Language': ((seed + 7) % 9) - 3,
+  }
   const gradeOf = (n) => {
     if (board === 'IB') return n >= 90 ? '7' : n >= 82 ? '6' : n >= 74 ? '5' : n >= 64 ? '4' : '3'
     if (board === 'ICSE') return n >= 90 ? 'A+' : n >= 80 ? 'A' : n >= 70 ? 'B+' : n >= 60 ? 'B' : 'C'
     return n >= 91 ? 'A1' : n >= 81 ? 'A2' : n >= 71 ? 'B1' : n >= 61 ? 'B2' : n >= 51 ? 'C1' : 'C2'
   }
-  const makeSub = (name, total) => ({ name, pt: Math.round(total * 0.2), hy: total - Math.round(total * 0.2), total, grade: gradeOf(total) })
-  const subjects = [makeSub('Mathematics', math), makeSub('Science', sci), makeSub('English', eng), makeSub('Social Studies', sst), makeSub('2nd Language', lang)]
+  const list = Array.isArray(subjectsMaster) && subjectsMaster.length
+    ? subjectsMaster
+    : [
+        { name: 'Mathematics', maxMarks: 100 },
+        { name: 'Science', maxMarks: 100 },
+        { name: 'English', maxMarks: 100 },
+        { name: 'Social Studies', maxMarks: 100 },
+        { name: '2nd Language', maxMarks: 100 },
+      ]
+  const subjects = list.map((item, idx) => {
+    const name = typeof item === 'string' ? item : item.name
+    const maxM = Number(item?.maxMarks) || 100
+    const off = offsetMap[name] !== undefined ? offsetMap[name] : (((seed + idx * 3) % 11) - 5)
+    const raw = override(name) ?? clamp((baseMath + off) * mult)
+    const total = Math.min(maxM, Math.max(0, raw))
+    const pt = Math.round(total * 0.2)
+    return { name, pt, hy: total - pt, total, maxMarks: maxM, grade: gradeOf(Math.round((total / maxM) * 100)) }
+  })
   const totalMarks = subjects.reduce((s, x) => s + x.total, 0)
-  const pct = Math.round((totalMarks / 500) * 1000) / 10
-  return { subjects, totalMarks, maxMarks: 500, pct, overallGrade: gradeOf(pct), status: pct >= 85 ? 'Distinction' : pct >= 40 ? 'Pass' : 'Compartment' }
+  const maxMarks = Math.max(1, subjects.reduce((s, x) => s + x.maxMarks, 0))
+  const pct = Math.round((totalMarks / maxMarks) * 1000) / 10
+  return { subjects, totalMarks, maxMarks, pct, overallGrade: gradeOf(pct), status: pct >= 85 ? 'Distinction' : pct >= 40 ? 'Pass' : 'Compartment' }
 }
 
 // 3-Horizon Student KPI Profiles (Short: 7-30d, Medium: Term, Long: 1-3 yrs)
@@ -252,7 +327,7 @@ export const STUDENT_KPI_META = {
   'ADM-104': { short: { attStreak: 2, hwPct: 88, quizAvg: 90, trend: [89, 90, 88, 91] }, medium: { termDelta: +1.8, competencyPct: 89, coScholastic: '4.6/5', trend: [86, 88, 89, 91] }, long: { growthIdx: 108, years: [84, 88, 91], boardReadiness: 'High', retentionRisk: 'Low', portfolioItems: 16 }, tier: 'On Track' },
   'ADM-105': { short: { attStreak: 11, hwPct: 84, quizAvg: 81, trend: [80, 79, 82, 83] }, medium: { termDelta: +0.5, competencyPct: 80, coScholastic: '4.1/5', trend: [81, 82, 82, 83] }, long: { growthIdx: 104, years: [79, 81, 83], boardReadiness: 'On Track', retentionRisk: 'Low', portfolioItems: 11 }, tier: 'On Track' },
   'ADM-106': { short: { attStreak: 19, hwPct: 96, quizAvg: 92, trend: [88, 90, 91, 92] }, medium: { termDelta: +3.6, competencyPct: 91, coScholastic: '4.8/5', trend: [85, 87, 89, 91] }, long: { growthIdx: 114, years: [82, 86, 91], boardReadiness: 'High', retentionRisk: 'Low', portfolioItems: 17 }, tier: 'Thriving' },
-  'ADM-107': { short: { attStreak: 1, hwPct: 54, quizAvg: 61, trend: [74, 68, 63, 59] }, medium: { termDelta: -8.6, competencyPct: 62, coScholastic: '3.2/5', trend: [75, 70, 66, 61] }, long: { growthIdx: 86, years: [78, 72, 61], boardReadiness: 'At Risk', retentionRisk: 'High', portfolioItems: 4 }, tier: 'Needs Support' },
+  'ADM-107': { short: { attStreak: 1, hwPct: 54, quizAvg: 61, trend: [74, 68, 63, 61] }, medium: { termDelta: -8.6, competencyPct: 62, coScholastic: '3.2/5', trend: [75, 70, 66, 61] }, long: { growthIdx: 86, years: [78, 72, 61], boardReadiness: 'At Risk', retentionRisk: 'High', portfolioItems: 4 }, tier: 'Needs Support' },
   'ADM-108': { short: { attStreak: 5, hwPct: 72, quizAvg: 75, trend: [78, 76, 74, 73] }, medium: { termDelta: -2.4, competencyPct: 74, coScholastic: '3.9/5', trend: [79, 77, 76, 74] }, long: { growthIdx: 96, years: [78, 76, 74], boardReadiness: 'Watch', retentionRisk: 'Medium', portfolioItems: 8 }, tier: 'Watch' },
 }
 
@@ -334,6 +409,7 @@ export const DEMO_INITIAL_STATE = {
   students: INITIAL_STUDENTS,
   waivers: INITIAL_WAIVERS,
   receipts: INITIAL_RECEIPTS,
+  subjectMarks: {},
   leads: INITIAL_LEADS,
   diary: INITIAL_DIARY,
   leaves: [
@@ -350,7 +426,7 @@ export const DEMO_INITIAL_STATE = {
   rteClaims: INITIAL_RTE_CLAIMS,
   waOutbox: INITIAL_WA_OUTBOX,
   ptmBookings: [],
-  dpdpConsents: { erpCore: true, waAlerts: true, academicAlerts: true },
+  dpdpConsents: { erpCore: true, waAlerts: false, academicAlerts: false },
   circularsAck: { 'DR-2': true },
   nudgedBuckets: [],
   tallySyncedAt: null,
@@ -378,13 +454,13 @@ export const DEMO_INITIAL_STATE = {
     { id: 'CAL-3', date: '2027-01-26', title: 'Republic Day Flag Hoisting', type: 'Holiday', scope: 'All Campuses' },
   ],
   auditLogs: [
-    { id: 'AL-1', ts: 'Today, 02:15 PM', actor: 'P. Nair (Accountant)', action: 'Collected ₹16,000 (UPI) for Meera Patel (#QL-26-4021)' },
+    { id: 'AL-1', ts: 'Today, 02:15 PM', actor: 'P. Nair (Accountant)', action: 'Collected ₹16,000 (UPI) for Meera Patel (#TRUST-26-4021)' },
     { id: 'AL-2', ts: 'Today, 01:42 PM', actor: 'S. Deshmukh (Clerk)', action: 'Requested ₹1,500 fine waiver for Rohan Gupta (WV-201)' },
   ],
   campusMaster: [
-    { id: 'pune', name: 'Pune Main', short: 'Pune Main', board: 'CBSE', affiliation: 'CBSE #1130482', gstin: '27AABCV1234F1Z5', trustBank: 'HDFC Trust A/C ••4410', storeBank: 'HDFC Store A/C ••9921', seatCapacity: 1480, targetFeeCr: 7.9, active: true },
-    { id: 'jaipur', name: 'Jaipur North', short: 'Jaipur North', board: 'ICSE', affiliation: 'CISCE #RJ0142', gstin: '08AABCV1234F1Z8', trustBank: 'ICICI Trust A/C ••7732', storeBank: 'ICICI Store A/C ••3108', seatCapacity: 1120, targetFeeCr: 5.4, active: true },
-    { id: 'indore', name: 'Indore City', short: 'Indore City', board: 'CBSE', affiliation: 'CBSE #1030891', gstin: '23AABCV1234F1Z2', trustBank: 'Axis Trust A/C ••6104', storeBank: 'Axis Store A/C ••5502', seatCapacity: 820, targetFeeCr: 2.9, active: true },
+    { id: 'pune', name: 'Pune Main', short: 'Pune Main', board: 'CBSE', affiliation: 'CBSE #1130482', gstin: '27AABCV1234F1Z5', trustBank: 'HDFC Trust A/C ••4410', storeBank: 'HDFC Store A/C ••9921', seatCapacity: 1480, targetFeeCr: 7.9, collectedSeed: 74200000, pendingParentSeed: 3800000, rteGovtDue: 1200000, attendancePct: 95.1, openLeads: 82, conversionPct: 36.4, surplusPerStudent: 18400, status: 'Healthy', active: true },
+    { id: 'jaipur', name: 'Jaipur North', short: 'Jaipur North', board: 'ICSE', affiliation: 'CISCE #RJ0142', gstin: '08AABCV1234F1Z8', trustBank: 'ICICI Trust A/C ••7732', storeBank: 'ICICI Store A/C ••3108', seatCapacity: 1120, targetFeeCr: 5.4, collectedSeed: 48600000, pendingParentSeed: 4400000, rteGovtDue: 900000, attendancePct: 92.8, openLeads: 64, conversionPct: 29.8, surplusPerStudent: 13200, status: 'Watch', active: true },
+    { id: 'indore', name: 'Indore City', short: 'Indore City', board: 'CBSE', affiliation: 'CBSE #1030891', gstin: '23AABCV1234F1Z2', trustBank: 'Axis Trust A/C ••6104', storeBank: 'Axis Store A/C ••5502', seatCapacity: 820, targetFeeCr: 2.9, collectedSeed: 25400000, pendingParentSeed: 3000000, rteGovtDue: 500000, attendancePct: 90.6, openLeads: 38, conversionPct: 24.5, surplusPerStudent: 9600, status: 'Action', active: true },
   ],
   classSections: [
     { id: 'CS-7A', grade: '7', sec: 'A', campus: 'Pune Main', board: 'CBSE', room: 'B-204', capacity: 42, classTeacher: 'Mrs. Sunita Verma' },

@@ -58,21 +58,28 @@ export default function AttachmentPicker({
 }) {
   const inputRef = useRef(null)
 
+  const MAX_FILES = 5
+  const MAX_BYTES = 5 * 1024 * 1024
+  const ALLOWED_EXT = /\.(pdf|doc|docx|png|jpe?g|webp|csv|xlsx)$/i
+
   const handleFiles = (e) => {
     const picked = Array.from(e.target.files || [])
     if (!picked.length) return
-    const next = picked.map((file) => ({
+    const valid = picked.filter((file) => ALLOWED_EXT.test(file.name) && file.size > 0 && file.size <= MAX_BYTES)
+    const remaining = Math.max(0, MAX_FILES - files.length)
+    const next = valid.slice(0, remaining).map((file) => ({
       id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: file.name,
       sizeKB: Math.round(file.size / 1024),
       type: file.type || '',
-      compressed: file.size > 150 * 1024 && file.type.startsWith('image/'),
+      compressed: false, // Server/worker compresses asynchronously before setting true
     }))
-    onChange([...files, ...next])
+    if (next.length) onChange([...files, ...next])
     e.target.value = ''
   }
 
   const addSample = () => {
+    if (files.length >= MAX_FILES) return
     const name = sampleLabel || 'worksheet-sample.pdf'
     onChange([
       ...files,
@@ -81,7 +88,7 @@ export default function AttachmentPicker({
         name,
         sizeKB: 124,
         type: name.endsWith('.jpg') || name.endsWith('.png') ? 'image/jpeg' : 'application/pdf',
-        compressed: true,
+        compressed: false,
       },
     ])
   }

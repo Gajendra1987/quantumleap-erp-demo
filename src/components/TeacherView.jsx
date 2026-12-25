@@ -1,17 +1,17 @@
 import React, { useState, useEffect } from 'react'
 import { WifiOff, Wifi, CheckCircle2, Moon, Send, Clock, UserCheck, BookOpen, Plus, Sparkles } from 'lucide-react'
-import { SUB_CANDIDATES, STUDENT_KPI_META, computeStudentSubjects } from '../data/mockData'
+import { SUB_CANDIDATES, STUDENT_KPI_META, computeStudentSubjects, maskPhone } from '../data/mockData'
 import TeacherKpiPanel from './TeacherKpiPanel'
 import StudentAvatar, { draftAiRemark } from './StudentAvatar'
 import RichTextEditor, { FormattedText } from './RichTextEditor'
 import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
 
 export default function TeacherView({
-  state, initialTab, onChangeTab,
+  state, role = 'teacher', initialTab, onChangeTab,
   onToggleAttendance, onMarkAllPresent, onSubmitAttendance,
   onAddDiary, onApproveLeave, onDeclineLeave,
   onUpdateMark, onUpdateSubjectMark, onAddAbsenceSub, onAssignSub,
-  onOpenStudent360, onOpenHpc, onSendCheckIn, onToggleGoal, onAddCustomGoal,
+  onLockExamTerm, onOpenStudent360, onOpenHpc, onSendCheckIn, onToggleGoal, onAddCustomGoal,
   onNotify
 }) {
   const [localTab, setLocalTab] = useState(initialTab || 'attendance')
@@ -22,9 +22,15 @@ export default function TeacherView({
   const [activeTeacherId, setActiveTeacherId] = useState('TK-1')
   const [kpiClassFilter, setKpiClassFilter] = useState('All')
   const [offlineMode, setOfflineMode] = useState(false)
-  const [queuedCount, setQueuedCount] = useState(() => {
-    try { return Number(localStorage.getItem('ql_offline_queue') || 0) } catch { return 0 }
+  const [queuedMap, setQueuedMap] = useState(() => {
+    try {
+      const raw = localStorage.getItem('ql_offline_queue')
+      return raw ? JSON.parse(raw) : {}
+    } catch { return {} }
   })
+  const queuedCount = Object.values(queuedMap).reduce((s, n) => s + Number(n || 0), 0)
+  const teacherAllowedClasses = ['7A', '3B']
+  const isTeacherScoped = role === 'teacher'
   const [diaryGrade, setDiaryGrade] = useState('7A')
   const [diaryTitle, setDiaryTitle] = useState('')
   const [diaryBody, setDiaryBody] = useState('')
@@ -41,18 +47,33 @@ export default function TeacherView({
   const [newAbsentGrade, setNewAbsentGrade] = useState('3B')
   const [newAbsentSubject, setNewAbsentSubject] = useState('Mathematics')
 
-  const classStudents = state.students.filter((s) => s.active !== false && (classFilter === 'All' || `${s.grade}${s.sec}` === classFilter))
+  const classStudents = state.students.filter((s) => {
+    if (s.active === false) return false
+    const code = `${s.grade}${s.sec}`
+    if (isTeacherScoped && !teacherAllowedClasses.includes(code)) return false
+    return classFilter === 'All' || code === classFilter
+  })
+  const visibleLeaves = state.leaves.filter((lv) => !isTeacherScoped || teacherAllowedClasses.some((c) => String(lv.studentName || '').includes(c)))
+  const visibleDiary = state.diary.filter((d) => {
+    if (!isTeacherScoped) return true
+    if (d.audience === 'internal' && /board directive/i.test(d.subject || '')) return false
+    if (d.audience === 'wing_9_12') return false
+    return !d.grade || d.grade === 'All' || d.grade === 'Internal' || teacherAllowedClasses.includes(d.grade)
+  })
+  const activeExamMeta = (state.examTermsMaster || []).find((ex) => ex.name === examTerm)
+  const isTermLocked = !!activeExamMeta?.locked
   const absentCount = classStudents.filter((s) => s.status === 'A').length
   const leaveCount = classStudents.filter((s) => s.status === 'L').length
   const shownAttStudents = classStudents.filter((s) => attFilter === 'All' || s.status === attFilter)
 
   const handleSubmitAttendance = () => {
     if (offlineMode) {
-      setQueuedCount(classStudents.length)
-      try { localStorage.setItem('ql_offline_queue', String(classStudents.length)) } catch {}
-      onNotify(`Saved ${classStudents.length} rows locally in Offline Queue (persisted across reloads). Turn off Offline Mode to sync!`)
+      const next = { ...queuedMap, [classFilter]: classStudents.length }
+      setQueuedMap(next)
+      try { localStorage.setItem('ql_offline_queue', JSON.stringify(next)) } catch {}
+      onNotify(`Saved ${classStudents.length} ${classFilter} rows locally in Offline Queue (persisted across reloads). Turn off Offline Mode to sync!`)
     } else {
-      setQueuedCount(0)
+      setQueuedMap({})
       try { localStorage.removeItem('ql_offline_queue') } catch {}
       onSubmitAttendance(absentCount, classFilter)
     }
@@ -83,7 +104,7 @@ export default function TeacherView({
         const livePct = classStudents.length ? Math.round(((presentCount + leaveCount) / classStudents.length) * 100) : 100
         const absentStudents = classStudents.filter((s) => s.status === 'A')
         const leaveStudents = classStudents.filter((s) => s.status === 'L')
-        const pendingLeavesCount = state.leaves.filter((l) => l.status === 'pending').length
+        const pendingLeavesCount = visibleLeaves.filter((l) => l.status === 'pending').length
 
         return (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
@@ -102,7 +123,12 @@ export default function TeacherView({
                   onClick={() => {
                     const next = !offlineMode
                     setOfflineMode(next)
-                    if (!next && queuedCount > 0) { setQueuedCount(0); onSubmitAttendance(absentCount, classFilter) }
+                    if (!next && queuedCount > 0) {
+                      const syncedClasses = Object.keys(queuedMap)
+                      setQueuedMap({})
+                      try { localStorage.removeItem('ql_offline_queue') } catch {}
+                      onSubmitAttendance(absentCount, syncedClasses.join(', ') || classFilter)
+                    }
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${offlineMode ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}
                 >
@@ -217,7 +243,7 @@ export default function TeacherView({
                     {absentStudents.map((s) => (
                       <div key={s.id} className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50/50 px-3 py-2 text-xs">
                         <span className="font-semibold text-rose-900">{s.name}</span>
-                        <span className="text-[10px] text-rose-700 font-mono">{s.phone}</span>
+                        <span className="text-[10px] text-rose-700 font-mono">{isTeacherScoped ? maskPhone(s.phone) : s.phone}</span>
                       </div>
                     ))}
                   </div>
@@ -235,7 +261,7 @@ export default function TeacherView({
                   <p className="text-xs text-slate-500">No pending parent leave requests for today.</p>
                 ) : (
                   <div className="space-y-1.5">
-                    {state.leaves.filter((l) => l.status === 'pending').map((lv) => (
+                    {visibleLeaves.filter((l) => l.status === 'pending').map((lv) => (
                       <div key={lv.id} className="rounded-lg border border-amber-200 bg-amber-50/50 p-2.5 text-xs space-y-2">
                         <div>
                           <strong className="text-slate-900">{lv.studentName}</strong>
@@ -309,7 +335,7 @@ export default function TeacherView({
               </div>
             </div>
             <div className="space-y-2.5">
-              {state.diary.map((d) => (
+              {visibleDiary.map((d) => (
                 <div key={d.id} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
@@ -329,7 +355,7 @@ export default function TeacherView({
 
           <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 space-y-3 h-fit">
             <h2 className="text-sm font-bold text-slate-900">Parent Leave Requests</h2>
-            {state.leaves.map((lv) => (
+            {visibleLeaves.map((lv) => (
               <div key={lv.id} className="rounded-lg border border-slate-200 p-3 space-y-2 bg-slate-50/50">
                 <div className="flex justify-between text-xs"><strong>{lv.studentName}</strong><span className="text-slate-500">{lv.dates}</span></div>
                 <p className="text-xs text-slate-600">{lv.reason}</p>
@@ -374,7 +400,13 @@ export default function TeacherView({
                 <option value="All">All Classes</option><option value="7A">Grade 7A</option><option value="3B">Grade 3B</option>
               </select>
             </div>
-            <button onClick={() => onNotify(`${examTerm} · ${marksSubject} marks locked & queued for PDF pre-render!`)} className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-800">Lock &amp; Pre-Render PDFs</button>
+            <button
+              disabled={isTermLocked}
+              onClick={() => onLockExamTerm ? onLockExamTerm(examTerm) : onNotify(`${examTerm} · ${marksSubject} marks locked & queued for PDF pre-render!`)}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white ${isTermLocked ? 'bg-emerald-700 cursor-default' : 'bg-indigo-700 hover:bg-indigo-800'}`}
+            >
+              {isTermLocked ? `🔒 ${examTerm} Locked` : 'Lock & Pre-Render PDFs'}
+            </button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -392,7 +424,7 @@ export default function TeacherView({
                   const key = `${examTerm}::${marksSubject}::${s.id}`
                   const savedCell = state.subjectMarks?.[key]
                   const baseRecord = state.marks[s.id] || { score: 80, remark: '' }
-                  const computed = computeStudentSubjects(s, baseRecord, 'CBSE', examTerm, state.subjectMarks)
+                  const computed = computeStudentSubjects(s, baseRecord, 'CBSE', examTerm, state.subjectMarks, state.subjectsMaster)
                   const subjEntry = computed.subjects.find((x) => x.name === marksSubject)
                   const m = savedCell || {
                     score: examTerm === 'Half-Yearly' && marksSubject === 'Mathematics' ? baseRecord.score : (subjEntry?.total ?? baseRecord.score),
@@ -413,20 +445,21 @@ export default function TeacherView({
                         </div>
                       </td>
                       <td className="px-4 py-2 text-slate-500">{s.grade}{s.sec}</td>
-                      <td className="px-4 py-2"><input type="number" min={0} max={100} value={m.score} onChange={(e) => updateCell({ ...m, score: Math.min(100, Math.max(0, Number(e.target.value))) })} className="w-20 rounded border border-slate-300 px-2 py-1 font-bold tabular-nums" /></td>
+                      <td className="px-4 py-2"><input type="number" disabled={isTermLocked} min={0} max={100} value={m.score} onChange={(e) => updateCell({ ...m, score: Math.min(100, Math.max(0, Number(e.target.value))) })} className="w-20 rounded border border-slate-300 px-2 py-1 font-bold tabular-nums disabled:bg-slate-100 disabled:text-slate-500" /></td>
                       <td className="px-4 py-2 font-bold text-indigo-700">{g}</td>
                       <td className="px-4 py-2">
                         <div className="space-y-1.5">
                           <div className="flex items-center gap-1.5">
-                            <textarea rows={2} placeholder={`Add ${marksSubject} observation / feedback...`} value={m.remark} onChange={(e) => updateCell({ ...m, remark: e.target.value })} className="flex-1 min-w-[220px] rounded border border-slate-200 px-2.5 py-1 text-slate-700 focus:border-indigo-500 outline-none" />
+                            <textarea rows={2} disabled={isTermLocked} placeholder={`Add ${marksSubject} observation / feedback...`} value={m.remark} onChange={(e) => updateCell({ ...m, remark: e.target.value })} className="flex-1 min-w-[220px] rounded border border-slate-200 px-2.5 py-1 text-slate-700 focus:border-indigo-500 outline-none disabled:bg-slate-100" />
                             <button
+                              disabled={isTermLocked}
                               title={`AI Draft ${marksSubject} remark from score & attendance`}
                               onClick={() => {
                                 const d = draftAiRemark(s, m, STUDENT_KPI_META[s.id])
                                 updateCell({ ...m, remark: d.text })
                                 onNotify(`AI drafted ${marksSubject} remark (${d.evidence})`)
                               }}
-                              className="inline-flex items-center gap-1 shrink-0 rounded-md bg-indigo-50 border border-indigo-200 px-2 py-1 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
+                              className="inline-flex items-center gap-1 shrink-0 rounded-md bg-indigo-50 border border-indigo-200 px-2 py-1 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100 disabled:opacity-40"
                             >
                               <Sparkles className="h-3 w-3" /> Draft
                             </button>
@@ -551,6 +584,7 @@ export default function TeacherView({
       {tab === 'my-kpi' && (
         <TeacherKpiPanel
           mode="self"
+          role={role}
           state={state}
           teacherId={activeTeacherId}
           onChangeTeacher={(id) => { setActiveTeacherId(id); setKpiClassFilter('All') }}
@@ -569,6 +603,7 @@ export default function TeacherView({
       {tab === 'class-kpi' && (
         <TeacherKpiPanel
           mode="students"
+          role={role}
           state={state}
           teacherId={activeTeacherId}
           onChangeTeacher={(id) => { setActiveTeacherId(id); setKpiClassFilter('All') }}
