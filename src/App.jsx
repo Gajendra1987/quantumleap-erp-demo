@@ -3,7 +3,7 @@ import {
   Search, RotateCcw, Sparkles, SlidersHorizontal, X, CheckCircle2, Calendar,
   MessageCircle, Palette, Menu, ChevronRight
 } from 'lucide-react'
-import { DEMO_INITIAL_STATE, PERSONAS, formatINR } from './data/mockData'
+import { DEMO_INITIAL_STATE, PERSONAS, formatINR, campusIdFromName } from './data/mockData'
 import { DEFAULT_BRAND, applyBrandTheme } from './data/brandTheme'
 import SidebarNav, { NAV_TREE, getModuleMeta } from './components/SidebarNav'
 import CommandPalette from './components/CommandPalette'
@@ -22,7 +22,7 @@ import OpsView from './components/OpsView'
 import ReportsView from './components/ReportsView'
 import KpiView from './components/KpiView'
 
-const STORAGE_KEY = 'quantumleap_demo_state_v5'
+const STORAGE_KEY = 'quantumleap_demo_state_v6'
 
 const nowLabel = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
 
@@ -76,7 +76,35 @@ export default function App() {
   const withAudit = (prev, actor, action) => [
     { id: `AL-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, ts: `${prev.workingDate} ${nowLabel()}`, actor, action },
     ...(prev.auditLogs || []),
-  ].slice(0, 40)
+  ].slice(0, 250)
+
+  const nextSeqNo = (items, prefix, fallbackStart) => {
+    const nums = items
+      .map((x) => {
+        const s = x.receiptNo || x.id || ''
+        if (!s.startsWith(prefix)) return 0
+        const m = s.match(/(\d+)$/)
+        return m ? Number(m[1]) : 0
+      })
+      .filter((n) => n > 0)
+    return `${prefix}${nums.length ? Math.max(...nums) + 1 : fallbackStart}`
+  }
+
+  const applyWaiverApproval = (prev, id, actor) => {
+    const w = prev.waivers.find((x) => x.id === id)
+    if (!w || w.status !== 'pending') return prev
+    return {
+      ...prev,
+      waivers: prev.waivers.map((x) => (x.id === id ? { ...x, status: 'approved', decisionBy: actor } : x)),
+      students: prev.students.map((s) => {
+        if (s.id !== w.studentId) return s
+        const fineRed = Math.min(s.fine || 0, w.amount)
+        const rem = Math.max(0, w.amount - fineRed)
+        return { ...s, fine: Math.max(0, (s.fine || 0) - fineRed), tuition: Math.max(0, (s.tuition || 0) - rem), pending: Math.max(0, s.pending - w.amount) }
+      }),
+      auditLogs: withAudit(prev, actor, `Approved waiver ${id} (${formatINR(w.amount)}) & credited ${w.studentName} ledger`),
+    }
+  }
 
   const withWa = (prev, to, template, channel, body) => [
     { id: `WA-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, to, template, channel, body, ts: nowLabel() },
@@ -90,17 +118,17 @@ export default function App() {
         e.preventDefault(); setPaletteOpen((v) => !v)
       } else if (e.key === 'Escape') {
         setPaletteOpen(false); setReceiptModal(null); setShowDateModal(false); setStudent360(null); setHpcCtx(null); setWaOpen(false); setBrandOpen(false); setShowRoadmap(false)
-      } else if (!inInput && e.key === 'F2') {
+      } else if (e.key === 'F2' && !inInput && (personaId === 'trustee' || personaId === 'accountant')) {
         e.preventDefault(); setShowDateModal(true)
-      } else if (!inInput && e.key === 'F8') {
+      } else if (e.key === 'F8' && (personaId === 'trustee' || personaId === 'accountant')) {
         e.preventDefault(); setActiveModule('finance'); setSubTab('counter'); notify('F8 — Fee Counter opened (search focused)')
-      } else if (!inInput && e.key === 'F9') {
+      } else if (e.key === 'F9' && (personaId === 'trustee' || personaId === 'accountant')) {
         e.preventDefault(); setActiveModule('finance'); setSubTab('daybook'); notify('F9 — Daybook opened')
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [notify])
+  }, [notify, personaId])
 
   const switchPersona = (p) => {
     const modMeta = NAV_TREE.find((n) => n.id === p.module)
@@ -115,15 +143,16 @@ export default function App() {
   const openHpc = (student, board = 'CBSE', term = 'Half-Yearly') => setHpcCtx({ student, board, term })
 
   const handleCollectFee = ({ studentId, studentName, amount, fineAmt, tuitionAmt, busAmt, mode, ref, gstClass, attachments }) => {
-    const receiptNo = `${gstClass === 'taxable' ? 'QL-TX' : 'QL-26'}-${4022 + state.receipts.length}`
+    const prefix = gstClass === 'taxable' ? 'STORE-26-' : 'TRUST-26-'
+    const receiptNo = nextSeqNo(state.receipts, prefix, gstClass === 'taxable' ? 892 : 4022)
     const st = state.students.find((x) => x.id === studentId)
     const newReceipt = {
-      id: `rcpt-${Date.now()}`, receiptNo, studentId, studentName, amount,
+      id: `rcpt-${Date.now()}`, receiptNo, studentId, studentName, campus: st?.campus || 'pune', amount,
       fineAmt: fineAmt || 0,
       tuitionAmt: tuitionAmt ?? (gstClass === 'taxable' ? 0 : amount), busAmt: busAmt || 0, mode,
       ref: ref || (mode === 'UPI' ? `UTR${Math.floor(1000000000 + Math.random() * 8999999999)}` : mode === 'Cheque' ? `CHQ #${Math.floor(100000 + Math.random() * 899999)}` : 'COUNTER-CASH'),
       date: state.workingDate, gstClass,
-      trust: gstClass === 'taxable' ? 'Campus Uniforms & Books Co. (18% GST)' : brand.schoolName,
+      trust: gstClass === 'taxable' ? 'Campus Uniforms & Books Co. (Store GSTIN)' : brand.schoolName,
       attachments: attachments || [],
       bounced: false, cancelled: false, isSeed: false,
     }
@@ -148,12 +177,18 @@ export default function App() {
     const sibs = state.students.filter((s) => s.siblingGroup === 'SHARMA-1' && s.pending > 0 && (targetId === 'all' || s.id === targetId))
     const total = sibs.reduce((sum, s) => sum + s.pending, 0)
     const busAmt = sibs.reduce((sum, s) => sum + (s.bus || 0), 0)
+    const fineAmt = sibs.reduce((sum, s) => sum + (s.fine || 0), 0)
+    const tuitionAmt = total - busAmt - fineAmt
     if (total <= 0) return
-    const receiptNo = `QL-26-${4022 + state.receipts.length}`
+    const receiptNo = nextSeqNo(state.receipts, 'TRUST-26-', 4022)
+    const allocations = sibs.map((s) => ({
+      studentId: s.id, studentName: s.name, amount: s.pending,
+      fineAmt: s.fine || 0, tuitionAmt: s.tuition || Math.max(0, s.pending - (s.bus || 0) - (s.fine || 0)), busAmt: s.bus || 0,
+    }))
     const newReceipt = {
-      id: `rcpt-${Date.now()}`, receiptNo, studentId: sibs[0].id,
+      id: `rcpt-${Date.now()}`, receiptNo, studentId: sibs[0].id, campus: sibs[0].campus || 'pune',
       studentName: sibs.length > 1 ? 'Aarav & Diya Sharma (Combined)' : sibs[0].name,
-      amount: total, tuitionAmt: total - busAmt, busAmt, mode: 'UPI',
+      amount: total, fineAmt, tuitionAmt, busAmt, allocations, mode: 'UPI',
       ref: `GPAY${Math.floor(100000000 + Math.random() * 899999999)}`,
       date: state.workingDate, gstClass: 'exempt_999293', trust: brand.schoolName, bounced: false, cancelled: false, isSeed: false,
     }
@@ -163,7 +198,7 @@ export default function App() {
       receipts: [newReceipt, ...prev.receipts],
       students: prev.students.map((s) => (ids.has(s.id) ? { ...s, pending: 0, fine: 0, tuition: 0, bus: 0, paidTotal: (s.paidTotal || 0) + s.pending } : s)),
       auditLogs: withAudit(prev, 'Parent (UPI)', `Paid ${formatINR(total)} via 1-Tap UPI (#${receiptNo})`),
-      waOutbox: withWa(prev, 'Rajesh Sharma (+91 98765 43210)', 'upi_split_receipt', 'Push ₹0.00', `✅ Paid ${formatINR(total)} via GPay. Tuition ${formatINR(total - busAmt)} → Trust A/C, Bus ${formatINR(busAmt)} → Society A/C.`),
+      waOutbox: withWa(prev, 'Rajesh Sharma (+91 98765 43210)', 'upi_split_receipt', 'Push ₹0.00', `✅ Paid ${formatINR(total)} via GPay. Tuition ${formatINR(tuitionAmt)} → Trust A/C, Bus ${formatINR(busAmt)} → Society A/C.`),
     }))
     setReceiptModal(newReceipt)
     notify(`1-Tap UPI succeeded! ${formatINR(total)} split across Trust & Society bank accounts.`)
@@ -182,12 +217,30 @@ export default function App() {
 
   const handleArchiveStudent = (id) => {
     const st = state.students.find((s) => s.id === id)
+    if (st && !st.rte && st.pending > 0 && !window.confirm(`${st.name} still has ${formatINR(st.pending)} pending dues. Issue TC anyway without No-Dues Clearance?`)) return
     setState((prev) => ({
       ...prev,
       students: prev.students.map((s) => (s.id === id ? { ...s, active: false } : s)),
-      auditLogs: withAudit(prev, 'Admin', `Issued TC & archived ${st?.name || id} (ledgers preserved)`),
+      auditLogs: withAudit(prev, 'Admin', `Issued TC & archived ${st?.name || id}${st?.pending > 0 ? ` (with ${formatINR(st.pending)} pending!)` : ' (No-Dues verified)'}`),
     }))
     notify(`TC issued for ${st?.name || id} — historical receipts preserved.`)
+  }
+
+  const restoreStudentFromReceipt = (students, r, bounceFee = 0) => {
+    if (r.gstClass === 'taxable') return students
+    if (r.allocations?.length > 0) {
+      const map = Object.fromEntries(r.allocations.map((a) => [a.studentId, a]))
+      return students.map((s, idx) => {
+        const al = map[s.id]
+        if (!al) return s
+        const bFee = s.id === r.studentId ? bounceFee : 0
+        return { ...s, pending: s.pending + al.amount + bFee, tuition: (s.tuition || 0) + (al.tuitionAmt || 0), bus: (s.bus || 0) + (al.busAmt || 0), fine: (s.fine || 0) + (al.fineAmt || 0) + bFee }
+      })
+    }
+    return students.map((s) => {
+      if (s.id !== r.studentId) return s
+      return { ...s, pending: s.pending + r.amount + bounceFee, tuition: (s.tuition || 0) + (r.tuitionAmt ?? r.amount), bus: (s.bus || 0) + (r.busAmt || 0), fine: (s.fine || 0) + (r.fineAmt || 0) + bounceFee }
+    })
   }
 
   const handleCancelReceipt = (receiptNo, reason) => {
@@ -195,20 +248,11 @@ export default function App() {
     if (!r || r.cancelled || r.bounced) return
     setState((prev) => ({
       ...prev,
-      receipts: prev.receipts.map((x) => (x.receiptNo === receiptNo ? { ...x, cancelled: true } : x)),
-      students: prev.students.map((s) => {
-        if (s.id !== r.studentId || r.gstClass === 'taxable') return s
-        return {
-          ...s,
-          pending: s.pending + r.amount,
-          tuition: (s.tuition || 0) + (r.tuitionAmt ?? r.amount),
-          bus: (s.bus || 0) + (r.busAmt || 0),
-          fine: (s.fine || 0) + (r.fineAmt || 0),
-        }
-      }),
+      receipts: prev.receipts.map((x) => (x.receiptNo === receiptNo ? { ...x, cancelled: true, reversedDate: prev.workingDate } : x)),
+      students: restoreStudentFromReceipt(prev.students, r, 0),
       auditLogs: withAudit(prev, 'Accountant', `Reversed #${receiptNo} (${formatINR(r.amount)}): ${reason}`),
     }))
-    notify(`Receipt #${receiptNo} reversed — balance & fee heads restored!`)
+    notify(`Receipt #${receiptNo} reversed — balance & exact fee heads restored!`)
   }
 
   const handleToggleBounce = (receiptNo) => {
@@ -216,50 +260,52 @@ export default function App() {
     if (!r || r.bounced || r.cancelled) return
     setState((prev) => ({
       ...prev,
-      receipts: prev.receipts.map((x) => (x.receiptNo === receiptNo ? { ...x, bounced: true } : x)),
-      students: prev.students.map((s) => {
-        if (s.id !== r.studentId || r.gstClass === 'taxable') return s
-        return {
-          ...s,
-          pending: s.pending + r.amount + 500,
-          tuition: (s.tuition || 0) + (r.tuitionAmt ?? r.amount),
-          bus: (s.bus || 0) + (r.busAmt || 0),
-          fine: (s.fine || 0) + (r.fineAmt || 0) + 500,
-        }
-      }),
+      receipts: prev.receipts.map((x) => (x.receiptNo === receiptNo ? { ...x, bounced: true, reversedDate: prev.workingDate } : x)),
+      students: restoreStudentFromReceipt(prev.students, r, 500),
       auditLogs: withAudit(prev, 'Accountant', `Marked cheque #${receiptNo} bounced (+₹500 bounce fee)`),
     }))
-    notify(`Cheque ${receiptNo} bounced — fee heads restored + ₹500 bounce fee posted!`)
+    notify(`Cheque ${receiptNo} bounced — exact fee heads restored + ₹500 bounce fee posted!`)
   }
 
   const handleAddLead = (leadData) => {
-    const id = `LD-${301 + state.leads.length}`
+    const id = nextSeqNo(state.leads, 'LD-', 306)
+    const isPrePrimary = ['Nursery', 'LKG', 'UKG'].includes(leadData.grade)
+    const firstAtt = leadData.attachments?.[0]
     setState((prev) => ({
       ...prev,
       leads: [{
         id, childName: leadData.childName, grade: leadData.grade, parent: leadData.parent, phone: leadData.phone,
         source: leadData.source, stage: 'New', slaOverdue: false, siblingMatch: leadData.siblingMatch,
-        kyc: { birth: 'pending', tc: leadData.grade === 'Nursery' || leadData.grade === 'LKG' ? 'na' : 'pending', marks: 'pending' },
+        kyc: { birth: 'pending', tc: isPrePrimary ? 'na' : 'pending', marks: isPrePrimary ? 'na' : 'pending' },
+        ...(firstAtt ? { kycFiles: { birth: firstAtt } } : {}),
         campus: leadData.campus, updated: 'Just now', notes: [{ ts: `Today ${nowLabel()}`, text: leadData.note, attachments: leadData.attachments || [] }],
       }, ...prev.leads],
       auditLogs: withAudit(prev, 'Counsellor', `Added enquiry ${leadData.childName} (${leadData.grade}, ${leadData.source})`),
       waOutbox: withWa(prev, `${leadData.parent} (${leadData.phone})`, 'admission_drip_v1', 'WA Utility ₹0.12', `👋 Hi ${leadData.parent}! Here's our brochure & campus tour booking link for ${leadData.childName} (${leadData.grade}).`),
     }))
-    notify(`Added ${leadData.childName} & queued WhatsApp brochure drip!`)
+    notify(`Added ${leadData.childName} (${id}) & queued WhatsApp brochure drip!`)
   }
 
   const handleEnrolLead = (leadId) => {
     const lead = state.leads.find((l) => l.id === leadId)
-    if (!lead) return
-    const newAdm = `ADM-${201 + state.students.length}`
+    if (!lead || lead.stage === 'Enrolled') return
+    const pendingDocs = Object.entries(lead.kyc || {}).filter(([, v]) => v === 'pending' || v === 'reupload')
+    if (pendingDocs.length > 0 && !window.confirm(`${lead.childName} still has ${pendingDocs.length} incomplete KYC doc(s) (${pendingDocs.map(([k]) => k.toUpperCase()).join(', ')}). Enrol anyway?`)) return
+    const newAdm = nextSeqNo(state.students, 'ADM-', 209)
+    const campusCode = campusIdFromName(lead.campus)
+    const baseTuition = state.feeConfig.tuitionBase || 15000
+    const discPct = lead.siblingMatch ? (state.feeConfig.siblingDiscountPct || 25) : 0
+    const netTuition = Math.round(baseTuition * (1 - discPct / 100))
+    const busFee = state.feeConfig.busZones['Zone A'] || 2800
+    const existingSib = lead.siblingMatch ? state.students.find((s) => s.phone.replace(/\D/g, '').slice(-10) === lead.phone.replace(/\D/g, '').slice(-10)) : null
     setState((prev) => ({
       ...prev,
       leads: prev.leads.map((l) => (l.id === leadId ? { ...l, stage: 'Enrolled', slaOverdue: false } : l)),
-      students: [{ id: newAdm, name: lead.childName, grade: lead.grade.replace('Grade ', '') || '1', sec: 'A', campus: 'pune', guardian: lead.parent, phone: lead.phone, pending: 22000, busZone: 'Zone A', rte: false, gstClass: 'exempt_999293', tuition: 18500, bus: 3500, fine: 0, concession: lead.siblingMatch ? 'Sibling 25% Tuition' : 'New Admission', status: 'P', daysOverdue: 0, paidTotal: 0, active: true, apaar: '', pen: '', attendancePct: 100, busRoute: 'R-04' }, ...prev.students],
-      auditLogs: withAudit(prev, 'Counsellor', `Enrolled ${lead.childName} (${leadId} → ${newAdm})`),
-      waOutbox: withWa(prev, `${lead.parent} (${lead.phone})`, 'welcome_kit_magic_link', 'WA Utility ₹0.12', `🎉 Welcome to ${brand.schoolName}! ${lead.childName} is enrolled (${newAdm}).`),
+      students: [{ id: newAdm, name: lead.childName, grade: lead.grade.replace('Grade ', '') || '1', sec: 'A', campus: campusCode, guardian: lead.parent, phone: lead.phone, pending: netTuition + busFee, busZone: 'Zone A', rte: false, gstClass: 'exempt_999293', tuition: netTuition, bus: busFee, fine: 0, concession: lead.siblingMatch ? `Sibling ${discPct}% Tuition` : 'New Admission', ...(existingSib?.siblingGroup ? { siblingGroup: existingSib.siblingGroup } : {}), ...(lead.kycFiles ? { kycFiles: lead.kycFiles } : {}), status: 'P', daysOverdue: 0, paidTotal: 0, active: true, apaar: '', pen: '', attendancePct: 100, busRoute: 'R-01' }, ...prev.students],
+      auditLogs: withAudit(prev, 'Counsellor', `Enrolled ${lead.childName} (${leadId} → ${newAdm}, ${lead.campus}, Tuition ${formatINR(netTuition)})`),
+      waOutbox: withWa(prev, `${lead.parent} (${lead.phone})`, 'welcome_kit_magic_link', 'WA Utility ₹0.12', `🎉 Welcome to ${brand.schoolName}! ${lead.childName} is enrolled (${newAdm}, ${lead.campus}).`),
     }))
-    notify(`${lead.childName} enrolled as ${newAdm}! Welcome Kit queued in WA Outbox.`)
+    notify(`${lead.childName} enrolled as ${newAdm} (${lead.campus}, ${formatINR(netTuition + busFee)})!`)
   }
 
   const crumb = getModuleMeta(activeModule, subTab)
@@ -304,24 +350,32 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              aria-label="Customize white-label brand colors"
-              onClick={() => setBrandOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <span className="h-3 w-3 rounded-full border border-slate-300" style={{ backgroundColor: brand.primary }} />
-              <Palette className="h-3.5 w-3.5 hidden sm:inline text-slate-500" />
-              <span className="hidden lg:inline">Brand</span>
-            </button>
-            <button aria-label="Change working date" onClick={() => setShowDateModal(true)} className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
-              <Calendar className="h-3.5 w-3.5 text-indigo-600" /> {state.workingDate} <kbd className="rounded border border-slate-300 bg-slate-50 px-1 font-mono text-[9px]">F2</kbd>
-            </button>
-            <button aria-label="Open command search" onClick={() => setPaletteOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-100">
-              <Search className="h-3.5 w-3.5" /> <span className="hidden md:inline">Search…</span> <kbd className="hidden md:inline rounded border border-slate-300 bg-white px-1 font-mono text-[10px]">Ctrl+K</kbd>
-            </button>
-            <button aria-label="Open WhatsApp outbox" onClick={() => setWaOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
-              <MessageCircle className="h-3.5 w-3.5" /> <span className="hidden sm:inline">WA</span> ({state.waOutbox.length})
-            </button>
+            {personaId !== 'parent' && personaId !== 'teacher' && personaId !== 'counsellor' && (
+              <button
+                aria-label="Customize white-label brand colors"
+                onClick={() => setBrandOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <span className="h-3 w-3 rounded-full border border-slate-300" style={{ backgroundColor: brand.primary }} />
+                <Palette className="h-3.5 w-3.5 hidden sm:inline text-slate-500" />
+                <span className="hidden lg:inline">Brand</span>
+              </button>
+            )}
+            {(personaId === 'trustee' || personaId === 'accountant') && (
+              <button aria-label="Change working date" onClick={() => setShowDateModal(true)} className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                <Calendar className="h-3.5 w-3.5 text-indigo-600" /> {state.workingDate} <kbd className="rounded border border-slate-300 bg-slate-50 px-1 font-mono text-[9px]">F2</kbd>
+              </button>
+            )}
+            {personaId !== 'parent' && (
+              <button aria-label="Open command search" onClick={() => setPaletteOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-100">
+                <Search className="h-3.5 w-3.5" /> <span className="hidden md:inline">Search…</span> <kbd className="hidden md:inline rounded border border-slate-300 bg-white px-1 font-mono text-[10px]">Ctrl+K</kbd>
+              </button>
+            )}
+            {personaId !== 'parent' && (
+              <button aria-label="Open WhatsApp outbox" onClick={() => setWaOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100">
+                <MessageCircle className="h-3.5 w-3.5" /> <span className="hidden sm:inline">WA</span> ({state.waOutbox.length})
+              </button>
+            )}
             <button aria-label="Toggle table density" onClick={() => setDensity(density === 'compact' ? 'comfort' : 'compact')} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50" title="Toggle Compact / Comfort density">
               <SlidersHorizontal className="h-3.5 w-3.5" />
             </button>
@@ -355,6 +409,16 @@ export default function App() {
         />
 
         <main className="flex-1 p-4 md:p-6 min-w-0 space-y-4">
+          {/* Global Sticky Emergency Bus Safety Alert Banner */}
+          {personaId !== 'counsellor' && personaId !== 'accountant' && state.routes.some((r) => r.safetyAlert) && (
+            <div role="alert" className="rounded-xl border-2 border-rose-500 bg-rose-600 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shadow-md">
+              <span>🚨 URGENT TRANSPORT SAFETY ALERT: Unaccounted child boarding scan missing on {state.routes.filter((r) => r.safetyAlert).map((r) => r.id).join(', ')}.</span>
+              {(personaId === 'trustee' || personaId === 'principal') && (
+                <button onClick={() => navigate('ops', 'transport')} className="rounded-lg bg-white text-rose-700 px-3 py-1 text-[11px] font-extrabold hover:bg-rose-50">Open Fleet Safety →</button>
+              )}
+            </div>
+          )}
+
           {/* Compact Workspace Breadcrumb */}
           <div className="no-print flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
             <span>{crumb.module.label}</span>
@@ -369,14 +433,14 @@ export default function App() {
           {activeModule === 'trustee' && (
             <TrusteeView
               state={state} activeTab={subTab || 'overview'} density={density}
-              onApproveWaiver={(id) => { setState((p) => ({ ...p, waivers: p.waivers.map((w) => w.id === id ? { ...w, status: 'approved' } : w), auditLogs: withAudit(p, 'Trustee', `Approved waiver ${id}`) })); notify(`Waiver ${id} approved!`) }}
+              onApproveWaiver={(id) => { setState((p) => applyWaiverApproval(p, id, 'Trustee')); notify(`Waiver ${id} approved & deducted from student ledger!`) }}
               onRejectWaiver={(id, note, attachments = []) => { setState((p) => ({ ...p, waivers: p.waivers.map((w) => w.id === id ? { ...w, status: 'rejected', decisionNote: note, decisionAttachments: attachments } : w), auditLogs: withAudit(p, 'Trustee', `Rejected waiver ${id}: ${note}${attachments.length ? ` (${attachments.length} attachment)` : ''}`) })); notify(`Waiver ${id} rejected.`) }}
               onNudgeBucket={(bucket, count) => { setState((p) => ({ ...p, nudgedBuckets: [...p.nudgedBuckets, bucket], auditLogs: withAudit(p, 'Trustee', `Sent WA nudge batch (${count} families, ${bucket}d)`), waOutbox: withWa(p, `${count} families (${bucket}d bucket)`, 'fee_reminder_upi', 'WA Utility ₹0.12', `🔔 Friendly reminder: Pending school fee due. Tap here to pay via UPI in 15s.`) })); notify(`Queued ${count} WA reminders — check WA Outbox!`) }}
               onOpenStudent360={setStudent360}
               onUpdateCampusTargets={(campusTargets) => { setState((p) => ({ ...p, campusTargets, auditLogs: withAudit(p, 'Trustee', 'Updated AY 2026–27 annual campus budget & seat targets') })); notify('Board campus targets saved & logged!') }}
               onAddCapex={(c) => { setState((p) => ({ ...p, capexRequests: [{ id: `CPX-${103 + (p.capexRequests?.length || 0)}`, ...c, requestedBy: 'Trustee', status: 'pending' }, ...(p.capexRequests || [])], auditLogs: withAudit(p, 'Trustee', `Logged Capex proposal: ${c.title} (${formatINR(c.amount)})`) })); notify('Capex proposal added to Board register!') }}
               onDecideCapex={(id, status) => { setState((p) => ({ ...p, capexRequests: (p.capexRequests || []).map((x) => x.id === id ? { ...x, status } : x), auditLogs: withAudit(p, 'Trustee', `${status === 'approved' ? 'Sanctioned' : 'Rejected'} Capex ${id}`) })); notify(`Capex ${id} ${status}!`) }}
-              onPostDirective={({ title, body, attachments = [] }) => { setState((p) => ({ ...p, diary: [{ id: `DIR-${Date.now()}`, subject: 'Board Directive', title, body, attachments, consentRequired: false, meta: `Trust Board · Just now`, ack: 1, total: 42 }, ...p.diary], auditLogs: withAudit(p, 'Chairman / Trustee', `Issued Board Directive: ${title}`), waOutbox: withWa(p, 'All Principals & Parents', 'board_directive', 'WA Utility ₹0.12', `🏛️ Trust Directive: ${title}`) })); notify('Board directive published live to Diary & WA Outbox!') }}
+              onPostDirective={({ title, body, attachments = [] }) => { setState((p) => ({ ...p, diary: [{ id: `DIR-${Date.now()}`, subject: 'Board Directive', audience: 'internal', grade: 'Internal', title, body, attachments, consentRequired: false, meta: `Trust Board (Internal) · Just now`, ack: 1, total: 12 }, ...p.diary], auditLogs: withAudit(p, 'Chairman / Trustee', `Issued internal Board Directive: ${title}`), waOutbox: withWa(p, 'Campus Principals & Board', 'board_directive', 'WA Utility ₹0.12', `🏛️ Internal Trust Directive: ${title}`) })); notify('Internal Board Directive published (hidden from Parent Homework Diary)!') }}
               onNotify={(msg) => { setState((p) => ({ ...p, waOutbox: withWa(p, 'Managing Trustee', 'daily_executive_digest', 'WA Utility ₹0.12', `📊 Daily Trust Pulse (${p.workingDate}): ${p.brand?.schoolName || 'Trust'} summary sent.`) })); notify(msg) }}
             />
           )}
@@ -385,9 +449,11 @@ export default function App() {
             <PrincipalView
               state={state} activeTab={subTab || 'pulse'}
               onNavigate={navigate}
-              onApproveWaiver={(id) => { setState((p) => ({ ...p, waivers: p.waivers.map((w) => w.id === id ? { ...w, status: 'approved' } : w), auditLogs: withAudit(p, 'Principal', `Approved waiver ${id}`) })); notify(`Waiver ${id} approved!`) }}
-              onApproveLeave={(id) => { const lv = state.leaves.find((l) => l.id === id); setState((p) => ({ ...p, leaves: p.leaves.map((l) => l.id === id ? { ...l, status: 'approved' } : l), students: lv ? p.students.map((s) => s.id === lv.studentId ? { ...s, status: 'L', leaveNote: lv.reason } : s) : p.students })); notify('Leave approved & synced!') }}
-              onPostCircular={({ audience, title, body, attachments = [], consentRequired }) => { setState((p) => ({ ...p, diary: [{ id: `CIR-${Date.now()}`, subject: `Circular · ${audience}`, title, body, attachments, consentRequired, meta: `Principal's Office · Just now`, ack: 1, total: 42 }, ...p.diary], auditLogs: withAudit(p, 'Principal', `Broadcast circular to ${audience}: ${title}`), waOutbox: withWa(p, audience, 'school_circular', 'Push → WA ₹0.12', `📢 ${brand.schoolName}: ${title}`) })); notify(`Circular broadcast live to ${audience}!`) }}
+              onApproveWaiver={(id) => { setState((p) => applyWaiverApproval(p, id, 'Principal')); notify(`Waiver ${id} approved & credited to student ledger!`) }}
+              onRejectWaiver={(id, note) => { setState((p) => ({ ...p, waivers: p.waivers.map((w) => w.id === id ? { ...w, status: 'rejected', decisionNote: note } : w), auditLogs: withAudit(p, 'Principal', `Declined waiver ${id}: ${note}`) })); notify(`Waiver ${id} declined.`) }}
+              onApproveLeave={(id) => { const lv = state.leaves.find((l) => l.id === id); setState((p) => ({ ...p, leaves: p.leaves.map((l) => l.id === id ? { ...l, status: 'approved' } : l), students: lv ? p.students.map((s) => s.id === lv.studentId ? { ...s, status: 'L', leaveNote: lv.reason } : s) : p.students, auditLogs: withAudit(p, 'Principal', `Approved leave for ${lv?.studentName || id}`), waOutbox: lv ? withWa(p, lv.studentName, 'leave_approved', 'Push ₹0.00', `✅ Leave approved for ${lv.studentName} (${lv.dates}).`) : p.waOutbox })); notify('Leave approved, logged & parent notified!') }}
+              onDeclineLeave={(id) => { const lv = state.leaves.find((l) => l.id === id); setState((p) => ({ ...p, leaves: p.leaves.map((l) => l.id === id ? { ...l, status: 'declined' } : l), auditLogs: withAudit(p, 'Principal', `Declined leave for ${lv?.studentName || id}`), waOutbox: lv ? withWa(p, lv.studentName, 'leave_declined', 'Push ₹0.00', `ℹ️ Leave request declined for ${lv.studentName} (${lv.dates}). Contact office if needed.`) : p.waOutbox })); notify('Leave declined & logged.') }}
+              onPostCircular={({ audience, title, body, attachments = [], consentRequired }) => { const isInternal = /faculty/i.test(audience); setState((p) => ({ ...p, diary: [{ id: `CIR-${Date.now()}`, subject: `Circular · ${audience}`, audience: isInternal ? 'internal' : 'parents', grade: isInternal ? 'Internal' : 'All', title, body, attachments, consentRequired, meta: `Principal's Office · ${audience} · Just now`, ack: 1, total: 42 }, ...p.diary], auditLogs: withAudit(p, 'Principal', `Broadcast circular to ${audience}: ${title}`), waOutbox: withWa(p, audience, 'school_circular', 'Push → WA ₹0.12', `📢 ${brand.schoolName}: ${title}`) })); notify(isInternal ? `Internal faculty circular posted (hidden from Parents)!` : `Circular broadcast live to ${audience}!`) }}
               onAddObservation={(obs) => { setState((p) => ({ ...p, observations: [{ id: `OBS-${Date.now()}`, ...obs, ts: p.workingDate }, ...(p.observations || [])], auditLogs: withAudit(p, 'Principal', `Logged walkthrough note for ${obs.teacherName} (${obs.rating})`), waOutbox: withWa(p, obs.teacherName, 'walkthrough_feedback', 'Push ₹0.00', `📝 Classroom walkthrough note added (${obs.cls}) — tagged ${obs.rating}.`) })); notify(`Walkthrough saved for ${obs.teacherName}!`) }}
               onAddAction={(a) => { setState((p) => ({ ...p, principalActions: [{ id: `ACT-${Date.now()}`, ...a, done: false }, ...(p.principalActions || [])], auditLogs: withAudit(p, 'Principal', `Assigned action to ${a.owner}: ${a.title}`) })); notify(`Assigned action to ${a.owner}!`) }}
               onToggleAction={(id) => setState((p) => ({ ...p, principalActions: (p.principalActions || []).map((a) => a.id === id ? { ...a, done: !a.done } : a) }))}
@@ -450,7 +516,7 @@ export default function App() {
               onToggleBounce={handleToggleBounce}
               onCancelReceipt={handleCancelReceipt}
               onUpdateFeeConfig={(feeConfig) => { setState((p) => ({ ...p, feeConfig, auditLogs: withAudit(p, 'Accountant', 'Updated fee policy rules') })); notify('Fee policy rules saved!') }}
-              onCreateRteClaim={() => { setState((p) => ({ ...p, rteClaims: [{ id: `RTE-26-Q${p.rteClaims.length + 1}`, period: `Q${p.rteClaims.length + 1} Claim Batch`, students: 28, amount: 504000, status: 'Submitted' }, ...p.rteClaims], auditLogs: withAudit(p, 'Accountant', 'Generated RTE claim batch') })); notify('RTE Claim Batch generated & submitted!') }}
+              onCreateRteClaim={() => { const rteCount = state.students.filter((s) => s.rte && s.active !== false).length; const claimAmt = Math.max(18000, rteCount * 18000); setState((p) => ({ ...p, rteClaims: [{ id: `RTE-26-Q${p.rteClaims.length + 1}`, period: `Q${p.rteClaims.length + 1} Claim Batch`, students: rteCount, amount: claimAmt, status: 'Submitted' }, ...p.rteClaims], auditLogs: withAudit(p, 'Accountant', `Generated RTE claim batch (${rteCount} active RTE seats, ${formatINR(claimAmt)})`) })); notify(`RTE Claim Batch generated for ${rteCount} active RTE student(s)!`) }}
               onOpenStudent360={setStudent360}
               onOpenReceipt={setReceiptModal}
               onTallySync={() => { setState((p) => ({ ...p, tallySyncedAt: nowLabel(), auditLogs: withAudit(p, 'Accountant', 'Exported balanced double-entry Tally Prime XML') })); notify('Downloaded balanced Tally Prime XML batch!') }}
@@ -464,9 +530,9 @@ export default function App() {
               onToggleAttendance={(id, status) => setState((p) => ({ ...p, students: p.students.map((s) => (s.id === id ? { ...s, status } : s)) }))}
               onMarkAllPresent={(cls) => { setState((p) => ({ ...p, students: p.students.map((s) => (cls === 'All' || `${s.grade}${s.sec}` === cls ? { ...s, status: 'P' } : s)) })); notify(`Marked ${cls} all Present!`) }}
               onSubmitAttendance={(absentCount, cls) => { setState((p) => ({ ...p, auditLogs: withAudit(p, 'Teacher', `Submitted ${cls} attendance (${absentCount} absent)`), waOutbox: absentCount > 0 ? withWa(p, `${absentCount} absent student parent(s)`, 'attendance_absent_alert', 'Push → WA ₹0.12', `📋 Attendance Alert (${cls}): Child marked Absent for Period 1 on ${p.workingDate}.`) : p.waOutbox })); notify(absentCount > 0 ? `Saved ${cls}! ${absentCount} parent alerts queued.` : `Saved ${cls}! 100% present.`) }}
-              onAddDiary={({ subject, title, body, attachments = [], consentRequired }) => { setState((p) => ({ ...p, diary: [{ id: `DR-${Date.now()}`, subject, title, body, attachments, consentRequired, meta: `Grade 7A · Just now${attachments.length ? ` · ${attachments.length} file${attachments.length > 1 ? 's' : ''} (<150 KB)` : ' · text note'}`, ack: 1, total: 42 }, ...p.diary], auditLogs: withAudit(p, 'Teacher', `Posted ${subject} diary: ${title}${attachments.length ? ` (+${attachments.length} attachment)` : ''}`) })); notify('Diary circular posted with formatting & attachments!') }}
-              onApproveLeave={(id) => { const lv = state.leaves.find((l) => l.id === id); setState((p) => ({ ...p, leaves: p.leaves.map((l) => (l.id === id ? { ...l, status: 'approved' } : l)), students: lv ? p.students.map((s) => (s.id === lv.studentId ? { ...s, status: 'L', leaveNote: lv.reason } : s)) : p.students })); notify('Leave approved & synced as L!') }}
-              onDeclineLeave={(id) => { setState((p) => ({ ...p, leaves: p.leaves.map((l) => (l.id === id ? { ...l, status: 'declined' } : l)) })); notify('Leave declined.') }}
+              onAddDiary={({ grade = '7A', subject, title, body, attachments = [], consentRequired }) => { setState((p) => ({ ...p, diary: [{ id: `DR-${Date.now()}`, grade, audience: 'parents', subject, title, body, attachments, consentRequired, meta: `Grade ${grade} · Just now${attachments.length ? ` · ${attachments.length} file${attachments.length > 1 ? 's' : ''}` : ' · text note'}`, ack: 1, total: grade === '3B' ? 36 : 42 }, ...p.diary], auditLogs: withAudit(p, 'Teacher', `Posted ${subject} diary for ${grade}: ${title}`) })); notify(`Diary posted to Grade ${grade} with formatting & attachments!`) }}
+              onApproveLeave={(id) => { const lv = state.leaves.find((l) => l.id === id); setState((p) => ({ ...p, leaves: p.leaves.map((l) => (l.id === id ? { ...l, status: 'approved' } : l)), students: lv ? p.students.map((s) => (s.id === lv.studentId ? { ...s, status: 'L', leaveNote: lv.reason } : s)) : p.students, auditLogs: withAudit(p, 'Teacher', `Approved leave for ${lv?.studentName || id}`), waOutbox: lv ? withWa(p, lv.studentName, 'leave_approved', 'Push ₹0.00', `✅ Leave approved for ${lv.studentName} (${lv.dates}).`) : p.waOutbox })); notify('Leave approved, logged & synced as L!') }}
+              onDeclineLeave={(id) => { const lv = state.leaves.find((l) => l.id === id); setState((p) => ({ ...p, leaves: p.leaves.map((l) => (l.id === id ? { ...l, status: 'declined' } : l)), auditLogs: withAudit(p, 'Teacher', `Declined leave for ${lv?.studentName || id}`), waOutbox: lv ? withWa(p, lv.studentName, 'leave_declined', 'Push ₹0.00', `ℹ️ Leave request declined for ${lv.studentName}.`) : p.waOutbox })); notify('Leave declined & logged.') }}
               onUpdateMark={(sid, val) => setState((p) => ({ ...p, marks: { ...p.marks, [sid]: val } }))}
               onAddAbsenceSub={(data) => { setState((p) => ({ ...p, substitutions: [{ id: `SUB-${Date.now()}`, ...data, assignedTo: null }, ...p.substitutions] })); notify(`Logged absence for ${data.absentTeacher}!`) }}
               onAssignSub={(subId, name) => { setState((p) => ({ ...p, substitutions: p.substitutions.map((x) => (x.id === subId ? { ...x, assignedTo: name } : x)), auditLogs: withAudit(p, 'Principal', `Assigned substitute ${name}`), waOutbox: withWa(p, name, 'substitution_assigned', 'Push ₹0.00', `📚 Substitution period assigned. Tap to view lesson plan.`) })); notify(`Assigned ${name} & pushed alert!`) }}
@@ -523,13 +589,13 @@ export default function App() {
               state={state} initialTab={subTab || 'kanban'}
               onAddLead={handleAddLead}
               onAdvanceLead={(id) => { const st = ['New', 'Contacted', 'Tour Booked', 'Offered', 'Enrolled']; setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === id ? { ...l, stage: st[Math.min(4, st.indexOf(l.stage) + 1)], slaOverdue: false } : l) })) }}
-              onScheduleTour={(leadId, slot) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === leadId ? { ...l, stage: 'Tour Booked', tourSlot: slot, slaOverdue: false, notes: [{ ts: `Today ${nowLabel()}`, text: `Tour scheduled: ${slot}` }, ...(l.notes || [])] } : l), auditLogs: withAudit(p, 'Counsellor', `Booked tour ${leadId} (${slot})`) })); notify(`Tour booked for ${slot}!`) }}
-              onMarkLost={(leadId, reason) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === leadId ? { ...l, stage: 'Lost', lostReason: reason, slaOverdue: false } : l) })); notify(`Marked ${leadId} Lost (${reason}).`) }}
-              onRestoreLead={(id) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === id ? { ...l, stage: 'New', lostReason: null } : l) })); notify(`Restored ${id}.`) }}
-              onDeleteLead={(id) => { setState((p) => ({ ...p, leads: p.leads.filter((l) => l.id !== id) })); notify(`Deleted test lead ${id}.`) }}
+              onScheduleTour={(leadId, slot) => { const ld = state.leads.find((x) => x.id === leadId); setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === leadId ? { ...l, stage: 'Tour Booked', tourSlot: slot, slaOverdue: false, notes: [{ ts: `Today ${nowLabel()}`, text: `Tour scheduled: ${slot}` }, ...(l.notes || [])] } : l), auditLogs: withAudit(p, 'Counsellor', `Booked tour ${leadId} (${slot})`), waOutbox: ld ? withWa(p, `${ld.parent} (${ld.phone})`, 'campus_tour_confirmed', 'WA Utility ₹0.12', `📅 Campus Tour confirmed for ${ld.childName} (${slot}) at ${ld.campus}. Maps pin attached.`) : p.waOutbox })); notify(`Tour booked for ${slot} & WA confirmation queued!`) }}
+              onMarkLost={(leadId, reason) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === leadId ? { ...l, stage: 'Lost', lostReason: reason, slaOverdue: false } : l), auditLogs: withAudit(p, 'Counsellor', `Marked ${leadId} Lost (${reason})`) })); notify(`Marked ${leadId} Lost (${reason}).`) }}
+              onRestoreLead={(id) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === id ? { ...l, stage: 'New', lostReason: null } : l), auditLogs: withAudit(p, 'Counsellor', `Restored lead ${id} to pipeline`) })); notify(`Restored ${id}.`) }}
+              onDeleteLead={(id) => { setState((p) => ({ ...p, leads: p.leads.filter((l) => l.id !== id), auditLogs: withAudit(p, 'Counsellor', `Deleted test lead ${id}`) })); notify(`Deleted test lead ${id}.`) }}
               onAddLeadNote={(id, text, attachments = []) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === id ? { ...l, slaOverdue: false, notes: [{ ts: `Today ${nowLabel()}`, text, attachments }, ...(l.notes || [])] } : l) })); notify(attachments.length ? `Note logged with ${attachments.length} attachment!` : 'Note logged!') }}
               onEnrolLead={handleEnrolLead}
-              onUpdateKyc={(id, k, status, fileMeta) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === id ? { ...l, kyc: { ...l.kyc, [k]: status }, ...(fileMeta ? { kycFiles: { ...(l.kycFiles || {}), [k]: fileMeta } } : {}) } : l) })); notify(fileMeta ? `Uploaded & verified ${fileMeta.name}!` : status === 'verified' ? 'KYC verified!' : 'Re-upload requested on WA!') }}
+              onUpdateKyc={(id, k, status, fileMeta) => { const ld = state.leads.find((x) => x.id === id); setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === id ? { ...l, kyc: { ...l.kyc, [k]: status }, ...(fileMeta ? { kycFiles: { ...(l.kycFiles || {}), [k]: fileMeta } } : {}) } : l), auditLogs: withAudit(p, 'Counsellor', `Updated KYC ${k.toUpperCase()} for ${id} → ${status}${fileMeta ? ` (${fileMeta.name})` : ''}`), waOutbox: status === 'reupload' && ld ? withWa(p, `${ld.parent} (${ld.phone})`, 'kyc_reupload_req', 'WA Utility ₹0.12', `📎 Please re-upload a clear copy of ${k.toUpperCase()} for ${ld.childName} using your secure link.`) : p.waOutbox })); notify(fileMeta ? `Uploaded ${fileMeta.name} — review & click Verify!` : status === 'verified' ? 'KYC verified!' : 'Re-upload link queued in WA Outbox!') }}
               onToggleCrmOnly={() => setState((p) => ({ ...p, crmOnlyMode: !p.crmOnlyMode }))}
             />
           )}
@@ -549,12 +615,15 @@ export default function App() {
                 notify(`Imported ${mapped.length} students into live Student Master!`)
               }}
               onAddStaff={(st) => {
-                const b = Number(st.basic) || 30000; const h = Math.round(b * 0.4)
-                setState((p) => ({ ...p, staff: [{ id: `ST-${Date.now()}`, name: st.name, role: st.role, regime: 'New', basic: b, hra: h, pf: Math.min(1800, Math.round(b * 0.12)), esi: b <= 21000 ? Math.round(b * 0.0075) : 0, pt: 200, tds: b > 40000 ? 2500 : 0, attachments: st.attachments || [] }, ...p.staff] }))
-                notify(`Added ${st.name} to Payroll!`)
+                const b = Number(st.basic) || 30000
+                const h = st.hra !== '' && Number(st.hra) >= 0 ? Number(st.hra) : Math.round(b * 0.4)
+                const gross = b + h
+                setState((p) => ({ ...p, staff: [{ id: `ST-${Date.now()}`, name: st.name, role: st.role, regime: 'New', basic: b, hra: h, pf: Math.min(1800, Math.round(b * 0.12)), esi: gross <= 21000 ? Math.round(gross * 0.0075) : 0, pt: 200, tds: gross > 100000 ? 4500 : 0, attachments: st.attachments || [] }, ...p.staff] }))
+                notify(`Added ${st.name} to Payroll (ESI on gross ₹${gross.toLocaleString('en-IN')})!`)
               }}
-              onToggleRegime={(id) => setState((p) => ({ ...p, staff: p.staff.map((s) => s.id === id ? { ...s, regime: s.regime === 'New' ? 'Old' : 'New', tds: s.regime === 'New' ? Math.round(s.tds * 1.15) : Math.round(s.tds * 0.87) } : s) }))}
+              onToggleRegime={(id) => setState((p) => ({ ...p, staff: p.staff.map((s) => s.id === id ? { ...s, regime: s.regime === 'New' ? 'Old' : 'New' } : s) }))}
               onAddVisitor={(v) => { setState((p) => ({ ...p, visitors: [{ id: `VS-${Date.now()}`, name: v.name, purpose: v.purpose, phone: '+91 98xxx xxxxx', host: 'Office', timeIn: nowLabel(), status: 'Inside', attachments: v.attachments || [] }, ...p.visitors], auditLogs: withAudit(p, 'Gate Guard', `Checked in visitor ${v.name}${v.attachments?.length ? ` (${v.attachments.length} ID proof)` : ''}`) })); notify(`Visitor ${v.name} checked in!`) }}
+              onCheckOutVisitor={(id) => { setState((p) => ({ ...p, visitors: p.visitors.map((v) => v.id === id ? { ...v, status: 'Checked Out', timeOut: nowLabel() } : v), auditLogs: withAudit(p, 'Gate Guard', `Checked out visitor ${id}`) })); notify('Visitor checked out!') }}
               onReleaseGatePass={(studentLabel, otpCode, attachments = []) => {
                 setState((p) => ({
                   ...p,
@@ -583,7 +652,7 @@ export default function App() {
       </div>
 
       <footer className="no-print border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-400">
-        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v6.5 Client-Ready Demo · Synthetic data stored locally; production enforces Postgres RLS & DPDP Act 2023 compliance · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
+        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v6.6 Hardened Demo · Synthetic data stored locally; production enforces Postgres RLS & DPDP Act 2023 compliance · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
       </footer>
 
       {showDateModal && (
@@ -596,10 +665,21 @@ export default function App() {
         </div>
       )}
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} students={state.students} onNavigate={navigate} onSelectStudent={(sid) => { setFocusedStudentId(sid); navigate('finance', 'counter') }} />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        role={personaId}
+        students={state.students}
+        leads={state.leads}
+        onNavigate={navigate}
+        onSelectStudent={(sid) => { setFocusedStudentId(sid); navigate('finance', 'counter') }}
+        onOpenStudent360={setStudent360}
+        onSelectLead={() => navigate('crm', 'kanban')}
+      />
       <ReceiptModal
         receipt={receiptModal}
         brand={brand}
+        role={personaId}
         onClose={() => setReceiptModal(null)}
         onSendWa={(r) => {
           setState((p) => ({
@@ -646,6 +726,7 @@ export default function App() {
       <Student360Drawer
         student={student360}
         students={state.students}
+        role={personaId}
         onSelectStudent={setStudent360}
         state={state}
         onClose={() => setStudent360(null)}
@@ -657,6 +738,7 @@ export default function App() {
       <HpcReportModal
         student={hpcCtx?.student}
         students={state.students}
+        role={personaId}
         onSelectStudent={(next) => setHpcCtx((prev) => (prev ? { ...prev, student: next } : { student: next, board: 'CBSE', term: 'Half-Yearly' }))}
         onUpdateMark={(sid, val) => setState((p) => ({ ...p, marks: { ...p.marks, [sid]: val } }))}
         mark={hpcCtx?.student ? state.marks[hpcCtx.student.id] : null}

@@ -184,16 +184,20 @@ export default function TeacherKpiPanel({
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Select teacher profile"
-                value={teacher.id}
-                onChange={(e) => onChangeTeacher(e.target.value)}
-                className="font-bold text-sm text-slate-900 bg-transparent border border-slate-200 rounded-md px-2 py-0.5 hover:bg-slate-50 cursor-pointer"
-              >
-                {TEACHER_KPI_DATA.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name} ({t.subject})</option>
-                ))}
-              </select>
+              {mode === 'self' && typeof window !== 'undefined' && teacher.id ? (
+                <span className="font-bold text-sm text-slate-900">{teacher.name} ({teacher.subject})</span>
+              ) : (
+                <select
+                  aria-label="Select teacher profile"
+                  value={teacher.id}
+                  onChange={(e) => onChangeTeacher(e.target.value)}
+                  className="font-bold text-sm text-slate-900 bg-transparent border border-slate-200 rounded-md px-2 py-0.5 hover:bg-slate-50 cursor-pointer"
+                >
+                  {TEACHER_KPI_DATA.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name} ({t.subject})</option>
+                  ))}
+                </select>
+              )}
               <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${tierBadge(teacher.tier)}`}>{teacher.tier}</span>
             </div>
             <p className="text-[11px] text-slate-500 mt-0.5">

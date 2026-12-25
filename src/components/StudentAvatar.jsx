@@ -63,8 +63,15 @@ export function draftAiRemark(student, markObj, kpiMeta) {
         ? `; improving attendance from ${att}% will significantly accelerate mastery.`
         : ` with ${att}% attendance.`
 
+  const nextStep =
+    score >= 88
+      ? ' Next step: encourage peer-teaching and Olympiad-level extension tasks.'
+      : score >= 75
+        ? ' Next step: target timed multi-step problem sets for exam accuracy.'
+        : ' Next step: schedule bi-weekly foundational recap sheets with parent check-in.'
+
   return {
-    text: `${opener}${middle}${closer} Next step: encourage peer-teaching and concise step-by-step reflection.`,
+    text: `${opener}${middle}${closer}${nextStep}`,
     evidence: `Att. ${att}% · Score ${score}/100${delta != null ? ` · Δ ${delta > 0 ? '+' : ''}${delta}%` : ''}`,
   }
 }

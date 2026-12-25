@@ -22,18 +22,35 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
   const current = siblings.find((s) => s.id === activeSibling) || siblings[0]
   const combinedDue = siblings.reduce((sum, s) => sum + (s.pending || 0), 0)
   const payableAmount = payScope === 'combined' ? combinedDue : (current?.pending || 0)
-  // Strict per-sibling receipt lookup (fixes cross-sibling taxable receipt leak!)
-  const latestReceipt = state.receipts.find((r) => r.studentId === current?.id || (r.studentName?.includes('Combined') && current?.siblingGroup === 'SHARMA-1'))
+  const childReceipts = state.receipts.filter((r) => r.studentId === current?.id || (r.allocations || []).some((a) => a.studentId === current?.id))
+  const latestReceipt = childReceipts[0]
+  const childRoute = state.routes.find((r) => r.id === current?.busRoute)
+  const childGradeCode = `${current?.grade || ''}${current?.sec || ''}`
+  const visibleDiary = state.diary.filter((d) => {
+    if (d.audience === 'internal') return false
+    if (d.subject && /faculty/i.test(d.subject)) return false
+    return !d.grade || d.grade === 'All' || d.grade === childGradeCode
+  })
+  const childLeaves = state.leaves.filter((lv) => lv.studentId === current?.id)
+  const latestPublished = (state.publishedTerms || ['PT-1'])[0]
+  const lpParts = latestPublished.includes('-') ? latestPublished.split('-') : ['CBSE', latestPublished]
+  const lpBoard = ['CBSE', 'ICSE', 'IB'].includes(lpParts[0]) ? lpParts[0] : 'CBSE'
+  const lpTerm = ['CBSE', 'ICSE', 'IB'].includes(lpParts[0]) ? lpParts.slice(1).join('-') : latestPublished
 
   const inner = (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {siblings.map((sib) => (
             <button key={sib.id} onClick={() => setActiveSibling(sib.id)} className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${activeSibling === sib.id ? 'bg-indigo-700 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
               {sib.name.split(' ')[0]} · {sib.grade}{sib.sec}
             </button>
           ))}
+          {current && (
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${current.status === 'A' ? 'bg-rose-50 text-rose-700 border-rose-200' : current.status === 'L' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+              Today: {current.status === 'A' ? 'Absent' : current.status === 'L' ? 'On Leave' : 'Present'}
+            </span>
+          )}
         </div>
         <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2.5 py-1 text-[10px] font-semibold text-slate-600" title="Phase 3 multi-language ready"><Globe className="h-3 w-3" /> EN</span>
       </div>
@@ -49,6 +66,9 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
               <button onClick={() => setPayScope('single')} className={`rounded px-2 py-0.5 text-[10px] font-semibold ${payScope === 'single' ? 'bg-white text-indigo-900' : 'bg-white/15 text-indigo-100'}`}>{current?.name.split(' ')[0]} Only</button>
             </div>
             <p className="text-2xl font-bold tabular-nums">{formatINR(payableAmount)}</p>
+            <p className="text-[10px] text-indigo-100/90 mt-0.5">
+              {(payScope === 'combined' ? siblings : [current]).filter(Boolean).map((x) => `${x.name.split(' ')[0]}: Tuition ${formatINR(x.tuition || 0)} + Bus ${formatINR(x.bus || 0)}`).join(' · ')} · ₹0 UPI fee
+            </p>
           </div>
           <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-semibold">GST Exempt</span>
         </div>
@@ -56,14 +76,14 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
         {payableAmount > 0 ? (
           <div className="mt-3 space-y-2">
             <div className="flex gap-2">
-              <button onClick={() => onPaySiblings(payScope === 'combined' ? 'all' : current.id)} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-indigo-900 hover:bg-indigo-50">
+              <button onClick={() => { if (window.confirm(`Confirm UPI payment of ${formatINR(payableAmount)} (₹0 convenience fee)?`)) onPaySiblings(payScope === 'combined' ? 'all' : current.id) }} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2.5 text-xs font-bold text-indigo-900 hover:bg-indigo-50">
                 <IndianRupee className="h-3.5 w-3.5" /> 1-Tap Pay via UPI
               </button>
               <button onClick={() => setShowEmi(!showEmi)} className="rounded-xl bg-white/15 px-3 py-2.5 text-xs font-semibold text-white hover:bg-white/25">EMI?</button>
             </div>
             {showEmi && (
               <div className="rounded-lg bg-white/10 p-2.5 text-[11px] text-indigo-100">
-                Split into <strong>6 mo × {formatINR(Math.ceil(payableAmount / 6))}/mo</strong> (NBFC partner, Phase 3) — school settled upfront!
+                Illustrative <strong>6 mo × {formatINR(Math.ceil(payableAmount / 6))}/mo</strong> (0% promo preview; final NBFC APR &amp; fees disclosed in Phase 3 checkout).
               </div>
             )}
           </div>
@@ -76,28 +96,43 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
       </div>
       )}
 
-      {/* Live GPS Bus Card with Route Progress (Home & Marks/Bus) */}
+      {/* Live GPS Bus Card synced to active child's route + safetyAlert! */}
       {(section === 'home' || section === 'reports') && (
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2.5">
+      <div className={`rounded-xl border p-3.5 space-y-2.5 ${childRoute?.safetyAlert ? 'border-rose-400 bg-rose-50 ring-2 ring-rose-200' : 'border-emerald-200 bg-emerald-50/70'}`}>
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <div className="rounded-lg bg-emerald-600 p-2 text-white"><Bus className="h-4 w-4" /></div>
+            <div className={`rounded-lg p-2 text-white ${childRoute?.safetyAlert ? 'bg-rose-600' : 'bg-emerald-600'}`}><Bus className="h-4 w-4" /></div>
             <div>
-              <p className="text-xs font-bold text-emerald-950">Bus R-04 · 1.1 km away (~4 min)</p>
-              <p className="text-[11px] text-emerald-800">Next stop: Baner Road Gate 2 · Geofence alert active</p>
+              {childRoute ? (
+                <>
+                  <p className={`text-xs font-bold ${childRoute.safetyAlert ? 'text-rose-950' : 'text-emerald-950'}`}>
+                    {childRoute.safetyAlert ? `🚨 ALERT: Bus ${childRoute.id} — Safety Check Active` : `Bus ${childRoute.id} · ${childRoute.eta}`}
+                  </p>
+                  <p className={`text-[11px] ${childRoute.safetyAlert ? 'text-rose-800 font-medium' : 'text-emerald-800'}`}>
+                    {childRoute.safetyAlert ? 'Driver/attendant verifying boarding scan. School office notified.' : `${childRoute.name} · Driver: ${childRoute.driver} (${childRoute.vehicle})`}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs font-bold text-slate-900">Self Drop / Pickup</p>
+                  <p className="text-[11px] text-slate-600">No active bus route assigned for {current?.name.split(' ')[0]}</p>
+                </>
+              )}
             </div>
           </div>
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+          {childRoute && <span className={`h-2.5 w-2.5 rounded-full animate-pulse shrink-0 ${childRoute.safetyAlert ? 'bg-rose-600' : 'bg-emerald-500'}`} />}
         </div>
-        <div className="px-1">
-          <div className="relative h-1.5 rounded-full bg-emerald-200">
-            <div className="h-full rounded-full bg-emerald-600 w-[68%]" />
-            <span className="absolute -top-1 left-[68%] -translate-x-1/2 h-3.5 w-3.5 rounded-full bg-emerald-700 border-2 border-white shadow-xs" />
+        {childRoute && (
+          <div className="px-1">
+            <div className={`relative h-1.5 rounded-full ${childRoute.safetyAlert ? 'bg-rose-200' : 'bg-emerald-200'}`}>
+              <div className={`h-full rounded-full w-[68%] ${childRoute.safetyAlert ? 'bg-rose-600' : 'bg-emerald-600'}`} />
+              <span className={`absolute -top-1 left-[68%] -translate-x-1/2 h-3.5 w-3.5 rounded-full border-2 border-white shadow-xs ${childRoute.safetyAlert ? 'bg-rose-700' : 'bg-emerald-700'}`} />
+            </div>
+            <div className="flex justify-between text-[9px] font-semibold text-emerald-800 mt-1.5">
+              <span>Depot ✓</span><span>En Route ✓</span><span className="text-slate-900 underline">Near Stop</span><span>Campus</span>
+            </div>
           </div>
-          <div className="flex justify-between text-[9px] font-semibold text-emerald-800 mt-1.5">
-            <span>Depot ✓</span><span>Baner Rd ✓</span><span className="text-emerald-950 underline">Gate 2</span><span>Campus</span>
-          </div>
-        </div>
+        )}
       </div>
       )}
 
@@ -127,20 +162,23 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
       </div>
       )}
 
-      {/* Diary & Circulars */}
+      {/* Diary & Circulars (strictly grade & audience filtered!) */}
       {(section === 'home' || section === 'diary') && (
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
-        <p className="text-xs font-bold text-slate-900">Diary & Circulars ({current?.name.split(' ')[0]})</p>
-        {state.diary.map((d) => {
-          const acked = !!state.circularsAck[d.id]
+        <p className="text-xs font-bold text-slate-900">Diary &amp; Circulars ({current?.name.split(' ')[0]} · {childGradeCode})</p>
+        {visibleDiary.length === 0 ? (
+          <p className="text-[11px] text-slate-500 py-2">No homework or notices posted for Grade {childGradeCode} yet.</p>
+        ) : visibleDiary.map((d) => {
+          const ackKey = `${current?.id}:${d.id}`
+          const acked = !!state.circularsAck[ackKey] || !!state.circularsAck[d.id]
           return (
             <div key={d.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 space-y-1.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-slate-900">{d.title}</p>
-                  <p className="text-[10px] text-slate-500">{d.subject}</p>
+                  <p className="text-[10px] text-slate-500">{d.subject} · {d.grade || 'All'}</p>
                 </div>
-                <button onClick={() => onAckCircular(d.id)} className={`shrink-0 rounded-md px-2.5 py-1 text-[10px] font-semibold ${acked ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-600 text-white'}`}>{acked ? 'Ack ✓' : 'Acknowledge'}</button>
+                <button onClick={() => onAckCircular(ackKey)} className={`shrink-0 rounded-md px-2.5 py-1 text-[10px] font-semibold ${acked ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-600 text-white'}`}>{acked ? 'Ack ✓' : 'Acknowledge'}</button>
               </div>
               {d.body && <div className="text-[11px] bg-white rounded border border-slate-100 px-2 py-1.5"><FormattedText text={d.body} /></div>}
               {d.attachments && d.attachments.length > 0 && <AttachmentChips files={d.attachments} compact />}
@@ -172,21 +210,44 @@ export default function ParentView({ state, initialTab = 'home', onPaySiblings, 
             <Send className="h-3 w-3" /> Send
           </button>
         </div>
+        {childLeaves.length > 0 && (
+          <div className="pt-2 border-t border-slate-100 space-y-1">
+            <p className="text-[10px] font-bold uppercase text-slate-400">Your Leave History</p>
+            {childLeaves.map((lv) => (
+              <div key={lv.id} className="flex justify-between text-[11px] bg-slate-50 rounded px-2 py-1">
+                <span className="truncate">{lv.dates} · {lv.reason}</span>
+                <span className={`font-bold uppercase shrink-0 ml-2 ${lv.status === 'approved' ? 'text-emerald-700' : lv.status === 'declined' ? 'text-rose-700' : 'text-amber-700'}`}>{lv.status}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       )}
 
-      {/* PTM + HPC Report Card + Receipts */}
+      {/* PTM + Published HPC Report Card + Receipts */}
       <div className="grid grid-cols-3 gap-2 text-xs">
         <button onClick={() => setShowPtm(true)} className="flex flex-col items-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 font-semibold text-slate-800 hover:bg-slate-50">
           <Calendar className="h-4 w-4 text-indigo-600" /> {state.ptmBookings.length > 0 ? `PTM (${state.ptmBookings.length})` : 'Book PTM'}
         </button>
-        <button onClick={() => current && onOpenHpc(current)} className="flex flex-col items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 font-semibold text-indigo-900 hover:bg-indigo-100">
-          <FileText className="h-4 w-4 text-indigo-700" /> NEP HPC
+        <button onClick={() => current && onOpenHpc(current, lpBoard, lpTerm)} className="flex flex-col items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50/70 p-2.5 font-semibold text-indigo-900 hover:bg-indigo-100">
+          <FileText className="h-4 w-4 text-indigo-700" /> {lpTerm} HPC
         </button>
-        <button onClick={() => latestReceipt && onOpenReceipt(latestReceipt)} className="flex flex-col items-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 font-semibold text-slate-800 hover:bg-slate-50">
-          <IndianRupee className="h-4 w-4 text-emerald-600" /> Receipts
+        <button onClick={() => latestReceipt && onOpenReceipt(latestReceipt)} disabled={!latestReceipt} className="flex flex-col items-center gap-1 rounded-xl border border-slate-200 bg-white p-2.5 font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+          <IndianRupee className="h-4 w-4 text-emerald-600" /> Receipts ({childReceipts.length})
         </button>
       </div>
+
+      {section === 'home' && childReceipts.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5 text-xs">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Receipt History ({current?.name.split(' ')[0]})</p>
+          {childReceipts.map((r) => (
+            <button key={r.receiptNo} onClick={() => onOpenReceipt(r)} className="w-full flex items-center justify-between rounded-lg bg-slate-50 hover:bg-indigo-50 px-2.5 py-1.5 text-left">
+              <span><strong className="font-mono text-[11px]">{r.receiptNo}</strong> · {r.date}</span>
+              <span className="font-bold tabular-nums text-indigo-800">{formatINR(r.amount)} →</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <button onClick={() => setShowDpdp(true)} className="w-full flex items-center gap-2 rounded-lg bg-slate-100 hover:bg-slate-200/70 px-3 py-2 text-[10px] text-slate-700 text-left">
         <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />

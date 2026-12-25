@@ -3,7 +3,7 @@ import {
   IndianRupee, Search, CheckCircle2, FileSpreadsheet, AlertCircle, RotateCcw,
   Send, UserPlus, Download, X, Settings2, Archive, Landmark
 } from 'lucide-react'
-import { formatINR, normalizeIndianPhone } from '../data/mockData'
+import { formatINR, normalizeIndianPhone, xmlEscape, campusIdFromName } from '../data/mockData'
 import StudentAvatar from './StudentAvatar'
 import AttachmentPicker from './AttachmentPicker'
 
@@ -78,16 +78,19 @@ export default function FinanceView({
   const cashTotal = validReceipts.filter((r) => r.mode === 'Cash').reduce((s, r) => s + r.amount, 0)
   const chequeTotal = validReceipts.filter((r) => r.mode === 'Cheque').reduce((s, r) => s + r.amount, 0)
 
-  // Live dynamic Tally summary (reconciles 100% with Daybook!)
+  // Live dynamic Tally summary (reconciles 100% with Daybook including Late Fines!)
   const liveTuitionSum = validReceipts.filter((r) => r.gstClass !== 'taxable').reduce((s, r) => s + (r.tuitionAmt ?? r.amount), 0)
   const liveBusSum = validReceipts.filter((r) => r.gstClass !== 'taxable').reduce((s, r) => s + (r.busAmt || 0), 0)
+  const liveFineSum = validReceipts.filter((r) => r.gstClass !== 'taxable').reduce((s, r) => s + (r.fineAmt || 0), 0)
   const liveTaxableSum = validReceipts.filter((r) => r.gstClass === 'taxable').reduce((s, r) => s + r.amount, 0)
   const liveTallyRows = [
-    { head: 'Tuition Fee', ledger: 'Tuition Fee Income (Exempt)', wing: `${state.brand?.schoolName || 'Vidya Education Trust'} A/C`, gst: 'Exempt (999293)', amount: liveTuitionSum },
+    { head: 'Tuition Fee', ledger: 'Tuition Fee Income (Exempt)', wing: `${state.brand?.schoolName || 'Trust'} A/C`, gst: 'Exempt (999293)', amount: liveTuitionSum },
     { head: 'Bus Transport', ledger: 'Transport Fee Society A/C', wing: 'Infra Society A/C', gst: 'Exempt (999294)', amount: liveBusSum },
-    { head: 'Uniform & Books', ledger: 'Ancillary Sales Taxable', wing: 'Campus Store Co.', gst: 'Taxable (18% GST)', amount: liveTaxableSum },
+    { head: 'Late Fine / Bounce', ledger: 'Late Fine & Recovery Income', wing: `${state.brand?.schoolName || 'Trust'} A/C`, gst: 'Exempt (Ancillary)', amount: liveFineSum },
+    { head: 'Uniform & Books', ledger: 'Ancillary Sales Taxable', wing: 'Campus Store Co. (GSTIN)', gst: 'HSN 4901 (0%) / 6209 (5–12%)', amount: liveTaxableSum },
   ]
-  const tallyGrandTotal = liveTuitionSum + liveBusSum + liveTaxableSum
+  const tallyGrandTotal = liveTuitionSum + liveBusSum + liveFineSum + liveTaxableSum
+  const tallyVariance = Math.round((daybookTotal - tallyGrandTotal) * 100) / 100
 
   const handleCollect = () => {
     const amt = Number(amountInput)
@@ -108,32 +111,66 @@ export default function FinanceView({
     setPayFiles([])
   }
 
-  // Balanced Double-Entry Tally Prime XML — includes sequential Journal/Reversal vouchers for bounced/cancelled receipts!
+  // Balanced Double-Entry Tally Prime XML — emits BOTH original Receipt AND sequential Journal reversal on reversedDate, XML-escaped, .toFixed(2), separate Store bank A/C!
   const handleExportTallyXml = () => {
-    const vouchers = state.receipts.map((r) => {
-      const bankLedger = r.mode === 'Cash' ? 'Cash-in-Hand Counter' : 'HDFC Bank Trust Current A/C'
-      const isRev = r.bounced || r.cancelled
-      const legs = []
-      if (!isRev) {
-        legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${bankLedger}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${r.amount}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-        if (r.gstClass === 'taxable') {
-          const base = Math.round((r.amount / 1.18) * 100) / 100
-          const tax = Math.round((r.amount - base) * 100) / 100
-          legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Ancillary Sales Taxable (GSTIN arm)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${base.toFixed(2)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-          legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output GST (CGST+SGST 18%)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${tax.toFixed(2)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-        } else {
-          const t = (r.tuitionAmt ?? r.amount) + (r.fineAmt || 0)
-          const b = r.busAmt || 0
-          if (t > 0) legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Tuition Fee Income (Exempt 999293)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${t}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-          if (b > 0) legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Transport Fee Society A/C (Exempt 999294)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${b}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-        }
-        return `  <TALLYMESSAGE><VOUCHER VCHTYPE="Receipt" ACTION="Create">\n    <DATE>${r.date.replace(/-/g, '')}</DATE>\n    <VOUCHERNUMBER>${r.receiptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${r.studentName}</PARTYLEDGERNAME>\n    <NARRATION>${r.mode} ${r.ref}</NARRATION>\n${legs.join('\n')}\n  </VOUCHER></TALLYMESSAGE>`
+    if (Math.abs(tallyVariance) > 0.009) {
+      onNotify(`Blocked XML export: ₹${tallyVariance} reconciliation variance detected!`)
+      return
+    }
+    const fmt = (n) => Number(n || 0).toFixed(2)
+    const vouchers = state.receipts.flatMap((r) => {
+      const isTax = r.gstClass === 'taxable'
+      const bankLedger = r.mode === 'Cash'
+        ? (isTax ? 'Cash-in-Hand Store Drawer' : 'Cash-in-Hand Trust Counter')
+        : (isTax ? 'HDFC Store GSTIN Current A/C' : 'HDFC Bank Trust Current A/C')
+      const baseTax = Math.round((r.amount / 1.18) * 100) / 100
+      const halfGst = Math.round(((r.amount - baseTax) / 2) * 100) / 100
+      const otherHalfGst = Math.round((r.amount - baseTax - halfGst) * 100) / 100
+      const party = xmlEscape(r.studentName)
+      const narr = xmlEscape(`${r.mode} ${r.ref || ''}`.trim())
+      const rcptNo = xmlEscape(r.receiptNo)
+
+      // 1. Always emit the original Receipt voucher (never drop it on bounce/cancel!)
+      const origLegs = [`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${bankLedger}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(r.amount)}</AMOUNT></ALLLEDGERENTRIES.LIST>`]
+      if (isTax) {
+        origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Ancillary Sales Taxable (GSTIN arm)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(baseTax)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output CGST</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(halfGst)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output SGST</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(otherHalfGst)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+      } else {
+        const t = r.tuitionAmt ?? r.amount
+        const b = r.busAmt || 0
+        const f = r.fineAmt || 0
+        if (t > 0) origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Tuition Fee Income (Exempt 999293)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(t)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        if (b > 0) origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Transport Fee Society A/C (Exempt 999294)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(b)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        if (f > 0) origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Late Fine &amp; Recovery Income</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(f)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
       }
-      // Sequential Journal reversal preserves statutory audit trail
-      const creditBack = r.gstClass === 'taxable' ? 'Ancillary Sales Taxable (GSTIN arm)' : 'Tuition Fee Income (Exempt 999293)'
-      legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${creditBack}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${r.amount}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-      legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${bankLedger}</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${r.amount}.00</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-      return `  <TALLYMESSAGE><VOUCHER VCHTYPE="Journal" ACTION="Create">\n    <DATE>${r.date.replace(/-/g, '')}</DATE>\n    <VOUCHERNUMBER>REV-${r.receiptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${r.studentName}</PARTYLEDGERNAME>\n    <NARRATION>REVERSAL (${r.bounced ? 'Cheque Bounced' : 'Cancelled'}) of ${r.receiptNo}</NARRATION>\n${legs.join('\n')}\n  </VOUCHER></TALLYMESSAGE>`
+      const out = [
+        `  <TALLYMESSAGE><VOUCHER VCHTYPE="Receipt" ACTION="Create">\n    <DATE>${r.date.replace(/-/g, '')}</DATE>\n    <VOUCHERNUMBER>${rcptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${party}</PARTYLEDGERNAME>\n    <NARRATION>${narr}</NARRATION>\n${origLegs.join('\n')}\n  </VOUCHER></TALLYMESSAGE>`,
+      ]
+
+      // 2. If bounced/cancelled, emit balanced reversal Journal on reversedDate reversing EXACT sub-heads (+ ₹500 bounce fee if bounced)
+      if (r.bounced || r.cancelled) {
+        const revDate = (r.reversedDate || state.workingDate).replace(/-/g, '')
+        const revLegs = []
+        if (isTax) {
+          revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Ancillary Sales Taxable (GSTIN arm)</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(baseTax)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+          revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output CGST</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(halfGst)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+          revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output SGST</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(otherHalfGst)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        } else {
+          const t = r.tuitionAmt ?? r.amount
+          const b = r.busAmt || 0
+          const f = r.fineAmt || 0
+          if (t > 0) revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Tuition Fee Income (Exempt 999293)</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(t)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+          if (b > 0) revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Transport Fee Society A/C (Exempt 999294)</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(b)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+          if (f > 0) revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Late Fine &amp; Recovery Income</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(f)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        }
+        revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${bankLedger}</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(r.amount)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        out.push(`  <TALLYMESSAGE><VOUCHER VCHTYPE="Journal" ACTION="Create">\n    <DATE>${revDate}</DATE>\n    <VOUCHERNUMBER>REV-${rcptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${party}</PARTYLEDGERNAME>\n    <NARRATION>${xmlEscape(`REVERSAL (${r.bounced ? 'Cheque Bounced' : 'Cancelled'}) of ${r.receiptNo}`)}</NARRATION>\n${revLegs.join('\n')}\n  </VOUCHER></TALLYMESSAGE>`)
+        if (r.bounced) {
+          out.push(`  <TALLYMESSAGE><VOUCHER VCHTYPE="Journal" ACTION="Create">\n    <DATE>${revDate}</DATE>\n    <VOUCHERNUMBER>BNC-${rcptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${party}</PARTYLEDGERNAME>\n    <NARRATION>${xmlEscape(`Cheque bounce charge on ${r.receiptNo}`)}</NARRATION>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${party}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Cheque Bounce Recovery Income</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\n  </VOUCHER></TALLYMESSAGE>`)
+        }
+      }
+      return out
     }).join('\n')
     const xml = `<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME></REQUESTDESC><REQUESTDATA>\n${vouchers}\n</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`
     downloadBlob(xml, `quantumleap-tally-balanced-${state.workingDate}.xml`, 'application/xml')
@@ -278,7 +315,7 @@ export default function FinanceView({
                 <input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder={mode === 'Cheque' ? 'HDFC #551029' : 'Auto if blank'} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-xs outline-none focus:border-indigo-600" />
               </div>
               <div className="sm:col-span-4">
-                <button onClick={handleCollect} disabled={Number(amountInput) <= 0} className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-40"><IndianRupee className="h-4 w-4" /> Collect & Receipt</button>
+                <button onClick={handleCollect} disabled={Number(amountInput) <= 0 || (selected.rte && gstClass !== 'taxable')} className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-800 disabled:opacity-40"><IndianRupee className="h-4 w-4" /> {selected.rte && gstClass !== 'taxable' ? 'RTE Quota (Govt.)' : 'Collect & Receipt'}</button>
               </div>
             </div>
 
@@ -304,7 +341,7 @@ export default function FinanceView({
                     <AttachmentPicker compact files={waiverFiles} onChange={setWaiverFiles} label="Attach proof" sampleLabel="medical-discharge.pdf" />
                     <div className="flex items-center gap-2">
                       <button type="button" onClick={() => { setShowWaiverBox(false); setWaiverFiles([]) }} className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-600">Cancel</button>
-                      <button onClick={() => { if (!waiverReason.trim()) return; onRequestWaiver({ studentId: selected.id, studentName: `${selected.name} (${selected.grade}${selected.sec})`, campus: 'Pune Main', amount: Number(waiverAmt) || 500, reason: waiverReason.trim(), attachments: waiverFiles }); setWaiverReason(''); setWaiverFiles([]); setShowWaiverBox(false) }} className="inline-flex items-center gap-1 rounded bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white"><Send className="h-3 w-3" /> Send to Trustee</button>
+                      <button onClick={() => { if (!waiverReason.trim()) return; const wAmt = Math.min(Math.max(1, Number(waiverAmt) || 0), Math.max(1, selected.fine || selected.pending || 500)); onRequestWaiver({ studentId: selected.id, studentName: `${selected.name} (${selected.grade}${selected.sec})`, campus: selected.campus === 'jaipur' ? 'Jaipur North' : selected.campus === 'indore' ? 'Indore City' : 'Pune Main', amount: wAmt, reason: waiverReason.trim(), attachments: waiverFiles }); setWaiverReason(''); setWaiverFiles([]); setShowWaiverBox(false) }} className="inline-flex items-center gap-1 rounded bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white"><Send className="h-3 w-3" /> Send to Trustee</button>
                     </div>
                   </div>
                 </div>
@@ -428,7 +465,7 @@ export default function FinanceView({
               <p className="text-xs text-slate-500">Live reconciled against Daybook ({formatINR(daybookTotal)}) · Emits Dr Bank/Cash + Cr Exempt/Taxable legs</p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-800">Variance: {formatINR(daybookTotal - tallyGrandTotal)} ✓</span>
+              <span className={`rounded-full px-3 py-1 text-xs font-semibold border ${Math.abs(tallyVariance) < 0.01 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}`}>Variance: {formatINR(tallyVariance)} {Math.abs(tallyVariance) < 0.01 ? '✓' : '⚠'}</span>
               <button onClick={handleExportTallyXml} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800"><Download className="h-3.5 w-3.5" /> {state.tallySyncedAt ? `Download XML (${state.tallySyncedAt})` : 'Download Tally XML'}</button>
             </div>
           </div>

@@ -22,8 +22,10 @@ export default function TeacherView({
   const [activeTeacherId, setActiveTeacherId] = useState('TK-1')
   const [kpiClassFilter, setKpiClassFilter] = useState('All')
   const [offlineMode, setOfflineMode] = useState(false)
-  const [queuedCount, setQueuedCount] = useState(0)
-
+  const [queuedCount, setQueuedCount] = useState(() => {
+    try { return Number(localStorage.getItem('ql_offline_queue') || 0) } catch { return 0 }
+  })
+  const [diaryGrade, setDiaryGrade] = useState('7A')
   const [diaryTitle, setDiaryTitle] = useState('')
   const [diaryBody, setDiaryBody] = useState('')
   const [diaryFiles, setDiaryFiles] = useState([])
@@ -36,6 +38,7 @@ export default function TeacherView({
   const [newAbsentTeacher, setNewAbsentTeacher] = useState('')
   const [newAbsentPeriod, setNewAbsentPeriod] = useState('Period 3')
   const [newAbsentGrade, setNewAbsentGrade] = useState('3B')
+  const [newAbsentSubject, setNewAbsentSubject] = useState('Mathematics')
 
   const classStudents = state.students.filter((s) => s.active !== false && (classFilter === 'All' || `${s.grade}${s.sec}` === classFilter))
   const absentCount = classStudents.filter((s) => s.status === 'A').length
@@ -45,9 +48,11 @@ export default function TeacherView({
   const handleSubmitAttendance = () => {
     if (offlineMode) {
       setQueuedCount(classStudents.length)
-      onNotify(`Saved ${classStudents.length} rows locally in SQLite (Offline Queue). Turn off Offline Mode to sync!`)
+      try { localStorage.setItem('ql_offline_queue', String(classStudents.length)) } catch {}
+      onNotify(`Saved ${classStudents.length} rows locally in Offline Queue (persisted across reloads). Turn off Offline Mode to sync!`)
     } else {
       setQueuedCount(0)
+      try { localStorage.removeItem('ql_offline_queue') } catch {}
       onSubmitAttendance(absentCount, classFilter)
     }
   }
@@ -230,9 +235,15 @@ export default function TeacherView({
                 ) : (
                   <div className="space-y-1.5">
                     {state.leaves.filter((l) => l.status === 'pending').map((lv) => (
-                      <div key={lv.id} className="rounded-lg border border-amber-200 bg-amber-50/50 px-3 py-2 text-xs">
-                        <strong className="text-slate-900">{lv.studentName}</strong>
-                        <p className="text-[11px] text-slate-600">{lv.dates} · {lv.reason}</p>
+                      <div key={lv.id} className="rounded-lg border border-amber-200 bg-amber-50/50 p-2.5 text-xs space-y-2">
+                        <div>
+                          <strong className="text-slate-900">{lv.studentName}</strong>
+                          <p className="text-[11px] text-slate-600">{lv.dates} · {lv.reason}</p>
+                        </div>
+                        <div className="flex gap-1.5">
+                          <button onClick={() => onApproveLeave(lv.id)} className="flex-1 rounded bg-emerald-600 py-1 text-[10px] font-bold text-white hover:bg-emerald-700">Approve (L)</button>
+                          <button onClick={() => onDeclineLeave(lv.id)} className="flex-1 rounded border border-slate-300 bg-white py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100">Decline</button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -260,6 +271,9 @@ export default function TeacherView({
                 <span className="text-[10px] font-semibold text-slate-400">Rich Formatting + File Attachments</span>
               </div>
               <div className="flex flex-wrap gap-2">
+                <select value={diaryGrade} onChange={(e) => setDiaryGrade(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold">
+                  <option value="7A">Grade 7A</option><option value="3B">Grade 3B</option><option value="All">All My Classes</option>
+                </select>
                 <select value={diarySubject} onChange={(e) => setDiarySubject(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold">
                   {['Mathematics', 'Science', 'English', 'Social Studies', 'Notice'].map((s) => <option key={s}>{s}</option>)}
                 </select>
@@ -284,7 +298,7 @@ export default function TeacherView({
                 <button
                   onClick={() => {
                     if (!diaryTitle.trim()) return
-                    onAddDiary({ subject: diarySubject, title: diaryTitle.trim(), body: diaryBody.trim(), attachments: diaryFiles, consentRequired: diaryConsent })
+                    onAddDiary({ grade: diaryGrade, subject: diarySubject, title: diaryTitle.trim(), body: diaryBody.trim(), attachments: diaryFiles, consentRequired: diaryConsent })
                     setDiaryTitle(''); setDiaryBody(''); setDiaryFiles([]); setDiaryConsent(false)
                   }}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800"
@@ -361,7 +375,7 @@ export default function TeacherView({
               <tbody className="divide-y divide-slate-100">
                 {state.students.filter((s) => s.active !== false && (marksClass === 'All' || `${s.grade}${s.sec}` === marksClass)).map((s) => {
                   const m = state.marks[s.id] || { score: 80, remark: '' }
-                  const g = m.score >= 91 ? 'A1' : m.score >= 81 ? 'A2' : m.score >= 71 ? 'B1' : 'B2'
+                  const g = m.score >= 91 ? 'A1' : m.score >= 81 ? 'A2' : m.score >= 71 ? 'B1' : m.score >= 61 ? 'B2' : m.score >= 51 ? 'C1' : 'C2'
                   return (
                     <tr key={s.id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-2">
@@ -376,7 +390,7 @@ export default function TeacherView({
                       <td className="px-4 py-2">
                         <div className="space-y-1.5">
                           <div className="flex items-center gap-1.5">
-                            <input value={m.remark} onChange={(e) => onUpdateMark(s.id, { ...m, remark: e.target.value })} className="flex-1 min-w-[200px] rounded border border-slate-200 px-2.5 py-1 text-slate-700 focus:border-indigo-500 outline-none" />
+                            <textarea rows={2} value={m.remark} onChange={(e) => onUpdateMark(s.id, { ...m, remark: e.target.value })} className="flex-1 min-w-[220px] rounded border border-slate-200 px-2.5 py-1 text-slate-700 focus:border-indigo-500 outline-none" />
                             <button
                               title="AI Draft holistic remark from score & attendance"
                               onClick={() => {
@@ -474,11 +488,12 @@ export default function TeacherView({
           <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 space-y-3 h-fit">
             <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><Plus className="h-4 w-4 text-indigo-600" /> Log Teacher Absence</h2>
             <input value={newAbsentTeacher} onChange={(e) => setNewAbsentTeacher(e.target.value)} placeholder="Teacher name (e.g. Mrs. Meena Joshi)" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs" />
-            <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="grid grid-cols-3 gap-2 text-xs">
               <select value={newAbsentPeriod} onChange={(e) => setNewAbsentPeriod(e.target.value)} className="rounded border border-slate-300 px-2 py-2 bg-white">{['Period 1','Period 2','Period 3','Period 4','Period 5'].map((p) => <option key={p}>{p}</option>)}</select>
               <select value={newAbsentGrade} onChange={(e) => setNewAbsentGrade(e.target.value)} className="rounded border border-slate-300 px-2 py-2 bg-white">{['7A','3B','8A','5C'].map((g) => <option key={g}>{g}</option>)}</select>
+              <select value={newAbsentSubject} onChange={(e) => setNewAbsentSubject(e.target.value)} className="rounded border border-slate-300 px-2 py-2 bg-white">{['Mathematics','Science','English','SST','Hindi'].map((s) => <option key={s}>{s}</option>)}</select>
             </div>
-            <button onClick={() => { if (!newAbsentTeacher.trim()) return; onAddAbsenceSub({ absentTeacher: newAbsentTeacher.trim(), period: newAbsentPeriod, grade: newAbsentGrade, subject: 'Science' }); setNewAbsentTeacher('') }} className="w-full rounded-lg bg-indigo-700 py-2 text-xs font-bold text-white">Find Free Substitutes</button>
+            <button onClick={() => { if (!newAbsentTeacher.trim()) return; onAddAbsenceSub({ absentTeacher: newAbsentTeacher.trim(), period: newAbsentPeriod, grade: newAbsentGrade, subject: newAbsentSubject }); setNewAbsentTeacher('') }} className="w-full rounded-lg bg-indigo-700 py-2 text-xs font-bold text-white">Find Free Substitutes</button>
           </div>
 
           <div className="lg:col-span-7 space-y-3">

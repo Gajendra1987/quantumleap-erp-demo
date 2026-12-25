@@ -374,7 +374,7 @@ export default function TrusteeView({
                 <input required value={capexTitle} onChange={(e) => setCapexTitle(e.target.value)} placeholder="e.g. 2 Electric School Buses (Route R-05)" className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-indigo-600" />
                 <div className="grid grid-cols-2 gap-2">
                   <select value={capexCampus} onChange={(e) => setCapexCampus(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-2">
-                    <option>Pune Main</option><option>Jaipur North</option><option>Indore West</option><option>All Campuses</option>
+                    <option>Pune Main</option><option>Jaipur North</option><option>Indore City</option><option>All Campuses</option>
                   </select>
                   <input required type="number" value={capexAmt} onChange={(e) => setCapexAmt(e.target.value)} placeholder="Amount (₹)" className="rounded-lg border border-slate-300 px-3 py-2 tabular-nums outline-none focus:border-indigo-600" />
                 </div>

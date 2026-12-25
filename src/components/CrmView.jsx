@@ -60,9 +60,21 @@ export default function CrmView({
   const duplicateLead = phoneDigits10(phone).length === 10 &&
     state.leads.find((l) => phoneDigits10(l.phone) === phoneDigits10(phone) && l.stage !== 'Lost')
 
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setShowAdd(false)
+        setSelectedLeadId(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const filteredLeads = state.leads.filter((l) => {
     const q = search.trim().toLowerCase()
-    const matchQ = !q || l.childName.toLowerCase().includes(q) || l.parent.toLowerCase().includes(q) || l.phone.includes(q) || l.id.toLowerCase().includes(q)
+    const qDigits = phoneDigits10(q)
+    const matchQ = !q || l.childName.toLowerCase().includes(q) || l.parent.toLowerCase().includes(q) || l.phone.includes(q) || (qDigits.length >= 4 && phoneDigits10(l.phone).includes(qDigits)) || l.id.toLowerCase().includes(q)
     const matchC = campusFilter === 'All' || l.campus === campusFilter
     const matchO = !onlyOverdue || l.slaOverdue
     return matchQ && matchC && matchO
@@ -251,7 +263,7 @@ export default function CrmView({
 
       {/* + NEW ENQUIRY MODAL */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]" onClick={() => setShowAdd(false)}>
+        <div role="dialog" aria-modal="true" aria-label="New Student Enquiry" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]" onClick={() => setShowAdd(false)}>
           <form onSubmit={handleSubmitNew} className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5 bg-slate-50">
               <div>
@@ -292,9 +304,9 @@ export default function CrmView({
                   ✓ Existing parent phone detected — will auto-tag <strong>Sibling Match</strong> for priority concession!
                 </div>
               )}
-              {duplicateLead && !phoneMatchesExisting && (
+              {duplicateLead && (
                 <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-900 flex items-center gap-1.5 font-medium">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Active enquiry already exists for {duplicateLead.childName} ({duplicateLead.stage}). Still creating sibling/new row.
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Active enquiry exists for {duplicateLead.childName} ({duplicateLead.stage}). Confirm before creating duplicate.
                 </div>
               )}
 
@@ -396,7 +408,7 @@ export default function CrmView({
                               onChange={(e) => {
                                 const f = e.target.files?.[0]
                                 if (!f) return
-                                onUpdateKyc(selectedLead.id, docKey, 'verified', {
+                                onUpdateKyc(selectedLead.id, docKey, 'pending', {
                                   id: `kyc-${Date.now()}`,
                                   name: f.name,
                                   sizeKB: Math.round(f.size / 1024),
@@ -425,7 +437,7 @@ export default function CrmView({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <AttachmentPicker compact files={noteFiles} onChange={setNoteFiles} label="Attach quote / doc" />
                   <button
-                    onClick={() => { if (!noteInput.trim()) return; onAddLeadNote(selectedLead.id, noteInput.trim(), noteFiles); setNoteInput(''); setNoteFiles([]) }}
+                    onClick={() => { if (!noteInput.trim() && noteFiles.length === 0) return; onAddLeadNote(selectedLead.id, noteInput.trim() || `Attached ${noteFiles.length} document(s)`, noteFiles); setNoteInput(''); setNoteFiles([]) }}
                     className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
                   >
                     <Send className="h-3 w-3" /> Log Note
@@ -452,7 +464,7 @@ export default function CrmView({
                   {!showLostBox ? (
                     <div className="flex justify-between text-xs pt-1">
                       <button onClick={() => setShowLostBox(true)} className="text-rose-700 font-semibold hover:underline">Mark as Lost…</button>
-                      <button onClick={() => { onDeleteLead(selectedLead.id); setSelectedLeadId(null) }} className="inline-flex items-center gap-1 text-slate-400 hover:text-rose-700"><Trash2 className="h-3 w-3" /> Delete test lead</button>
+                      <button onClick={() => { if (window.confirm(`Delete test lead ${selectedLead.childName}?`)) { onDeleteLead(selectedLead.id); setSelectedLeadId(null) } }} className="inline-flex items-center gap-1 text-slate-400 hover:text-rose-700"><Trash2 className="h-3 w-3" /> Delete test lead</button>
                     </div>
                   ) : (
                     <div className="rounded-lg border border-rose-200 bg-rose-50 p-2.5 space-y-2 text-xs">

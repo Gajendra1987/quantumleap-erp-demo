@@ -3,7 +3,8 @@ import { X, Printer, Award, CheckCircle2, ChevronLeft, ChevronRight, Sparkles } 
 import { computeStudentSubjects, STUDENT_KPI_META } from '../data/mockData'
 import StudentAvatar, { draftAiRemark } from './StudentAvatar'
 
-export default function HpcReportModal({ student, students = [], onSelectStudent, onUpdateMark, mark, brand, initialBoard = 'CBSE', initialTerm = 'Half-Yearly', onClose, onNotify }) {
+export default function HpcReportModal({ student, students = [], role = 'principal', onSelectStudent, onUpdateMark, mark, brand, initialBoard = 'CBSE', initialTerm = 'Half-Yearly', onClose, onNotify }) {
+  const isParent = role === 'parent'
   const [board, setBoard] = useState(initialBoard)
   const [term, setTerm] = useState(initialTerm)
 
@@ -14,7 +15,7 @@ export default function HpcReportModal({ student, students = [], onSelectStudent
 
   const activeList = students.filter((s) => s.active !== false)
   const curIdx = activeList.findIndex((s) => s.id === student.id)
-  const canStep = activeList.length > 1 && curIdx >= 0 && !!onSelectStudent
+  const canStep = !isParent && activeList.length > 1 && curIdx >= 0 && !!onSelectStudent
   const prevStudent = canStep ? activeList[(curIdx - 1 + activeList.length) % activeList.length] : null
   const nextStudent = canStep ? activeList[(curIdx + 1) % activeList.length] : null
   const kpiMeta = STUDENT_KPI_META[student.id]
@@ -24,12 +25,20 @@ export default function HpcReportModal({ student, students = [], onSelectStudent
   const affiliation = brand?.affiliation || 'CBSE #1130482 · Pune'
   const isIB = board === 'IB'
   const seed = (student.id || 'ADM-101').split('').reduce((a, c) => a + c.charCodeAt(0), 0)
-  const selfQuotes = [
-    'I enjoy lab experiments and want to improve speed on geometry proofs.',
-    'Reading non-fiction helps my essays; aiming for clearer step-by-step math work.',
-    'I loved presenting our group science project and want to practice time management.',
-    'Hands-on coding and robotics keep me curious; focusing on neat diagrams next term.',
-  ]
+  const isLowerGrade = Number(student.grade) <= 4
+  const selfQuotes = isLowerGrade
+    ? [
+        'I love drawing shapes and reading storybooks with my friends.',
+        'Counting games in class are fun; I want to practice neat handwriting.',
+        'I enjoyed our group craft project and singing assembly songs.',
+        'I like nature walks and asking questions in EVS.',
+      ]
+    : [
+        'I enjoy lab experiments and want to improve speed on geometry proofs.',
+        'Reading non-fiction helps my essays; aiming for clearer step-by-step math work.',
+        'I loved presenting our group science project and want to practice time management.',
+        'Hands-on coding and robotics keep me curious; focusing on neat diagrams next term.',
+      ]
   const peerQuotes = [
     'Always helps teammates understand group math projects calmly.',
     'Encourages quieter group members to share ideas during class debates.',
@@ -48,15 +57,19 @@ export default function HpcReportModal({ student, students = [], onSelectStudent
       <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl border border-slate-200" onClick={(e) => e.stopPropagation()}>
         <div className="no-print sticky top-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-800"><Award className="h-4 w-4" /> Marksheet & HPC</span>
-            <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]">
-              {['CBSE', 'ICSE', 'IB'].map((b) => (
-                <button key={b} onClick={() => setBoard(b)} className={`rounded px-2 py-0.5 font-semibold ${board === b ? 'bg-indigo-700 text-white' : 'text-slate-600'}`}>{b}</button>
-              ))}
-            </div>
-            <select value={term} onChange={(e) => setTerm(e.target.value)} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold">
-              <option>PT-1</option><option>Half-Yearly</option><option>Pre-Board</option><option>Annual</option>
-            </select>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-800"><Award className="h-4 w-4" /> {isParent ? `${board} · ${term} Report Card` : 'Marksheet & HPC'}</span>
+            {!isParent && (
+              <>
+                <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-[11px]">
+                  {['CBSE', 'ICSE', 'IB'].map((b) => (
+                    <button key={b} onClick={() => setBoard(b)} className={`rounded px-2 py-0.5 font-semibold ${board === b ? 'bg-indigo-700 text-white' : 'text-slate-600'}`}>{b}</button>
+                  ))}
+                </div>
+                <select value={term} onChange={(e) => setTerm(e.target.value)} className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold">
+                  <option>PT-1</option><option>Half-Yearly</option><option>Pre-Board</option><option>Annual</option>
+                </select>
+              </>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {canStep && (
@@ -133,7 +146,7 @@ export default function HpcReportModal({ student, students = [], onSelectStudent
                 <p className="font-bold text-slate-900 inline-flex items-center gap-1.5">
                   <StudentAvatar name={student.name} id={student.id} /> Teacher Qualitative Remark
                 </p>
-                {onUpdateMark && (
+                {!isParent && onUpdateMark && (
                   <button
                     onClick={() => {
                       const d = draftAiRemark(student, mark, kpiMeta)

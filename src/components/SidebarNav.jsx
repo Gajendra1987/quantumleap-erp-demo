@@ -305,7 +305,7 @@ export default function SidebarNav({
         {/* Footer Info */}
         <div className={`border-t border-slate-100 p-2.5 text-[10px] text-slate-400 ${narrow ? 'text-center' : 'space-y-1.5'}`}>
           {narrow ? (
-            <button onClick={onOpenRoadmap} title="QuantumLeap v6.5 · Roadmap" className="mx-auto block font-bold text-indigo-700">v6.5</button>
+            <button onClick={onOpenRoadmap} title="QuantumLeap v6.6 · Roadmap" className="mx-auto block font-bold text-indigo-700">v6.6</button>
           ) : (
             <>
               {!crmOnlyMode && onToggleShowAll && (
@@ -316,7 +316,7 @@ export default function SidebarNav({
                   {showAllModules ? 'Apply Role RBAC' : 'Demo: Show All Modules'}
                 </button>
               )}
-              <p className="font-semibold text-slate-600">QuantumLeap v6.5 · OS</p>
+              <p className="font-semibold text-slate-600">QuantumLeap v6.6 · OS</p>
               <button onClick={onOpenRoadmap} className="font-semibold text-indigo-700 hover:underline text-left">
                 Phase 2–3 Roadmap →
               </button>

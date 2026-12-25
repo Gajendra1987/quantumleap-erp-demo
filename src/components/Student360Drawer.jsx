@@ -3,8 +3,10 @@ import { X, IndianRupee, Bus, ShieldCheck, GraduationCap, Archive, Phone, Users,
 import { formatINR } from '../data/mockData'
 import StudentAvatar from './StudentAvatar'
 
-export default function Student360Drawer({ student, students = [], onSelectStudent, state, onClose, onCollect, onOpenHpc, onOpenReceipt, onArchive }) {
-  const [tab, setTab] = useState('ledger')
+export default function Student360Drawer({ student, students = [], role = 'trustee', onSelectStudent, state, onClose, onCollect, onOpenHpc, onOpenReceipt, onArchive }) {
+  const isTeacher = role === 'teacher'
+  const canFinance = !isTeacher && role !== 'counsellor' && role !== 'parent'
+  const [tab, setTab] = useState(isTeacher ? 'academics' : 'ledger')
   if (!student) return null
 
   const activeList = students.filter((s) => s.active !== false)
@@ -13,9 +15,9 @@ export default function Student360Drawer({ student, students = [], onSelectStude
   const prevStudent = canStep ? activeList[(curIdx - 1 + activeList.length) % activeList.length] : null
   const nextStudent = canStep ? activeList[(curIdx + 1) % activeList.length] : null
 
-  const receipts = state.receipts.filter((r) => r.studentId === student.id)
+  const receipts = state.receipts.filter((r) => r.studentId === student.id || (r.allocations || []).some((a) => a.studentId === student.id))
   const siblings = student.siblingGroup ? state.students.filter((s) => s.siblingGroup === student.siblingGroup && s.id !== student.id) : []
-  const mark = state.marks[student.id] || { score: 84, remark: 'Steady academic participation across term.' }
+  const mark = state.marks[student.id] || { score: 80, remark: 'Steady academic participation across term.' }
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Student 360 profile" className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]" onClick={onClose}>
@@ -26,7 +28,7 @@ export default function Student360Drawer({ student, students = [], onSelectStude
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-mono text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1.5 py-0.5">{student.id}</span>
-                {student.rte && <span className="text-[10px] font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded px-1.5 py-0.5">RTE 12(1)(c)</span>}
+                {canFinance && student.rte && <span className="text-[10px] font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded px-1.5 py-0.5">RTE 12(1)(c)</span>}
                 {student.active === false && <span className="text-[10px] font-bold text-slate-600 bg-slate-200 rounded px-1.5 py-0.5">TC Issued</span>}
               </div>
               <h2 className="text-lg font-bold text-slate-900 mt-0.5 truncate">{student.name}</h2>
@@ -46,7 +48,10 @@ export default function Student360Drawer({ student, students = [], onSelectStude
         </div>
 
         <div className="flex border-b border-slate-200 px-4 text-xs font-semibold">
-          {[['ledger', 'Ledger & Fees'], ['academics', 'Academics & HPC'], ['compliance', 'Bus & Compliance']].map(([k, label]) => (
+          {(canFinance
+            ? [['ledger', 'Ledger & Fees'], ['academics', 'Academics & HPC'], ['compliance', 'Bus & Compliance']]
+            : [['academics', 'Academics & HPC'], ['compliance', 'Bus & Compliance']]
+          ).map(([k, label]) => (
             <button key={k} onClick={() => setTab(k)} className={`px-3 py-2.5 border-b-2 transition ${tab === k ? 'border-indigo-700 text-indigo-800' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{label}</button>
           ))}
         </div>
@@ -113,7 +118,7 @@ export default function Student360Drawer({ student, students = [], onSelectStude
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 flex items-center gap-2 text-emerald-900">
                 <ShieldCheck className="h-4 w-4 shrink-0" /> DPDP Act 2023 Sec. 9 verifiable parental consent active (Zero Ads).
               </div>
-              {student.active !== false && (
+              {canFinance && student.active !== false && (
                 <button onClick={() => { onArchive(student.id); onClose() }} className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 py-2 font-semibold text-rose-800 hover:bg-rose-100">
                   <Archive className="h-3.5 w-3.5" /> Issue Transfer Certificate (TC) & Archive
                 </button>
@@ -122,7 +127,7 @@ export default function Student360Drawer({ student, students = [], onSelectStude
           )}
         </div>
 
-        {!student.rte && student.pending > 0 && student.active !== false && (
+        {canFinance && !student.rte && student.pending > 0 && student.active !== false && (
           <div className="border-t border-slate-200 bg-slate-50 px-5 py-3 flex justify-end">
             <button onClick={() => { onClose(); onCollect(student.id) }} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800">
               <IndianRupee className="h-3.5 w-3.5" /> Collect {formatINR(student.pending)} (F8)

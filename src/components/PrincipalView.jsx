@@ -9,7 +9,7 @@ import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
 
 export default function PrincipalView({
   state, activeTab = 'pulse',
-  onNavigate, onApproveWaiver, onApproveLeave,
+  onNavigate, onApproveWaiver, onRejectWaiver, onApproveLeave, onDeclineLeave,
   onPostCircular, onAddObservation, onAddAction, onToggleAction, onAddCalendarEvent,
 }) {
   // Broadcast Circular state
@@ -96,17 +96,29 @@ export default function PrincipalView({
             <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-4 space-y-3">
               <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-amber-600" /> Needs Your Decision Today</h2>
 
-              {pendingWaivers.map((w) => (
-                <div key={w.id} className="flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-xs">
-                  <div><strong className="text-slate-900">Waiver: {w.studentName} ({formatINR(w.amount)})</strong><p className="text-[11px] text-slate-600">{w.reason}</p></div>
-                  <button onClick={() => onApproveWaiver(w.id)} className="shrink-0 rounded-md bg-emerald-600 px-3 py-1.5 font-semibold text-white">Approve</button>
-                </div>
-              ))}
+              {pendingWaivers.map((w) => {
+                const overLimit = w.amount > (state.feeConfig?.waiverApprovalLimit || 200)
+                return (
+                  <div key={w.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-xs">
+                    <div>
+                      <strong className="text-slate-900">Waiver: {w.studentName} ({formatINR(w.amount)})</strong>
+                      <p className="text-[11px] text-slate-600">{w.reason}{overLimit ? ' · Over ₹200 limit (Trustee co-approval recommended)' : ''}</p>
+                    </div>
+                    <div className="flex gap-1.5 shrink-0">
+                      <button onClick={() => onApproveWaiver(w.id)} className="rounded-md bg-emerald-600 px-3 py-1.5 font-semibold text-white">Approve</button>
+                      {onRejectWaiver && <button onClick={() => onRejectWaiver(w.id, 'Declined by Principal')} className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700">Decline</button>}
+                    </div>
+                  </div>
+                )
+              })}
 
               {pendingLeaves.map((lv) => (
-                <div key={lv.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                <div key={lv.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
                   <div><strong>Leave: {lv.studentName} ({lv.dates})</strong><p className="text-[11px] text-slate-600">{lv.reason}</p></div>
-                  <button onClick={() => onApproveLeave(lv.id)} className="shrink-0 rounded-md bg-indigo-700 px-3 py-1.5 font-semibold text-white">Approve</button>
+                  <div className="flex gap-1.5 shrink-0">
+                    <button onClick={() => onApproveLeave(lv.id)} className="rounded-md bg-indigo-700 px-3 py-1.5 font-semibold text-white">Approve</button>
+                    {onDeclineLeave && <button onClick={() => onDeclineLeave(lv.id)} className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700">Decline</button>}
+                  </div>
                 </div>
               ))}
 

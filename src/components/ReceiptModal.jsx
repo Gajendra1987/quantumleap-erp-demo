@@ -3,15 +3,15 @@ import { X, Printer, MessageCircle, CheckCircle2, QrCode } from 'lucide-react'
 import { formatINR } from '../data/mockData'
 import { AttachmentChips } from './AttachmentPicker'
 
-export default function ReceiptModal({ receipt, brand, onClose, onSendWa, onNotify }) {
+export default function ReceiptModal({ receipt, brand, role = 'accountant', onClose, onSendWa, onNotify }) {
   const [format, setFormat] = useState('a4')
   if (!receipt) return null
 
   const trustName = brand?.schoolName || receipt.trust || 'Vidya Education Trust'
   const isTaxable = receipt.gstClass === 'taxable'
-  const hasSplit = !isTaxable && Number(receipt.busAmt) > 0 && Number(receipt.tuitionAmt) > 0
   const baseAmt = isTaxable ? Math.round((receipt.amount / 1.18) * 100) / 100 : receipt.amount
-  const gstAmt = isTaxable ? receipt.amount - baseAmt : 0
+  const cgstAmt = isTaxable ? Math.round(((receipt.amount - baseAmt) / 2) * 100) / 100 : 0
+  const sgstAmt = isTaxable ? Math.round((receipt.amount - baseAmt - cgstAmt) * 100) / 100 : 0
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Fee receipt" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]" onClick={onClose}>
@@ -52,28 +52,51 @@ export default function ReceiptModal({ receipt, brand, onClose, onSendWa, onNoti
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {hasSplit ? (
+                {isTaxable ? (
                   <>
                     <tr>
-                      <td className="px-3 py-2 text-slate-800">Tuition Fee (SAC 999293) <span className="block text-[10px] text-indigo-700">→ Settled to {trustName} A/C</span></td>
-                      <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(receipt.tuitionAmt)}</td>
+                      <td className="px-3 py-2 text-slate-800">Uniform &amp; Books Package <span className="block text-[10px] text-amber-800">Demo composite rate · Books (HSN 4901) are 0% Exempt; apparel (6209) slabbed 5%/12%</span></td>
+                      <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(baseAmt)}</td>
                     </tr>
                     <tr>
-                      <td className="px-3 py-2 text-slate-800">Bus Transport (SAC 999294) <span className="block text-[10px] text-emerald-700">→ Split-settled to Infra Society A/C</span></td>
-                      <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(receipt.busAmt)}</td>
+                      <td className="px-3 py-2 text-slate-600">CGST (9%)</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatINR(cgstAmt)}</td>
+                    </tr>
+                    <tr>
+                      <td className="px-3 py-2 text-slate-600">SGST (9%)</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{formatINR(sgstAmt)}</td>
                     </tr>
                   </>
                 ) : (
-                  <tr>
-                    <td className="px-3 py-2 text-slate-800">{isTaxable ? 'Uniform & Books Package (HSN 6209/4901)' : 'Term Tuition & Education Fee (Core K-12)'}</td>
-                    <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(baseAmt)}</td>
-                  </tr>
-                )}
-                {isTaxable && (
-                  <tr>
-                    <td className="px-3 py-2 text-slate-600">CGST (9%) + SGST (9%)</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatINR(gstAmt)}</td>
-                  </tr>
+                  <>
+                    {(receipt.allocations?.length > 1) ? receipt.allocations.map((al) => (
+                      <tr key={al.studentId}>
+                        <td className="px-3 py-2 text-slate-800">{al.studentName} ({al.studentId}) <span className="block text-[10px] text-slate-500">Tuition {formatINR(al.tuitionAmt)} · Bus {formatINR(al.busAmt)}{al.fineAmt ? ` · Fine ${formatINR(al.fineAmt)}` : ''}</span></td>
+                        <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(al.amount)}</td>
+                      </tr>
+                    )) : (
+                      <>
+                        {(receipt.tuitionAmt ?? (receipt.busAmt || receipt.fineAmt ? 0 : receipt.amount)) > 0 && (
+                          <tr>
+                            <td className="px-3 py-2 text-slate-800">Tuition Fee (SAC 999293) <span className="block text-[10px] text-indigo-700">→ Settled to {trustName} A/C</span></td>
+                            <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(receipt.tuitionAmt ?? receipt.amount)}</td>
+                          </tr>
+                        )}
+                        {Number(receipt.busAmt) > 0 && (
+                          <tr>
+                            <td className="px-3 py-2 text-slate-800">Bus Transport (SAC 999294) <span className="block text-[10px] text-emerald-700">→ Split-settled to Infra Society A/C</span></td>
+                            <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(receipt.busAmt)}</td>
+                          </tr>
+                        )}
+                        {Number(receipt.fineAmt) > 0 && (
+                          <tr>
+                            <td className="px-3 py-2 text-slate-800">Late Fine / Recovery <span className="block text-[10px] text-rose-700">→ Late Fine &amp; Recovery Income</span></td>
+                            <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(receipt.fineAmt)}</td>
+                          </tr>
+                        )}
+                      </>
+                    )}
+                  </>
                 )}
                 <tr className="bg-slate-50 font-bold text-slate-900">
                   <td className="px-3 py-2.5">Total Paid</td>
@@ -101,7 +124,9 @@ export default function ReceiptModal({ receipt, brand, onClose, onSendWa, onNoti
 
         <div className="no-print flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
           <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"><Printer className="h-3.5 w-3.5" /> Print PDF</button>
-          <button onClick={() => { if (onSendWa) onSendWa(receipt); else onNotify(`WhatsApp PDF receipt ${receipt.receiptNo} queued for parent mobile!`); onClose() }} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"><MessageCircle className="h-3.5 w-3.5" /> Send on WhatsApp</button>
+          {role !== 'parent' && (
+            <button onClick={() => { if (onSendWa) onSendWa(receipt); else onNotify(`WhatsApp PDF receipt ${receipt.receiptNo} queued for parent mobile!`); onClose() }} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"><MessageCircle className="h-3.5 w-3.5" /> Send on WhatsApp</button>
+          )}
         </div>
       </div>
     </div>
