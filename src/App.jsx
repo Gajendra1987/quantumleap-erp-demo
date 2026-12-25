@@ -119,7 +119,7 @@ export default function App() {
   const navigate = (mod, tab = null) => { setActiveModule(mod); setSubTab(tab) }
   const openHpc = (student, board = 'CBSE', term = 'Half-Yearly') => setHpcCtx({ student, board, term })
 
-  const handleCollectFee = ({ studentId, studentName, amount, fineAmt, tuitionAmt, busAmt, mode, ref, gstClass }) => {
+  const handleCollectFee = ({ studentId, studentName, amount, fineAmt, tuitionAmt, busAmt, mode, ref, gstClass, attachments }) => {
     const receiptNo = `${gstClass === 'taxable' ? 'QL-TX' : 'QL-26'}-${4022 + state.receipts.length}`
     const st = state.students.find((x) => x.id === studentId)
     const newReceipt = {
@@ -129,6 +129,7 @@ export default function App() {
       ref: ref || (mode === 'UPI' ? `UTR${Math.floor(1000000000 + Math.random() * 8999999999)}` : mode === 'Cheque' ? `CHQ #${Math.floor(100000 + Math.random() * 899999)}` : 'COUNTER-CASH'),
       date: state.workingDate, gstClass,
       trust: gstClass === 'taxable' ? 'Campus Uniforms & Books Co. (18% GST)' : brand.schoolName,
+      attachments: attachments || [],
       bounced: false, cancelled: false, isSeed: false,
     }
     setState((prev) => ({
@@ -244,7 +245,7 @@ export default function App() {
         id, childName: leadData.childName, grade: leadData.grade, parent: leadData.parent, phone: leadData.phone,
         source: leadData.source, stage: 'New', slaOverdue: false, siblingMatch: leadData.siblingMatch,
         kyc: { birth: 'pending', tc: leadData.grade === 'Nursery' || leadData.grade === 'LKG' ? 'na' : 'pending', marks: 'pending' },
-        campus: leadData.campus, updated: 'Just now', notes: [{ ts: `Today ${nowLabel()}`, text: leadData.note }],
+        campus: leadData.campus, updated: 'Just now', notes: [{ ts: `Today ${nowLabel()}`, text: leadData.note, attachments: leadData.attachments || [] }],
       }, ...prev.leads],
       auditLogs: withAudit(prev, 'Counsellor', `Added enquiry ${leadData.childName} (${leadData.grade}, ${leadData.source})`),
       waOutbox: withWa(prev, `${leadData.parent} (${leadData.phone})`, 'admission_drip_v1', 'WA Utility ₹0.12', `👋 Hi ${leadData.parent}! Here's our brochure & campus tour booking link for ${leadData.childName} (${leadData.grade}).`),
@@ -346,8 +347,8 @@ export default function App() {
             )
           })}
           <div className="hidden md:block mt-auto pt-4 border-t border-slate-100 px-2 text-[10px] text-slate-400 space-y-1.5">
-            <p className="font-semibold text-slate-500">QuantumLeap v6.0 · Final</p>
-            <p>White-Label · KPIs · Marksheets</p>
+            <p className="font-semibold text-slate-500">QuantumLeap v6.2 · Demo</p>
+            <p>Rich Editor · Attachments · KPIs</p>
             <button onClick={() => setShowRoadmap(true)} className="font-semibold text-indigo-700 hover:underline text-left">Phase 2–3 Roadmap →</button>
           </div>
         </aside>
@@ -357,7 +358,7 @@ export default function App() {
             <TrusteeView
               state={state} density={density}
               onApproveWaiver={(id) => { setState((p) => ({ ...p, waivers: p.waivers.map((w) => w.id === id ? { ...w, status: 'approved' } : w), auditLogs: withAudit(p, 'Trustee', `Approved waiver ${id}`) })); notify(`Waiver ${id} approved!`) }}
-              onRejectWaiver={(id, note) => { setState((p) => ({ ...p, waivers: p.waivers.map((w) => w.id === id ? { ...w, status: 'rejected', decisionNote: note } : w), auditLogs: withAudit(p, 'Trustee', `Rejected waiver ${id}: ${note}`) })); notify(`Waiver ${id} rejected.`) }}
+              onRejectWaiver={(id, note, attachments = []) => { setState((p) => ({ ...p, waivers: p.waivers.map((w) => w.id === id ? { ...w, status: 'rejected', decisionNote: note, decisionAttachments: attachments } : w), auditLogs: withAudit(p, 'Trustee', `Rejected waiver ${id}: ${note}${attachments.length ? ` (${attachments.length} attachment)` : ''}`) })); notify(`Waiver ${id} rejected.`) }}
               onNudgeBucket={(bucket, count) => { setState((p) => ({ ...p, nudgedBuckets: [...p.nudgedBuckets, bucket], auditLogs: withAudit(p, 'Trustee', `Sent WA nudge batch (${count} families, ${bucket}d)`), waOutbox: withWa(p, `${count} families (${bucket}d bucket)`, 'fee_reminder_upi', 'WA Utility ₹0.12', `🔔 Friendly reminder: Pending school fee due. Tap here to pay via UPI in 15s.`) })); notify(`Queued ${count} WA reminders — check WA Outbox!`) }}
               onOpenStudent360={setStudent360}
               onNotify={(msg) => { setState((p) => ({ ...p, waOutbox: withWa(p, 'Managing Trustee', 'daily_executive_digest', 'WA Utility ₹0.12', `📊 Daily Trust Pulse (${p.workingDate}): ${p.brand?.schoolName || 'Trust'} summary sent.`) })); notify(msg) }}
@@ -442,7 +443,7 @@ export default function App() {
               onToggleAttendance={(id, status) => setState((p) => ({ ...p, students: p.students.map((s) => (s.id === id ? { ...s, status } : s)) }))}
               onMarkAllPresent={(cls) => { setState((p) => ({ ...p, students: p.students.map((s) => (cls === 'All' || `${s.grade}${s.sec}` === cls ? { ...s, status: 'P' } : s)) })); notify(`Marked ${cls} all Present!`) }}
               onSubmitAttendance={(absentCount, cls) => { setState((p) => ({ ...p, auditLogs: withAudit(p, 'Teacher', `Submitted ${cls} attendance (${absentCount} absent)`), waOutbox: absentCount > 0 ? withWa(p, `${absentCount} absent student parent(s)`, 'attendance_absent_alert', 'Push → WA ₹0.12', `📋 Attendance Alert (${cls}): Child marked Absent for Period 1 on ${p.workingDate}.`) : p.waOutbox })); notify(absentCount > 0 ? `Saved ${cls}! ${absentCount} parent alerts queued.` : `Saved ${cls}! 100% present.`) }}
-              onAddDiary={({ subject, title, consentRequired }) => { setState((p) => ({ ...p, diary: [{ id: `DR-${Date.now()}`, subject, title, consentRequired, meta: `Grade 7A · Just now · <150 KB`, ack: 1, total: 42 }, ...p.diary] })); notify('Diary circular posted!') }}
+              onAddDiary={({ subject, title, body, attachments = [], consentRequired }) => { setState((p) => ({ ...p, diary: [{ id: `DR-${Date.now()}`, subject, title, body, attachments, consentRequired, meta: `Grade 7A · Just now${attachments.length ? ` · ${attachments.length} file${attachments.length > 1 ? 's' : ''} (<150 KB)` : ' · text note'}`, ack: 1, total: 42 }, ...p.diary], auditLogs: withAudit(p, 'Teacher', `Posted ${subject} diary: ${title}${attachments.length ? ` (+${attachments.length} attachment)` : ''}`) })); notify('Diary circular posted with formatting & attachments!') }}
               onApproveLeave={(id) => { const lv = state.leaves.find((l) => l.id === id); setState((p) => ({ ...p, leaves: p.leaves.map((l) => (l.id === id ? { ...l, status: 'approved' } : l)), students: lv ? p.students.map((s) => (s.id === lv.studentId ? { ...s, status: 'L', leaveNote: lv.reason } : s)) : p.students })); notify('Leave approved & synced as L!') }}
               onDeclineLeave={(id) => { setState((p) => ({ ...p, leaves: p.leaves.map((l) => (l.id === id ? { ...l, status: 'declined' } : l)) })); notify('Leave declined.') }}
               onUpdateMark={(sid, val) => setState((p) => ({ ...p, marks: { ...p.marks, [sid]: val } }))}
@@ -488,7 +489,7 @@ export default function App() {
               state={state}
               onPaySiblings={handlePaySiblings}
               onAckCircular={(id) => { setState((p) => ({ ...p, circularsAck: { ...p.circularsAck, [id]: true } })); notify('Circular acknowledged!') }}
-              onSubmitLeave={(student, reason, dates) => { setState((p) => ({ ...p, leaves: [{ id: `LV-${Date.now()}`, studentId: student.id, studentName: `${student.name} (${student.grade}${student.sec})`, dates, reason, status: 'pending' }, ...p.leaves] })); notify('Leave sent to Class Teacher!') }}
+              onSubmitLeave={(student, reason, dates, attachments = []) => { setState((p) => ({ ...p, leaves: [{ id: `LV-${Date.now()}`, studentId: student.id, studentName: `${student.name} (${student.grade}${student.sec})`, dates, reason, attachments, status: 'pending' }, ...p.leaves], auditLogs: withAudit(p, 'Parent', `Applied leave for ${student.name}${attachments.length ? ` (${attachments.length} attachment)` : ''}`) })); notify('Leave sent to Class Teacher!') }}
               onBookPtm={(b) => { setState((p) => ({ ...p, ptmBookings: [...p.ptmBookings, b] })); notify(`PTM booked for ${b.student} — ${b.slot}!`) }}
               onUpdateConsent={(k) => { setState((p) => ({ ...p, dpdpConsents: { ...p.dpdpConsents, [k]: !p.dpdpConsents[k] }, auditLogs: withAudit(p, 'Parent', `Updated DPDP consent (${k})`) })); notify('DPDP consent updated.') }}
               onOpenHpc={(s, board = 'CBSE', term = 'Half-Yearly') => openHpc(s, board, term)}
@@ -505,9 +506,9 @@ export default function App() {
               onMarkLost={(leadId, reason) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === leadId ? { ...l, stage: 'Lost', lostReason: reason, slaOverdue: false } : l) })); notify(`Marked ${leadId} Lost (${reason}).`) }}
               onRestoreLead={(id) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === id ? { ...l, stage: 'New', lostReason: null } : l) })); notify(`Restored ${id}.`) }}
               onDeleteLead={(id) => { setState((p) => ({ ...p, leads: p.leads.filter((l) => l.id !== id) })); notify(`Deleted test lead ${id}.`) }}
-              onAddLeadNote={(id, text) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === id ? { ...l, slaOverdue: false, notes: [{ ts: `Today ${nowLabel()}`, text }, ...(l.notes || [])] } : l) })); notify('Note logged!') }}
+              onAddLeadNote={(id, text, attachments = []) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === id ? { ...l, slaOverdue: false, notes: [{ ts: `Today ${nowLabel()}`, text, attachments }, ...(l.notes || [])] } : l) })); notify(attachments.length ? `Note logged with ${attachments.length} attachment!` : 'Note logged!') }}
               onEnrolLead={handleEnrolLead}
-              onUpdateKyc={(id, k, status) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === id ? { ...l, kyc: { ...l.kyc, [k]: status } } : l) })); notify(status === 'verified' ? 'KYC verified!' : 'Re-upload requested on WA!') }}
+              onUpdateKyc={(id, k, status, fileMeta) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === id ? { ...l, kyc: { ...l.kyc, [k]: status }, ...(fileMeta ? { kycFiles: { ...(l.kycFiles || {}), [k]: fileMeta } } : {}) } : l) })); notify(fileMeta ? `Uploaded & verified ${fileMeta.name}!` : status === 'verified' ? 'KYC verified!' : 'Re-upload requested on WA!') }}
               onToggleCrmOnly={() => setState((p) => ({ ...p, crmOnlyMode: !p.crmOnlyMode }))}
             />
           )}
@@ -528,15 +529,15 @@ export default function App() {
               }}
               onAddStaff={(st) => {
                 const b = Number(st.basic) || 30000; const h = Math.round(b * 0.4)
-                setState((p) => ({ ...p, staff: [{ id: `ST-${Date.now()}`, name: st.name, role: st.role, regime: 'New', basic: b, hra: h, pf: Math.min(1800, Math.round(b * 0.12)), esi: b <= 21000 ? Math.round(b * 0.0075) : 0, pt: 200, tds: b > 40000 ? 2500 : 0 }, ...p.staff] }))
+                setState((p) => ({ ...p, staff: [{ id: `ST-${Date.now()}`, name: st.name, role: st.role, regime: 'New', basic: b, hra: h, pf: Math.min(1800, Math.round(b * 0.12)), esi: b <= 21000 ? Math.round(b * 0.0075) : 0, pt: 200, tds: b > 40000 ? 2500 : 0, attachments: st.attachments || [] }, ...p.staff] }))
                 notify(`Added ${st.name} to Payroll!`)
               }}
               onToggleRegime={(id) => setState((p) => ({ ...p, staff: p.staff.map((s) => s.id === id ? { ...s, regime: s.regime === 'New' ? 'Old' : 'New', tds: s.regime === 'New' ? Math.round(s.tds * 1.15) : Math.round(s.tds * 0.87) } : s) }))}
-              onAddVisitor={(v) => { setState((p) => ({ ...p, visitors: [{ id: `VS-${Date.now()}`, name: v.name, purpose: v.purpose, phone: '+91 98xxx xxxxx', host: 'Office', timeIn: nowLabel(), status: 'Inside' }, ...p.visitors], auditLogs: withAudit(p, 'Gate Guard', `Checked in visitor ${v.name}`) })); notify(`Visitor ${v.name} checked in!`) }}
-              onReleaseGatePass={(studentLabel, otpCode) => {
+              onAddVisitor={(v) => { setState((p) => ({ ...p, visitors: [{ id: `VS-${Date.now()}`, name: v.name, purpose: v.purpose, phone: '+91 98xxx xxxxx', host: 'Office', timeIn: nowLabel(), status: 'Inside', attachments: v.attachments || [] }, ...p.visitors], auditLogs: withAudit(p, 'Gate Guard', `Checked in visitor ${v.name}${v.attachments?.length ? ` (${v.attachments.length} ID proof)` : ''}`) })); notify(`Visitor ${v.name} checked in!`) }}
+              onReleaseGatePass={(studentLabel, otpCode, attachments = []) => {
                 setState((p) => ({
                   ...p,
-                  auditLogs: withAudit(p, 'Gate Guard', `Verified OTP ${otpCode} & released ${studentLabel}`),
+                  auditLogs: withAudit(p, 'Gate Guard', `Verified OTP ${otpCode} & released ${studentLabel}${attachments.length ? ` (${attachments.length} doc)` : ''}`),
                   waOutbox: withWa(p, 'Rajesh Sharma (+91 98765 43210)', 'gate_pickup_verified', 'Push → WA ₹0.12', `🛡️ Early Pickup Confirmed: ${studentLabel} released via OTP ${otpCode} at ${nowLabel()}.`),
                 }))
                 notify(`OTP verified! ${studentLabel} exit logged & WA sent to parent.`)
@@ -561,7 +562,7 @@ export default function App() {
       </div>
 
       <footer className="no-print border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-400">
-        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v6.0 Client-Ready Demo · Synthetic data stored locally; production enforces Postgres RLS & DPDP Act 2023 compliance · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
+        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v6.2 Client-Ready Demo · Synthetic data stored locally; production enforces Postgres RLS & DPDP Act 2023 compliance · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
       </footer>
 
       {showDateModal && (

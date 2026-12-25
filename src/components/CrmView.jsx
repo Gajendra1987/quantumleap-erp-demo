@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
 import {
   Clock, CheckCircle2, ArrowRight, FileCheck, MessageCircle, X, Layers,
-  Plus, Search, Calendar, Trash2, AlertTriangle, RotateCcw, Send
+  Plus, Search, Calendar, Trash2, AlertTriangle, RotateCcw, Send, Paperclip
 } from 'lucide-react'
 import { CAMPUS_NAMES, normalizeIndianPhone, phoneDigits10 } from '../data/mockData'
+import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
 
 const ACTIVE_STAGES = ['New', 'Contacted', 'Tour Booked', 'Offered', 'Enrolled']
 const SOURCES = ['Meta Ads', 'WhatsApp CTWA', 'Walk-In QR', 'Website', 'Parent Referral']
@@ -39,12 +40,14 @@ export default function CrmView({
   const [phone, setPhone] = useState('')
   const [source, setSource] = useState('Walk-In QR')
   const [initialNote, setInitialNote] = useState('')
+  const [initialFiles, setInitialFiles] = useState([])
   const [formErr, setFormErr] = useState('')
 
   // Drawer action state
   const [tourDate, setTourDate] = useState('2026-12-23')
   const [tourTime, setTourTime] = useState('10:30 AM')
   const [noteInput, setNoteInput] = useState('')
+  const [noteFiles, setNoteFiles] = useState([])
   const [showLostBox, setShowLostBox] = useState(false)
   const [lostReason, setLostReason] = useState(LOST_REASONS[0])
 
@@ -81,8 +84,9 @@ export default function CrmView({
       source,
       siblingMatch: phoneMatchesExisting,
       note: initialNote.trim() || `Enquiry captured via ${source}. Brochure & tour link queued on WhatsApp.`,
+      attachments: initialFiles,
     })
-    setChildName(''); setParentName(''); setPhone(''); setInitialNote(''); setFormErr(''); setShowAdd(false)
+    setChildName(''); setParentName(''); setPhone(''); setInitialNote(''); setInitialFiles([]); setFormErr(''); setShowAdd(false)
   }
 
   return (
@@ -317,6 +321,13 @@ export default function CrmView({
                 <label className="block font-semibold text-slate-700 mb-1">Counsellor Note (Optional)</label>
                 <textarea rows={2} value={initialNote} onChange={(e) => setInitialNote(e.target.value)} placeholder="e.g. Wants transport from Baner; asked about sibling discount." className="w-full rounded-lg border border-slate-300 px-3 py-2 outline-none focus:border-indigo-600" />
               </div>
+              <AttachmentPicker
+                compact
+                files={initialFiles}
+                onChange={setInitialFiles}
+                label="Attach enquiry docs (Birth cert / TC / marksheet)"
+                sampleLabel="child-birth-cert.pdf"
+              />
             </div>
             <div className="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
               <button type="button" onClick={() => setShowAdd(false)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700">Cancel</button>
@@ -369,19 +380,42 @@ export default function CrmView({
                 ['marks', 'Previous Year Marksheet'],
               ].map(([docKey, label]) => {
                 const st = selectedLead.kyc[docKey]
+                const uploadedFile = selectedLead.kycFiles?.[docKey]
                 return (
-                  <div key={docKey} className="flex items-center justify-between rounded-lg border border-slate-200 p-2.5 text-xs">
-                    <span className="flex items-center gap-2 font-medium text-slate-800"><FileCheck className="h-4 w-4 text-slate-400" /> {label}</span>
-                    {st === 'verified' ? (
-                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" /> Verified</span>
-                    ) : st === 'na' ? (
-                      <span className="text-slate-400">N/A</span>
-                    ) : (
-                      <div className="flex gap-1.5">
-                        <button onClick={() => onUpdateKyc(selectedLead.id, docKey, 'reupload')} className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">Re-upload</button>
-                        <button onClick={() => onUpdateKyc(selectedLead.id, docKey, 'verified')} className="rounded bg-indigo-700 px-2 py-1 text-[10px] font-semibold text-white hover:bg-indigo-800">Verify</button>
-                      </div>
-                    )}
+                  <div key={docKey} className="rounded-lg border border-slate-200 p-2.5 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 font-medium text-slate-800"><FileCheck className="h-4 w-4 text-slate-400 shrink-0" /> {label}</span>
+                      {st === 'verified' ? (
+                        <span className="inline-flex items-center gap-1 font-semibold text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" /> Verified</span>
+                      ) : st === 'na' ? (
+                        <span className="text-slate-400">N/A</span>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <label className="cursor-pointer inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px] font-semibold text-indigo-800 hover:bg-indigo-100">
+                            <Paperclip className="h-2.5 w-2.5" /> Upload
+                            <input
+                              type="file"
+                              accept=".pdf,.png,.jpg,.jpeg,.webp"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0]
+                                if (!f) return
+                                onUpdateKyc(selectedLead.id, docKey, 'verified', {
+                                  id: `kyc-${Date.now()}`,
+                                  name: f.name,
+                                  sizeKB: Math.round(f.size / 1024),
+                                  type: f.type || 'application/pdf',
+                                })
+                                e.target.value = ''
+                              }}
+                            />
+                          </label>
+                          <button onClick={() => onUpdateKyc(selectedLead.id, docKey, 'reupload')} className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">Re-upload</button>
+                          <button onClick={() => onUpdateKyc(selectedLead.id, docKey, 'verified')} className="rounded bg-indigo-700 px-2 py-1 text-[10px] font-semibold text-white hover:bg-indigo-800">Verify</button>
+                        </div>
+                      )}
+                    </div>
+                    {uploadedFile && <AttachmentChips files={[uploadedFile]} compact />}
                   </div>
                 )
               })}
@@ -390,19 +424,23 @@ export default function CrmView({
             {/* Call / Activity Log */}
             <div className="space-y-2">
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Activity & Call Notes</p>
-              <div className="flex gap-1.5">
-                <input value={noteInput} onChange={(e) => setNoteInput(e.target.value)} placeholder="Log parent call / WhatsApp follow-up..." className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs outline-none focus:border-indigo-600" />
-                <button
-                  onClick={() => { if (!noteInput.trim()) return; onAddLeadNote(selectedLead.id, noteInput.trim()); setNoteInput('') }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
-                >
-                  <Send className="h-3 w-3" /> Log
-                </button>
+              <div className="space-y-2">
+                <textarea rows={2} value={noteInput} onChange={(e) => setNoteInput(e.target.value)} placeholder="Log parent call summary, fee quote discussed, or follow-up action..." className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs outline-none focus:border-indigo-600" />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <AttachmentPicker compact files={noteFiles} onChange={setNoteFiles} label="Attach quote / doc" />
+                  <button
+                    onClick={() => { if (!noteInput.trim()) return; onAddLeadNote(selectedLead.id, noteInput.trim(), noteFiles); setNoteInput(''); setNoteFiles([]) }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    <Send className="h-3 w-3" /> Log Note
+                  </button>
+                </div>
               </div>
-              <div className="space-y-1.5 max-h-32 overflow-y-auto">
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
                 {(selectedLead.notes || []).map((n, idx) => (
-                  <div key={idx} className="rounded border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[11px]">
-                    <span className="font-semibold text-slate-400">{n.ts}</span> · <span className="text-slate-700">{n.text}</span>
+                  <div key={idx} className="rounded border border-slate-100 bg-slate-50 px-2.5 py-1.5 text-[11px] space-y-1">
+                    <div><span className="font-semibold text-slate-400">{n.ts}</span> · <span className="text-slate-700">{n.text}</span></div>
+                    {n.attachments && n.attachments.length > 0 && <AttachmentChips files={n.attachments} compact />}
                   </div>
                 ))}
               </div>

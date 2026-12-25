@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { UploadCloud, CheckCircle2, Sun, ShieldCheck, FileDown, Send, AlertTriangle, UserPlus, Sparkles, Bus } from 'lucide-react'
 import { MIGRATION_PRESETS, SAMPLE_ENTAB_CSV, parseCsvLine, formatINR, normalizeIndianPhone, phoneDigits10 } from '../data/mockData'
+import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
 
 function downloadCsv(content, filename) {
   const blob = new Blob([content], { type: 'text/csv' })
@@ -21,12 +22,15 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
   const [checks, setChecks] = useState({ c1: true, c2: true, c3: false, c4: false })
   const [showAddStaff, setShowAddStaff] = useState(false)
   const [stForm, setStForm] = useState({ name: '', role: 'TGT English', basic: '32000', hra: '12800' })
+  const [staffFiles, setStaffFiles] = useState([])
   const [gateMode, setGateMode] = useState('pickup')
   const [sunlightMode, setSunlightMode] = useState(false)
   const [otp, setOtp] = useState('')
+  const [pickupFiles, setPickupFiles] = useState([])
   const [released, setReleased] = useState(false)
   const [visitorName, setVisitorName] = useState('')
   const [visitorPurpose, setVisitorPurpose] = useState('')
+  const [visitorFiles, setVisitorFiles] = useState([])
 
   useEffect(() => { if (initialTab) setTab(initialTab) }, [initialTab])
   const allChecked = Object.values(checks).every(Boolean)
@@ -211,18 +215,21 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
             </div>
           </div>
           {showAddStaff && (
-            <div className="flex flex-wrap gap-2 bg-slate-50 border-b border-slate-200 px-4 py-3 text-xs">
-              <input value={stForm.name} onChange={(e) => setStForm({ ...stForm, name: e.target.value })} placeholder="Staff name" className="rounded border border-slate-300 bg-white px-2.5 py-1.5" />
-              <input value={stForm.role} onChange={(e) => setStForm({ ...stForm, role: e.target.value })} placeholder="Designation" className="rounded border border-slate-300 bg-white px-2.5 py-1.5" />
-              <input type="number" value={stForm.basic} onChange={(e) => setStForm({ ...stForm, basic: e.target.value })} placeholder="Basic" className="w-24 rounded border border-slate-300 bg-white px-2 py-1.5" />
-              <button onClick={() => { if (!stForm.name.trim()) return; onAddStaff(stForm); setStForm({ name: '', role: 'TGT English', basic: '32000', hra: '12800' }); setShowAddStaff(false) }} className="rounded bg-emerald-600 px-3 py-1.5 font-bold text-white">Save</button>
+            <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 space-y-2 text-xs">
+              <div className="flex flex-wrap gap-2">
+                <input value={stForm.name} onChange={(e) => setStForm({ ...stForm, name: e.target.value })} placeholder="Staff name" className="rounded border border-slate-300 bg-white px-2.5 py-1.5" />
+                <input value={stForm.role} onChange={(e) => setStForm({ ...stForm, role: e.target.value })} placeholder="Designation" className="rounded border border-slate-300 bg-white px-2.5 py-1.5" />
+                <input type="number" value={stForm.basic} onChange={(e) => setStForm({ ...stForm, basic: e.target.value })} placeholder="Basic" className="w-24 rounded border border-slate-300 bg-white px-2 py-1.5" />
+                <button onClick={() => { if (!stForm.name.trim()) return; onAddStaff({ ...stForm, attachments: staffFiles }); setStForm({ name: '', role: 'TGT English', basic: '32000', hra: '12800' }); setStaffFiles([]); setShowAddStaff(false) }} className="rounded bg-emerald-600 px-3 py-1.5 font-bold text-white">Save</button>
+              </div>
+              <AttachmentPicker compact files={staffFiles} onChange={setStaffFiles} label="Attach TET / certificate / offer letter" />
             </div>
           )}
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200"><tr><th className="px-4 py-2">Staff</th><th className="px-4 py-2">Regime</th><th className="px-4 py-2 text-right">Basic+HRA</th><th className="px-4 py-2 text-right">EPF</th><th className="px-4 py-2 text-right">ESI</th><th className="px-4 py-2 text-right">PT</th><th className="px-4 py-2 text-right">TDS 192</th><th className="px-4 py-2 text-right">Net Pay</th></tr></thead>
             <tbody className="divide-y divide-slate-100 tabular-nums">
               {state.staff.map((p) => (
-                <tr key={p.id}><td className="px-4 py-2.5"><strong>{p.name}</strong><div className="text-[11px] text-slate-500">{p.role}</div></td><td className="px-4 py-2.5"><button onClick={() => onToggleRegime(p.id)} className="rounded bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">{p.regime} Regime</button></td><td className="px-4 py-2.5 text-right">{formatINR(p.basic + p.hra)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.pf)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.esi)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.pt)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.tds)}</td><td className="px-4 py-2.5 text-right font-bold text-emerald-700">{formatINR(p.basic + p.hra - p.pf - p.esi - p.pt - p.tds)}</td></tr>
+                <tr key={p.id}><td className="px-4 py-2.5"><strong>{p.name}</strong><div className="text-[11px] text-slate-500">{p.role}</div>{p.attachments && p.attachments.length > 0 && <div className="mt-1"><AttachmentChips files={p.attachments} compact /></div>}</td><td className="px-4 py-2.5"><button onClick={() => onToggleRegime(p.id)} className="rounded bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">{p.regime} Regime</button></td><td className="px-4 py-2.5 text-right">{formatINR(p.basic + p.hra)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.pf)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.esi)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.pt)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.tds)}</td><td className="px-4 py-2.5 text-right font-bold text-emerald-700">{formatINR(p.basic + p.hra - p.pf - p.esi - p.pt - p.tds)}</td></tr>
               ))}
             </tbody>
           </table>
@@ -241,12 +248,21 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
               <div className="flex items-center justify-between"><div><h2 className="text-base font-bold">Early Pickup OTP Gate</h2><p className="text-xs">Sample valid OTP: <strong>4821</strong></p></div><button onClick={() => setSunlightMode(!sunlightMode)} className={`inline-flex items-center gap-1 rounded-lg border-2 px-3 py-1.5 text-xs font-bold ${sunlightMode ? 'border-black bg-black text-white' : 'border-slate-200'}`}><Sun className="h-3.5 w-3.5" /> {sunlightMode ? '7:1 ON' : 'Sunlight'}</button></div>
               <div className={`rounded-xl border-2 p-3 text-sm ${sunlightMode ? 'border-black' : 'border-slate-200 bg-slate-50'}`}><strong>Diya Sharma (Grade 3B)</strong><p className="text-xs mt-0.5">Pickup by: Mother · Dentist appt</p></div>
               <input value={otp} onChange={(e) => setOtp(e.target.value)} maxLength={4} placeholder="Enter 4-digit OTP" className={`w-full rounded-xl border-2 px-4 py-3 text-center text-xl font-bold tracking-[0.4em] outline-none ${sunlightMode ? 'border-black' : 'border-slate-300 focus:border-indigo-700'}`} />
-              <button onClick={() => { if (otp === '4821') { setReleased(true); if (onReleaseGatePass) onReleaseGatePass('Diya Sharma (Grade 3B)', '4821'); else onNotify('OTP verified! Exit logged & WA sent to parent.') } else onNotify('Invalid OTP — try 4821.') }} className={`w-full rounded-xl py-3.5 text-sm font-bold ${sunlightMode ? 'bg-black text-white' : 'bg-indigo-700 text-white'}`}>{released ? 'Released & Logged ✓' : 'Verify OTP & Release Student'}</button>
+              <AttachmentPicker compact files={pickupFiles} onChange={setPickupFiles} label="Attach authorization letter / ID (optional)" />
+              <button onClick={() => { if (otp === '4821') { setReleased(true); if (onReleaseGatePass) onReleaseGatePass('Diya Sharma (Grade 3B)', '4821', pickupFiles); else onNotify('OTP verified! Exit logged & WA sent to parent.') } else onNotify('Invalid OTP — try 4821.') }} className={`w-full rounded-xl py-3.5 text-sm font-bold ${sunlightMode ? 'bg-black text-white' : 'bg-indigo-700 text-white'}`}>{released ? 'Released & Logged ✓' : 'Verify OTP & Release Student'}</button>
             </div>
           ) : (
             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 text-xs">
-              <div className="flex gap-2"><input value={visitorName} onChange={(e) => setVisitorName(e.target.value)} placeholder="Visitor Name" className="flex-1 rounded border border-slate-300 px-2.5 py-2" /><input value={visitorPurpose} onChange={(e) => setVisitorPurpose(e.target.value)} placeholder="Purpose / Host" className="flex-1 rounded border border-slate-300 px-2.5 py-2" /><button onClick={() => { if (!visitorName.trim()) return; onAddVisitor({ name: visitorName.trim(), purpose: visitorPurpose.trim() || 'Parent Meeting' }); setVisitorName(''); setVisitorPurpose('') }} className="rounded bg-indigo-700 px-3 py-2 font-bold text-white">Check In</button></div>
-              {state.visitors.map((v) => <div key={v.id} className="flex justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"><span><strong>{v.name}</strong> · {v.purpose}</span><span className="text-emerald-700 font-semibold">{v.timeIn} ({v.status})</span></div>)}
+              <div className="space-y-2">
+                <div className="flex gap-2"><input value={visitorName} onChange={(e) => setVisitorName(e.target.value)} placeholder="Visitor Name" className="flex-1 rounded border border-slate-300 px-2.5 py-2" /><input value={visitorPurpose} onChange={(e) => setVisitorPurpose(e.target.value)} placeholder="Purpose / Host" className="flex-1 rounded border border-slate-300 px-2.5 py-2" /><button onClick={() => { if (!visitorName.trim()) return; onAddVisitor({ name: visitorName.trim(), purpose: visitorPurpose.trim() || 'Parent Meeting', attachments: visitorFiles }); setVisitorName(''); setVisitorPurpose(''); setVisitorFiles([]) }} className="rounded bg-indigo-700 px-3 py-2 font-bold text-white">Check In</button></div>
+                <AttachmentPicker compact files={visitorFiles} onChange={setVisitorFiles} label="Attach visitor ID photo (optional)" />
+              </div>
+              {state.visitors.map((v) => (
+                <div key={v.id} className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 space-y-1">
+                  <div className="flex justify-between"><span><strong>{v.name}</strong> · {v.purpose}</span><span className="text-emerald-700 font-semibold">{v.timeIn} ({v.status})</span></div>
+                  {v.attachments && v.attachments.length > 0 && <AttachmentChips files={v.attachments} compact />}
+                </div>
+              ))}
             </div>
           )}
         </div>

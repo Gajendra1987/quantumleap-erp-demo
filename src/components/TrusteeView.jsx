@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { CheckCircle2, XCircle, MessageCircle, AlertTriangle, TrendingUp, Send, ShieldCheck, X, History, Calculator } from 'lucide-react'
 import { CAMPUSES, CASHFLOW_SERIES, formatCompactINR, formatINR } from '../data/mockData'
+import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
 
 export default function TrusteeView({ state, density, onApproveWaiver, onRejectWaiver, onNudgeBucket, onOpenStudent360, onNotify }) {
   const [campusId, setCampusId] = useState('all')
@@ -8,6 +9,7 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
   const [drillBucket, setDrillBucket] = useState(null)
   const [rejectTarget, setRejectTarget] = useState(null)
   const [rejectReason, setRejectReason] = useState('')
+  const [rejectFiles, setRejectFiles] = useState([])
   const [showAudit, setShowAudit] = useState(false)
   const [showPlans, setShowPlans] = useState(false)
 
@@ -219,9 +221,10 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
                     <span className="tabular-nums text-sm font-bold text-rose-700">{formatINR(w.amount)}</span>
                   </div>
                   <p className="text-xs text-slate-700 bg-white rounded border border-slate-200 px-2.5 py-1.5">"{w.reason}"</p>
+                  {w.attachments && w.attachments.length > 0 && <AttachmentChips files={w.attachments} compact />}
                   <div className="flex items-center gap-2 pt-0.5">
                     <button onClick={() => onApproveWaiver(w.id)} className="flex-1 inline-flex items-center justify-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" /> Approve</button>
-                    <button onClick={() => { setRejectTarget(w); setRejectReason('') }} className="flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"><XCircle className="h-3.5 w-3.5" /> Reject</button>
+                    <button onClick={() => { setRejectTarget(w); setRejectReason(''); setRejectFiles([]) }} className="flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"><XCircle className="h-3.5 w-3.5" /> Reject</button>
                   </div>
                 </div>
               ))}
@@ -231,9 +234,12 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
             <div className="mt-3 pt-3 border-t border-slate-100 space-y-1.5">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Recent Audit Decisions</p>
               {state.waivers.filter((w) => w.status !== 'pending').slice(0, 3).map((w) => (
-                <div key={w.id} className="text-[11px] text-slate-600 flex justify-between gap-2">
-                  <span>{w.studentName} ({formatINR(w.amount)}){w.decisionNote ? ` · ${w.decisionNote}` : ''}</span>
-                  <span className={`font-semibold uppercase ${w.status === 'approved' ? 'text-emerald-700' : 'text-rose-700'}`}>{w.status}</span>
+                <div key={w.id} className="text-[11px] text-slate-600 space-y-1">
+                  <div className="flex justify-between gap-2">
+                    <span>{w.studentName} ({formatINR(w.amount)}){w.decisionNote ? ` · ${w.decisionNote}` : ''}</span>
+                    <span className={`font-semibold uppercase ${w.status === 'approved' ? 'text-emerald-700' : 'text-rose-700'}`}>{w.status}</span>
+                  </div>
+                  {w.decisionAttachments && w.decisionAttachments.length > 0 && <AttachmentChips files={w.decisionAttachments} compact />}
                 </div>
               ))}
             </div>
@@ -278,10 +284,11 @@ export default function TrusteeView({ state, density, onApproveWaiver, onRejectW
 
       {rejectTarget && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setRejectTarget(null)}>
-          <div className="w-full max-w-sm rounded-xl bg-white border border-slate-200 p-5 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-md rounded-xl bg-white border border-slate-200 p-5 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-bold">Reject Waiver ({rejectTarget.studentName})</h3>
-            <input value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Reason visible to clerk" className="w-full rounded border border-slate-300 px-3 py-2 text-xs" />
-            <div className="flex justify-end gap-2"><button onClick={() => setRejectTarget(null)} className="rounded border border-slate-300 px-3 py-1.5 text-xs">Cancel</button><button disabled={!rejectReason.trim()} onClick={() => { onRejectWaiver(rejectTarget.id, rejectReason.trim()); setRejectTarget(null) }} className="rounded bg-rose-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Confirm Reject</button></div>
+            <textarea rows={2} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Detailed reason visible to clerk (e.g. policy requires principal attestation)" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-600" />
+            <AttachmentPicker compact files={rejectFiles} onChange={setRejectFiles} label="Attach policy memo / note" />
+            <div className="flex justify-end gap-2"><button onClick={() => setRejectTarget(null)} className="rounded border border-slate-300 px-3 py-1.5 text-xs">Cancel</button><button disabled={!rejectReason.trim()} onClick={() => { onRejectWaiver(rejectTarget.id, rejectReason.trim(), rejectFiles); setRejectFiles([]); setRejectTarget(null) }} className="rounded bg-rose-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Confirm Reject</button></div>
           </div>
         </div>
       )}

@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import { Smartphone, Bus, CheckCircle2, IndianRupee, ShieldCheck, Calendar, FileText, Globe, Send, X } from 'lucide-react'
 import { formatINR } from '../data/mockData'
+import { FormattedText } from './RichTextEditor'
+import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
 
 export default function ParentView({ state, onPaySiblings, onAckCircular, onSubmitLeave, onBookPtm, onUpdateConsent, onOpenHpc, onOpenReceipt }) {
   const [phoneFrame, setPhoneFrame] = useState(true)
@@ -10,6 +12,7 @@ export default function ParentView({ state, onPaySiblings, onAckCircular, onSubm
   const [leaveFrom, setLeaveFrom] = useState('2026-12-22')
   const [leaveTo, setLeaveTo] = useState('2026-12-22')
   const [leaveReason, setLeaveReason] = useState('')
+  const [leaveFiles, setLeaveFiles] = useState([])
   const [showPtm, setShowPtm] = useState(false)
   const [ptmSlot, setPtmSlot] = useState('Sat 26 Dec, 10:20 AM')
   const [showDpdp, setShowDpdp] = useState(false)
@@ -123,24 +126,41 @@ export default function ParentView({ state, onPaySiblings, onAckCircular, onSubm
         {state.diary.map((d) => {
           const acked = !!state.circularsAck[d.id]
           return (
-            <div key={d.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 flex items-center justify-between gap-2">
-              <div><p className="text-xs font-semibold text-slate-900">{d.title}</p><p className="text-[10px] text-slate-500">{d.subject}</p></div>
-              <button onClick={() => onAckCircular(d.id)} className={`shrink-0 rounded-md px-2.5 py-1 text-[10px] font-semibold ${acked ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-600 text-white'}`}>{acked ? 'Ack ✓' : 'Acknowledge'}</button>
+            <div key={d.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 space-y-1.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900">{d.title}</p>
+                  <p className="text-[10px] text-slate-500">{d.subject}</p>
+                </div>
+                <button onClick={() => onAckCircular(d.id)} className={`shrink-0 rounded-md px-2.5 py-1 text-[10px] font-semibold ${acked ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-600 text-white'}`}>{acked ? 'Ack ✓' : 'Acknowledge'}</button>
+              </div>
+              {d.body && <div className="text-[11px] bg-white rounded border border-slate-100 px-2 py-1.5"><FormattedText text={d.body} /></div>}
+              {d.attachments && d.attachments.length > 0 && <AttachmentChips files={d.attachments} compact />}
             </div>
           )
         })}
       </div>
 
-      {/* Leave Request with Dates */}
+      {/* Leave Request with Dates & Proof Attachment */}
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
         <p className="text-xs font-bold text-slate-900">Apply Leave (syncs to Teacher screen)</p>
         <div className="grid grid-cols-2 gap-1.5 text-[11px]">
           <input type="date" value={leaveFrom} onChange={(e) => setLeaveFrom(e.target.value)} className="rounded border border-slate-300 px-2 py-1" />
           <input type="date" value={leaveTo} onChange={(e) => setLeaveTo(e.target.value)} className="rounded border border-slate-300 px-2 py-1" />
         </div>
-        <div className="flex gap-2">
-          <input value={leaveReason} onChange={(e) => setLeaveReason(e.target.value)} placeholder="Reason (e.g. Fever / family function)" className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs outline-none focus:border-indigo-600" />
-          <button onClick={() => { if (!leaveReason.trim()) return; onSubmitLeave(current, leaveReason, leaveFrom === leaveTo ? leaveFrom : `${leaveFrom} → ${leaveTo}`); setLeaveReason('') }} className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white"><Send className="h-3 w-3" /> Send</button>
+        <textarea rows={2} value={leaveReason} onChange={(e) => setLeaveReason(e.target.value)} placeholder="Reason & details (e.g. Fever — doctor advised 2 days rest)" className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs outline-none focus:border-indigo-600" />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <AttachmentPicker compact files={leaveFiles} onChange={setLeaveFiles} label="Attach medical note" />
+          <button
+            onClick={() => {
+              if (!leaveReason.trim()) return
+              onSubmitLeave(current, leaveReason, leaveFrom === leaveTo ? leaveFrom : `${leaveFrom} → ${leaveTo}`, leaveFiles)
+              setLeaveReason(''); setLeaveFiles([])
+            }}
+            className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white"
+          >
+            <Send className="h-3 w-3" /> Send
+          </button>
         </div>
       </div>
 

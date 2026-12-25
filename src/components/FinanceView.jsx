@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { formatINR, normalizeIndianPhone } from '../data/mockData'
 import StudentAvatar from './StudentAvatar'
+import AttachmentPicker from './AttachmentPicker'
 
 function downloadBlob(content, filename, type) {
   const blob = new Blob([content], { type })
@@ -27,6 +28,7 @@ export default function FinanceView({
   const [selectedId, setSelectedId] = useState(focusedStudentId || state.students[0]?.id)
   const [mode, setMode] = useState('UPI')
   const [payRef, setPayRef] = useState('')
+  const [payFiles, setPayFiles] = useState([])
   const [gstClass, setGstClass] = useState('exempt_999293')
   const [includeTuition, setIncludeTuition] = useState(true)
   const [includeBus, setIncludeBus] = useState(true)
@@ -34,6 +36,7 @@ export default function FinanceView({
   const [amountInput, setAmountInput] = useState('')
   const [waiverReason, setWaiverReason] = useState('')
   const [waiverAmt, setWaiverAmt] = useState('500')
+  const [waiverFiles, setWaiverFiles] = useState([])
   const [showWaiverBox, setShowWaiverBox] = useState(false)
   const [cancelTarget, setCancelTarget] = useState(null)
   const [cancelReason, setCancelReason] = useState('')
@@ -99,8 +102,9 @@ export default function FinanceView({
       if (includeBus) { busAmt = Math.min(rem, selected.bus || 0); rem -= busAmt }
       if (rem > 0) tuitionAmt += rem // any advance/unallocated credits Tuition ledger
     }
-    onCollectFee({ studentId: selected.id, studentName: selected.name, amount: amt, fineAmt, tuitionAmt, busAmt, mode, ref: payRef.trim(), gstClass })
+    onCollectFee({ studentId: selected.id, studentName: selected.name, amount: amt, fineAmt, tuitionAmt, busAmt, mode, ref: payRef.trim(), gstClass, attachments: payFiles })
     setPayRef('')
+    setPayFiles([])
   }
 
   // Balanced Double-Entry Tally Prime XML — includes sequential Journal/Reversal vouchers for bounced/cancelled receipts!
@@ -273,15 +277,30 @@ export default function FinanceView({
               </div>
             </div>
 
+            <div className="pt-0.5">
+              <AttachmentPicker
+                compact
+                files={payFiles}
+                onChange={setPayFiles}
+                label={mode === 'Cheque' ? 'Attach cheque scan / slip' : mode === 'UPI' ? 'Attach UPI screenshot (optional)' : 'Attach deposit slip (optional)'}
+              />
+            </div>
+
             <div className="border-t border-slate-100 pt-3">
               {!showWaiverBox ? (
                 <button onClick={() => setShowWaiverBox(true)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 hover:text-amber-800"><AlertCircle className="h-3.5 w-3.5" /> Request fine waiver (&gt;{formatINR(state.feeConfig.waiverApprovalLimit)} routes to Trustee) →</button>
               ) : (
                 <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 space-y-2">
-                  <div className="flex gap-2">
-                    <input type="number" value={waiverAmt} onChange={(e) => setWaiverAmt(e.target.value)} className="w-24 rounded border border-amber-300 bg-white px-2 py-1.5 text-xs tabular-nums" />
-                    <input value={waiverReason} onChange={(e) => setWaiverReason(e.target.value)} className="flex-1 rounded border border-amber-300 bg-white px-2.5 py-1.5 text-xs" placeholder="Mandatory reason (e.g. medical proof)" />
-                    <button onClick={() => { if (!waiverReason.trim()) return; onRequestWaiver({ studentId: selected.id, studentName: `${selected.name} (${selected.grade}${selected.sec})`, campus: 'Pune Main', amount: Number(waiverAmt) || 500, reason: waiverReason }); setWaiverReason(''); setShowWaiverBox(false) }} className="inline-flex items-center gap-1 rounded bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white"><Send className="h-3 w-3" /> Send</button>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input type="number" value={waiverAmt} onChange={(e) => setWaiverAmt(e.target.value)} className="sm:w-28 rounded border border-amber-300 bg-white px-2 py-1.5 text-xs tabular-nums" placeholder="Amount ₹" />
+                    <textarea rows={2} value={waiverReason} onChange={(e) => setWaiverReason(e.target.value)} className="flex-1 rounded border border-amber-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-amber-500" placeholder="Mandatory justification (e.g. hospitalization proof attached; sibling paid on time)" />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <AttachmentPicker compact files={waiverFiles} onChange={setWaiverFiles} label="Attach proof" sampleLabel="medical-discharge.pdf" />
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => { setShowWaiverBox(false); setWaiverFiles([]) }} className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-600">Cancel</button>
+                      <button onClick={() => { if (!waiverReason.trim()) return; onRequestWaiver({ studentId: selected.id, studentName: `${selected.name} (${selected.grade}${selected.sec})`, campus: 'Pune Main', amount: Number(waiverAmt) || 500, reason: waiverReason.trim(), attachments: waiverFiles }); setWaiverReason(''); setWaiverFiles([]); setShowWaiverBox(false) }} className="inline-flex items-center gap-1 rounded bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white"><Send className="h-3 w-3" /> Send to Trustee</button>
+                    </div>
                   </div>
                 </div>
               )}

@@ -3,6 +3,8 @@ import { WifiOff, Wifi, CheckCircle2, Moon, Send, Clock, UserCheck, BookOpen, Pl
 import { SUB_CANDIDATES, STUDENT_KPI_META } from '../data/mockData'
 import TeacherKpiPanel from './TeacherKpiPanel'
 import StudentAvatar, { draftAiRemark } from './StudentAvatar'
+import RichTextEditor, { FormattedText } from './RichTextEditor'
+import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
 
 export default function TeacherView({
   state, initialTab,
@@ -21,6 +23,8 @@ export default function TeacherView({
   const [queuedCount, setQueuedCount] = useState(0)
 
   const [diaryTitle, setDiaryTitle] = useState('')
+  const [diaryBody, setDiaryBody] = useState('')
+  const [diaryFiles, setDiaryFiles] = useState([])
   const [diarySubject, setDiarySubject] = useState('Mathematics')
   const [diaryConsent, setDiaryConsent] = useState(false)
 
@@ -150,29 +154,59 @@ export default function TeacherView({
               <Moon className="h-4 w-4 text-indigo-600 shrink-0" />
               <span><strong>Teacher Quiet Hours Active (6:00 PM – 8:00 AM):</strong> Personal number hidden; parent replies queued till morning.</span>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
-              <h2 className="text-sm font-bold flex items-center gap-2"><BookOpen className="h-4 w-4 text-indigo-600" /> Post Homework / Circular</h2>
+            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold flex items-center gap-2"><BookOpen className="h-4 w-4 text-indigo-600" /> Post Homework / Circular</h2>
+                <span className="text-[10px] font-semibold text-slate-400">Rich Formatting + File Attachments</span>
+              </div>
               <div className="flex flex-wrap gap-2">
-                <select value={diarySubject} onChange={(e) => setDiarySubject(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs">
+                <select value={diarySubject} onChange={(e) => setDiarySubject(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold">
                   {['Mathematics', 'Science', 'English', 'Social Studies', 'Notice'].map((s) => <option key={s}>{s}</option>)}
                 </select>
-                <input value={diaryTitle} onChange={(e) => setDiaryTitle(e.target.value)} placeholder="e.g. Science Ch.5 worksheet (auto-compress <150 KB)" className="flex-1 min-w-[200px] rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-600" />
-                <button onClick={() => { if (!diaryTitle.trim()) return; onAddDiary({ subject: diarySubject, title: diaryTitle.trim(), consentRequired: diaryConsent }); setDiaryTitle(''); setDiaryConsent(false) }} className="rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800">Post</button>
+                <input value={diaryTitle} onChange={(e) => setDiaryTitle(e.target.value)} placeholder="Short title (e.g. Science Ch.5 — Force & Motion Worksheet)" className="flex-1 min-w-[220px] rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-600" />
               </div>
-              <label className="inline-flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer">
-                <input type="checkbox" checked={diaryConsent} onChange={(e) => setDiaryConsent(e.target.checked)} /> Require parent acknowledgement / consent checkbox
-              </label>
+              <RichTextEditor
+                value={diaryBody}
+                onChange={setDiaryBody}
+                rows={4}
+                placeholder={'## Instructions\n- Solve **Q1 to Q5** in your fair notebook\n- Bring *colored pencils* for the labeled diagram\n1. Submit before Friday 9:00 AM'}
+              />
+              <AttachmentPicker
+                files={diaryFiles}
+                onChange={setDiaryFiles}
+                label="Attach Worksheet / Notes"
+                sampleLabel="science-ch5-worksheet.pdf"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                <label className="inline-flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer">
+                  <input type="checkbox" checked={diaryConsent} onChange={(e) => setDiaryConsent(e.target.checked)} className="accent-indigo-700" /> Require parent acknowledgement / consent checkbox
+                </label>
+                <button
+                  onClick={() => {
+                    if (!diaryTitle.trim()) return
+                    onAddDiary({ subject: diarySubject, title: diaryTitle.trim(), body: diaryBody.trim(), attachments: diaryFiles, consentRequired: diaryConsent })
+                    setDiaryTitle(''); setDiaryBody(''); setDiaryFiles([]); setDiaryConsent(false)
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-800"
+                >
+                  <Send className="h-3.5 w-3.5" /> Post to Class Diary
+                </button>
+              </div>
             </div>
             <div className="space-y-2.5">
               {state.diary.map((d) => (
-                <div key={d.id} className="rounded-xl border border-slate-200 bg-white p-4 flex items-center justify-between">
-                  <div>
-                    <span className="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">{d.subject}</span>
-                    {d.consentRequired && <span className="ml-1.5 rounded bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Consent Req.</span>}
-                    <p className="text-sm font-semibold text-slate-900 mt-1">{d.title}</p>
-                    <p className="text-[11px] text-slate-500">{d.meta}</p>
+                <div key={d.id} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <span className="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">{d.subject}</span>
+                      {d.consentRequired && <span className="ml-1.5 rounded bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Consent Req.</span>}
+                      <p className="text-sm font-semibold text-slate-900 mt-1">{d.title}</p>
+                      {d.body && <div className="mt-1.5 rounded-lg bg-slate-50 border border-slate-100 p-2.5 text-xs"><FormattedText text={d.body} /></div>}
+                      {d.attachments && d.attachments.length > 0 && <div className="mt-2"><AttachmentChips files={d.attachments} compact /></div>}
+                      <p className="text-[11px] text-slate-500 mt-1.5">{d.meta}</p>
+                    </div>
+                    <div className="text-right shrink-0"><p className="text-sm font-bold tabular-nums text-emerald-700">{d.ack}/{d.total}</p><p className="text-[10px] text-slate-400">Read receipts</p></div>
                   </div>
-                  <div className="text-right"><p className="text-sm font-bold tabular-nums text-emerald-700">{d.ack}/{d.total}</p><p className="text-[10px] text-slate-400">Read receipts</p></div>
                 </div>
               ))}
             </div>
@@ -184,6 +218,7 @@ export default function TeacherView({
               <div key={lv.id} className="rounded-lg border border-slate-200 p-3 space-y-2 bg-slate-50/50">
                 <div className="flex justify-between text-xs"><strong>{lv.studentName}</strong><span className="text-slate-500">{lv.dates}</span></div>
                 <p className="text-xs text-slate-600">{lv.reason}</p>
+                {lv.attachments && lv.attachments.length > 0 && <AttachmentChips files={lv.attachments} compact />}
                 {lv.status === 'pending' ? (
                   <div className="flex gap-2">
                     <button onClick={() => onApproveLeave(lv.id)} className="flex-1 rounded-md bg-emerald-600 py-1.5 text-xs font-semibold text-white">Approve (Marks L)</button>
@@ -239,19 +274,27 @@ export default function TeacherView({
                       <td className="px-4 py-2"><input type="number" min={0} max={100} value={m.score} onChange={(e) => onUpdateMark(s.id, { ...m, score: Math.min(100, Math.max(0, Number(e.target.value))) })} className="w-20 rounded border border-slate-300 px-2 py-1 font-bold tabular-nums" /></td>
                       <td className="px-4 py-2 font-bold text-indigo-700">{g}</td>
                       <td className="px-4 py-2">
-                        <div className="flex items-center gap-1.5">
-                          <input value={m.remark} onChange={(e) => onUpdateMark(s.id, { ...m, remark: e.target.value })} className="flex-1 min-w-[200px] rounded border border-slate-200 px-2.5 py-1 text-slate-700 focus:border-indigo-500 outline-none" />
-                          <button
-                            title="AI Draft holistic remark from score & attendance"
-                            onClick={() => {
-                              const d = draftAiRemark(s, m, STUDENT_KPI_META[s.id])
-                              onUpdateMark(s.id, { ...m, remark: d.text })
-                              onNotify(`AI drafted remark (${d.evidence})`)
-                            }}
-                            className="inline-flex items-center gap-1 shrink-0 rounded-md bg-indigo-50 border border-indigo-200 px-2 py-1 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
-                          >
-                            <Sparkles className="h-3 w-3" /> Draft
-                          </button>
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <input value={m.remark} onChange={(e) => onUpdateMark(s.id, { ...m, remark: e.target.value })} className="flex-1 min-w-[200px] rounded border border-slate-200 px-2.5 py-1 text-slate-700 focus:border-indigo-500 outline-none" />
+                            <button
+                              title="AI Draft holistic remark from score & attendance"
+                              onClick={() => {
+                                const d = draftAiRemark(s, m, STUDENT_KPI_META[s.id])
+                                onUpdateMark(s.id, { ...m, remark: d.text })
+                                onNotify(`AI drafted remark (${d.evidence})`)
+                              }}
+                              className="inline-flex items-center gap-1 shrink-0 rounded-md bg-indigo-50 border border-indigo-200 px-2 py-1 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
+                            >
+                              <Sparkles className="h-3 w-3" /> Draft
+                            </button>
+                          </div>
+                          <AttachmentPicker
+                            compact
+                            files={m.attachments || []}
+                            onChange={(files) => onUpdateMark(s.id, { ...m, attachments: files })}
+                            label="Attach sheet / rubric"
+                          />
                         </div>
                       </td>
                     </tr>

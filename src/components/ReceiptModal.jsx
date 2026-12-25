@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { X, Printer, MessageCircle, CheckCircle2, QrCode } from 'lucide-react'
 import { formatINR } from '../data/mockData'
+import { AttachmentChips } from './AttachmentPicker'
 
 export default function ReceiptModal({ receipt, brand, onClose, onSendWa, onNotify }) {
   const [format, setFormat] = useState('a4')
@@ -81,6 +82,13 @@ export default function ReceiptModal({ receipt, brand, onClose, onSendWa, onNoti
               </tbody>
             </table>
           </div>
+
+          {receipt.attachments && receipt.attachments.length > 0 && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Supporting Payment Proof</p>
+              <AttachmentChips files={receipt.attachments} compact />
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-2 text-[11px] text-slate-500">
             <div className="flex items-center gap-2">
