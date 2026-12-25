@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react'
-import { X, Printer, Award, CheckCircle2 } from 'lucide-react'
-import { computeStudentSubjects } from '../data/mockData'
+import { X, Printer, Award, CheckCircle2, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
+import { computeStudentSubjects, STUDENT_KPI_META } from '../data/mockData'
+import StudentAvatar, { draftAiRemark } from './StudentAvatar'
 
-export default function HpcReportModal({ student, mark, brand, initialBoard = 'CBSE', initialTerm = 'Half-Yearly', onClose }) {
+export default function HpcReportModal({ student, students = [], onSelectStudent, onUpdateMark, mark, brand, initialBoard = 'CBSE', initialTerm = 'Half-Yearly', onClose, onNotify }) {
   const [board, setBoard] = useState(initialBoard)
   const [term, setTerm] = useState(initialTerm)
 
@@ -10,6 +11,13 @@ export default function HpcReportModal({ student, mark, brand, initialBoard = 'C
   useEffect(() => { setTerm(initialTerm) }, [initialTerm])
 
   if (!student) return null
+
+  const activeList = students.filter((s) => s.active !== false)
+  const curIdx = activeList.findIndex((s) => s.id === student.id)
+  const canStep = activeList.length > 1 && curIdx >= 0 && !!onSelectStudent
+  const prevStudent = canStep ? activeList[(curIdx - 1 + activeList.length) % activeList.length] : null
+  const nextStudent = canStep ? activeList[(curIdx + 1) % activeList.length] : null
+  const kpiMeta = STUDENT_KPI_META[student.id]
 
   const { subjects, totalMarks, maxMarks, pct, overallGrade, status } = computeStudentSubjects(student, mark, board, term)
   const schoolName = brand?.schoolName || 'Vidya Education Trust'
@@ -50,7 +58,14 @@ export default function HpcReportModal({ student, mark, brand, initialBoard = 'C
               <option>PT-1</option><option>Half-Yearly</option><option>Pre-Board</option><option>Annual</option>
             </select>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {canStep && (
+              <div className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-1 py-0.5 text-[11px]">
+                <button aria-label="Previous student report" onClick={() => onSelectStudent(prevStudent)} className="rounded p-1 hover:bg-slate-100"><ChevronLeft className="h-3.5 w-3.5" /></button>
+                <span className="px-1 font-semibold tabular-nums text-slate-600">{curIdx + 1}/{activeList.length}</span>
+                <button aria-label="Next student report" onClick={() => onSelectStudent(nextStudent)} className="rounded p-1 hover:bg-slate-100"><ChevronRight className="h-3.5 w-3.5" /></button>
+              </div>
+            )}
             <button onClick={() => window.print()} className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white"><Printer className="h-3.5 w-3.5" /> Print / PDF</button>
             <button aria-label="Close report card" onClick={onClose} className="rounded p-1 hover:bg-slate-200"><X className="h-4 w-4" /></button>
           </div>
@@ -113,8 +128,24 @@ export default function HpcReportModal({ student, mark, brand, initialBoard = 'C
               <p className="font-bold text-amber-900">Parent Reflection</p>
               <p className="text-slate-700">"{parentQuotes[seed % parentQuotes.length]}"</p>
             </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1">
-              <p className="font-bold text-slate-900">Teacher Qualitative Remark</p>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-bold text-slate-900 inline-flex items-center gap-1.5">
+                  <StudentAvatar name={student.name} id={student.id} /> Teacher Qualitative Remark
+                </p>
+                {onUpdateMark && (
+                  <button
+                    onClick={() => {
+                      const d = draftAiRemark(student, mark, kpiMeta)
+                      onUpdateMark(student.id, { score: mark?.score ?? 84, remark: d.text })
+                      onNotify && onNotify(`AI drafted remark (${d.evidence})`)
+                    }}
+                    className="no-print inline-flex items-center gap-1 rounded-md bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
+                  >
+                    <Sparkles className="h-3 w-3" /> Draft Remark
+                  </button>
+                )}
+              </div>
               <p className="text-slate-700">"{mark?.remark || 'Consistent effort and active classroom participation.'}"</p>
             </div>
           </div>

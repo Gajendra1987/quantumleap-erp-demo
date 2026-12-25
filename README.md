@@ -43,6 +43,7 @@ npm run build
 8. **Reports, KPIs & White-Label:** Click **Brand** in the header to re-theme the entire OS live, then explore **Reports & Marksheets** and **KPI Hub** across all 3 time horizons.
 
 ## Release History
+- **`v6.1-toddle-ux`** — Toddle-inspired academic UX polish: pastel initials avatars, two-tier grouped gradebook headers + inline remark bubbles, `< Prev / Next >` student steppers inside `Student 360°` & `HPC Marksheet`, AI `Draft Remark` generator with evidence badges, contextual filter pills & warm empty states
 - **`v6.0-final-demo`** — Client-ready polish pass: zero white-label leaks, reversal/bounce sub-balance fixes, dynamic campus-scoped Aging & Cash-Flow charts, Publish-to-Parent live loop, Bus Route progress bar, Weekly Timetable, full Marks Grid, IB MYP framing, live Gate/Receipt WA logs, real Payroll/UDISE+ CSV exports & Phase 2–3 Roadmap modal
 - **`v5.1-teacher-kpi`** — Teacher Self-KPI trend coaching cockpit (`My KPIs`) & class-scoped `My Classes KPIs`
 - **`v5.0-demo`** — White-Label Brand Studio, Reports & Marksheets module, 3-Horizon Student & Teacher KPI Hub

@@ -4,6 +4,7 @@ import {
   Send, UserPlus, Download, X, Settings2, Archive, Landmark
 } from 'lucide-react'
 import { formatINR, normalizeIndianPhone } from '../data/mockData'
+import StudentAvatar from './StudentAvatar'
 
 function downloadBlob(content, filename, type) {
   const blob = new Blob([content], { type })
@@ -302,7 +303,15 @@ export default function FinanceView({
               <tbody className="divide-y divide-slate-100">
                 {state.students.map((s) => (
                   <tr key={s.id} className={s.active === false ? 'bg-slate-50 opacity-60' : 'hover:bg-slate-50'}>
-                    <td className={pad}><button onClick={() => onOpenStudent360(s)} className="font-semibold text-indigo-800 hover:underline">{s.name}</button> <span className="text-slate-400">({s.id})</span></td>
+                    <td className={pad}>
+                      <div className="flex items-center gap-2.5">
+                        <StudentAvatar name={s.name} id={s.id} />
+                        <div>
+                          <button onClick={() => onOpenStudent360(s)} className="font-semibold text-indigo-800 hover:underline text-left">{s.name}</button>
+                          <div className="text-[10px] text-slate-400 font-mono">{s.id}</div>
+                        </div>
+                      </div>
+                    </td>
                     <td className={pad}>{s.grade}{s.sec}</td>
                     <td className={pad}>{s.guardian} · {s.phone}</td>
                     <td className={pad}><select value={s.busZone} disabled={s.active === false} onChange={(e) => onUpdateStudent(s.id, { busZone: e.target.value, bus: state.feeConfig.busZones[e.target.value] ?? 0 })} className="rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px]">{Object.keys(state.feeConfig.busZones).map((z) => <option key={z}>{z}</option>)}</select></td>

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react'
-import { FileSpreadsheet, Download, Award, Send, CheckCircle2, Cloud, Printer, BarChart3, Users, IndianRupee, ShieldCheck, Landmark, Clock } from 'lucide-react'
-import { computeStudentSubjects } from '../data/mockData'
+import { FileSpreadsheet, Download, Award, Send, CheckCircle2, Cloud, Printer, BarChart3, Users, IndianRupee, ShieldCheck, Landmark, Clock, MessageSquare, Sparkles } from 'lucide-react'
+import { computeStudentSubjects, STUDENT_KPI_META } from '../data/mockData'
+import StudentAvatar, { draftAiRemark } from './StudentAvatar'
 
 function downloadCsv(content, filename) {
   const blob = new Blob([content], { type: 'text/csv' })
@@ -12,11 +13,12 @@ function downloadCsv(content, filename) {
   URL.revokeObjectURL(url)
 }
 
-export default function ReportsView({ state, density, onOpenHpc, onOpenStudent360, onPublishTerm, onNotify }) {
+export default function ReportsView({ state, density, onOpenHpc, onOpenStudent360, onPublishTerm, onUpdateMark, onNotify }) {
   const [tab, setTab] = useState('marksheets')
   const [board, setBoard] = useState('CBSE')
   const [term, setTerm] = useState('Half-Yearly')
   const [classFilter, setClassFilter] = useState('All')
+  const [openRemarkId, setOpenRemarkId] = useState(null)
 
   const activeStudents = state.students.filter((s) => s.active !== false && (classFilter === 'All' || `${s.grade}${s.sec}` === classFilter))
 
@@ -191,46 +193,101 @@ export default function ReportsView({ state, density, onOpenHpc, onOpenStudent36
             <div className="rounded-xl border border-slate-200 border-l-4 border-l-slate-400 bg-white p-3.5"><p className="text-[11px] text-slate-500">Pass Rate</p><p className="text-2xl font-bold tabular-nums">{Math.round((passCount / Math.max(1, rows.length)) * 100)}%</p><p className="text-[11px] text-slate-500">{isPublished ? 'Live on Parent App' : 'Draft — ready to publish'}</p></div>
           </div>
 
-          {/* Bulk Marksheet Table */}
+          {/* Bulk Marksheet Table — Toddle-Inspired Grouped Headers, Pastel Avatars & Inline Remark Bubbles */}
           <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
             <table className="w-full text-left">
-              <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                <tr>
-                  <th className={pad}>Rank</th>
-                  <th className={pad}>Student</th>
-                  <th className={`${pad} text-right`}>Math</th>
-                  <th className={`${pad} text-right`}>Sci</th>
-                  <th className={`${pad} text-right`}>Eng</th>
-                  <th className={`${pad} text-right`}>SST</th>
-                  <th className={`${pad} text-right`}>Lang 2</th>
-                  <th className={`${pad} text-right`}>Total / 500</th>
-                  <th className={`${pad} text-right`}>% & Grade</th>
-                  <th className={pad}>Action</th>
+              <thead className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                <tr className="border-b border-slate-200/80">
+                  <th rowSpan={2} className={`${pad} align-bottom`}>Rank</th>
+                  <th rowSpan={2} className={`${pad} align-bottom`}>Student</th>
+                  <th colSpan={5} className="px-3 py-1.5 text-center border-x border-slate-200/80 bg-indigo-50/40 text-indigo-800">{board} · {term} Subjects (/100)</th>
+                  <th colSpan={2} className="px-3 py-1.5 text-center border-r border-slate-200/80 bg-emerald-50/40 text-emerald-800">Term Summary</th>
+                  <th rowSpan={2} className={`${pad} text-center align-bottom`}>Remark</th>
+                  <th rowSpan={2} className={`${pad} align-bottom`}>Action</th>
+                </tr>
+                <tr className="text-[10px]">
+                  <th className="px-2.5 py-1.5 text-right border-l border-slate-200/80">Math</th>
+                  <th className="px-2.5 py-1.5 text-right">Sci</th>
+                  <th className="px-2.5 py-1.5 text-right">Eng</th>
+                  <th className="px-2.5 py-1.5 text-right">SST</th>
+                  <th className="px-2.5 py-1.5 text-right border-r border-slate-200/80">Lang 2</th>
+                  <th className="px-2.5 py-1.5 text-right">Total / 500</th>
+                  <th className="px-2.5 py-1.5 text-right border-r border-slate-200/80">% & Grade</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 tabular-nums">
-                {rows.map((r) => (
-                  <tr key={r.student.id} className="hover:bg-slate-50">
-                    <td className={`${pad} font-bold text-slate-700`}>#{r.rank}</td>
-                    <td className={pad}>
-                      <button onClick={() => onOpenStudent360(r.student)} className="font-semibold text-indigo-800 hover:underline text-left">{r.student.name}</button>
-                      <span className="ml-1.5 text-[10px] text-slate-400">{r.student.grade}{r.student.sec}</span>
-                    </td>
-                    {r.subjects.map((sub) => (
-                      <td key={sub.name} className={`${pad} text-right text-slate-700`}>{sub.total}</td>
-                    ))}
-                    <td className={`${pad} text-right font-bold text-slate-900`}>{r.totalMarks}</td>
-                    <td className={`${pad} text-right`}>
-                      <span className="font-bold text-slate-900">{r.pct}%</span>{' '}
-                      <span className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold border ${r.pct >= 85 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : r.pct >= 70 ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>{r.overallGrade}</span>
-                    </td>
-                    <td className={pad}>
-                      <button onClick={() => onOpenHpc(r.student, board, term)} className="inline-flex items-center gap-1 rounded-md bg-indigo-50 border border-indigo-200 px-2.5 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100">
-                        <Printer className="h-3 w-3" /> Marksheet
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((r) => {
+                  const m = state.marks[r.student.id] || { score: r.subjects[0]?.total || 84, remark: '' }
+                  const remarkOpen = openRemarkId === r.student.id
+                  const kpiMeta = STUDENT_KPI_META[r.student.id]
+                  return (
+                    <React.Fragment key={r.student.id}>
+                      <tr className="hover:bg-slate-50/80 transition">
+                        <td className={`${pad} font-bold text-slate-600`}>#{r.rank}</td>
+                        <td className={pad}>
+                          <div className="flex items-center gap-2.5">
+                            <StudentAvatar name={r.student.name} id={r.student.id} />
+                            <div className="leading-tight">
+                              <button onClick={() => onOpenStudent360(r.student)} className="font-semibold text-slate-900 hover:text-indigo-700 hover:underline text-left">{r.student.name}</button>
+                              <div className="flex items-center gap-1 mt-0.5">
+                                <span className="rounded bg-slate-100 border border-slate-200 px-1.5 py-0 text-[9px] font-bold text-slate-600">{r.student.grade}{r.student.sec}</span>
+                                <span className="text-[9px] text-slate-400 font-mono">{r.student.id}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        {r.subjects.map((sub, si) => (
+                          <td key={sub.name} className={`px-2.5 py-2 text-right text-slate-700 ${si === 0 ? 'border-l border-slate-100' : ''} ${si === 4 ? 'border-r border-slate-100' : ''}`}>{sub.total}</td>
+                        ))}
+                        <td className="px-2.5 py-2 text-right font-bold text-slate-900">{r.totalMarks}</td>
+                        <td className="px-2.5 py-2 text-right border-r border-slate-100 whitespace-nowrap">
+                          <span className="font-bold text-slate-900">{r.pct}%</span>{' '}
+                          <span className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold border ${r.pct >= 85 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : r.pct >= 70 ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>{r.overallGrade}</span>
+                        </td>
+                        <td className={`${pad} text-center`}>
+                          <button
+                            aria-label={`Toggle remark for ${r.student.name}`}
+                            onClick={() => setOpenRemarkId(remarkOpen ? null : r.student.id)}
+                            title={m.remark || 'Add qualitative remark'}
+                            className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition ${remarkOpen ? 'bg-indigo-700 text-white border-indigo-700' : m.remark ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100' : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100'}`}
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                        <td className={pad}>
+                          <button onClick={() => onOpenHpc(r.student, board, term)} className="inline-flex items-center gap-1 rounded-md bg-indigo-50 border border-indigo-200 px-2.5 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100">
+                            <Printer className="h-3 w-3" /> Marksheet
+                          </button>
+                        </td>
+                      </tr>
+                      {remarkOpen && (
+                        <tr className="bg-indigo-50/35">
+                          <td colSpan={11} className="px-4 py-3">
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-xs">
+                              <span className="font-bold text-indigo-900 whitespace-nowrap">NEP Remark · {r.student.name.split(' ')[0]}:</span>
+                              <input
+                                value={m.remark}
+                                onChange={(e) => onUpdateMark && onUpdateMark(r.student.id, { ...m, remark: e.target.value })}
+                                placeholder="Write or AI-draft holistic feedback…"
+                                className="flex-1 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 outline-none focus:border-indigo-700"
+                              />
+                              <button
+                                onClick={() => {
+                                  const draft = draftAiRemark(r.student, m, kpiMeta)
+                                  onUpdateMark && onUpdateMark(r.student.id, { ...m, remark: draft.text })
+                                  onNotify(`AI drafted remark (${draft.evidence})!`)
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-700 px-3 py-1.5 font-semibold text-white hover:bg-indigo-800 whitespace-nowrap"
+                              >
+                                <Sparkles className="h-3.5 w-3.5" /> Draft Remark
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  )
+                })}
               </tbody>
             </table>
           </div>

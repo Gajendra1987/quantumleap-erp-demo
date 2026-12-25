@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { TrendingUp, TrendingDown, ShieldCheck, GraduationCap, Users, MessageCircle, Award, FileText } from 'lucide-react'
 import { STUDENT_KPI_META, TEACHER_KPI_DATA } from '../data/mockData'
+import StudentAvatar from './StudentAvatar'
 
 function Sparkline({ values = [], color = 'var(--color-brand, #3730A3)' }) {
   if (values.length < 2) return null
@@ -29,6 +30,7 @@ const HORIZONS = [
 export default function KpiView({ state, density, onOpenStudent360, onOpenHpc, onSendCheckIn, onAssignMentor, onOpenTeacherSelf }) {
   const [entity, setEntity] = useState('students')
   const [horizon, setHorizon] = useState('medium')
+  const [tierFilter, setTierFilter] = useState('All')
   const pad = density === 'compact' ? 'py-2 px-2.5 text-xs' : 'py-3 px-3.5 text-sm'
 
   const activeStudents = state.students.filter((s) => s.active !== false)
@@ -131,7 +133,13 @@ export default function KpiView({ state, density, onOpenStudent360, onOpenHpc, o
 
       {/* Main KPI Scorecard Table */}
       {entity === 'students' ? (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            {[['All', `All Students (${studentRows.length})`], ['Thriving', `Thriving (${thrivingStudents})`], ['Support', `Watch / Needs Support (${needsSupportStudents})`]].map(([k, lbl]) => (
+              <button key={k} onClick={() => setTierFilter(k)} className={`rounded-full px-3 py-1 font-semibold border transition ${tierFilter === k ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{lbl}</button>
+            ))}
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
           <table className="w-full text-left">
             <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
               {horizon === 'short' && (
@@ -145,11 +153,16 @@ export default function KpiView({ state, density, onOpenStudent360, onOpenHpc, o
               )}
             </thead>
             <tbody className="divide-y divide-slate-100 tabular-nums">
-              {studentRows.map(({ student: s, meta }) => (
+              {studentRows.filter(({ meta }) => tierFilter === 'All' || (tierFilter === 'Support' ? (meta.tier === 'Watch' || meta.tier === 'Needs Support') : meta.tier === tierFilter)).map(({ student: s, meta }) => (
                 <tr key={s.id} className="hover:bg-slate-50">
                   <td className={pad}>
-                    <button onClick={() => onOpenStudent360(s)} className="font-semibold text-indigo-800 hover:underline text-left">{s.name}</button>
-                    <span className="ml-1.5 text-[10px] text-slate-400">{s.grade}{s.sec}</span>
+                    <div className="flex items-center gap-2.5">
+                      <StudentAvatar name={s.name} id={s.id} />
+                      <div>
+                        <button onClick={() => onOpenStudent360(s)} className="font-semibold text-indigo-800 hover:underline text-left">{s.name}</button>
+                        <span className="ml-1.5 rounded bg-slate-100 border border-slate-200 px-1.5 py-0 text-[9px] font-bold text-slate-600">{s.grade}{s.sec}</span>
+                      </div>
+                    </div>
                   </td>
 
                   {horizon === 'short' && (
@@ -190,6 +203,7 @@ export default function KpiView({ state, density, onOpenStudent360, onOpenHpc, o
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       ) : (
         <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">

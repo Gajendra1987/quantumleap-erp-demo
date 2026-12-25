@@ -1,10 +1,17 @@
 import React, { useState } from 'react'
-import { X, IndianRupee, Bus, ShieldCheck, GraduationCap, Archive, Phone, Users } from 'lucide-react'
+import { X, IndianRupee, Bus, ShieldCheck, GraduationCap, Archive, Phone, Users, ChevronLeft, ChevronRight } from 'lucide-react'
 import { formatINR } from '../data/mockData'
+import StudentAvatar from './StudentAvatar'
 
-export default function Student360Drawer({ student, state, onClose, onCollect, onOpenHpc, onOpenReceipt, onArchive }) {
+export default function Student360Drawer({ student, students = [], onSelectStudent, state, onClose, onCollect, onOpenHpc, onOpenReceipt, onArchive }) {
   const [tab, setTab] = useState('ledger')
   if (!student) return null
+
+  const activeList = students.filter((s) => s.active !== false)
+  const curIdx = activeList.findIndex((s) => s.id === student.id)
+  const canStep = activeList.length > 1 && curIdx >= 0 && !!onSelectStudent
+  const prevStudent = canStep ? activeList[(curIdx - 1 + activeList.length) % activeList.length] : null
+  const nextStudent = canStep ? activeList[(curIdx + 1) % activeList.length] : null
 
   const receipts = state.receipts.filter((r) => r.studentId === student.id)
   const siblings = student.siblingGroup ? state.students.filter((s) => s.siblingGroup === student.siblingGroup && s.id !== student.id) : []
@@ -13,17 +20,29 @@ export default function Student360Drawer({ student, state, onClose, onCollect, o
   return (
     <div role="dialog" aria-modal="true" aria-label="Student 360 profile" className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]" onClick={onClose}>
       <div className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="border-b border-slate-200 px-5 py-4 bg-slate-50 flex items-start justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1.5 py-0.5">{student.id}</span>
-              {student.rte && <span className="text-[10px] font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded px-1.5 py-0.5">RTE 12(1)(c)</span>}
-              {student.active === false && <span className="text-[10px] font-bold text-slate-600 bg-slate-200 rounded px-1.5 py-0.5">TC Issued</span>}
+        <div className="border-b border-slate-200 px-5 py-4 bg-slate-50 flex items-start justify-between gap-2">
+          <div className="flex items-start gap-3 min-w-0">
+            <StudentAvatar name={student.name} id={student.id} size="md" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1.5 py-0.5">{student.id}</span>
+                {student.rte && <span className="text-[10px] font-bold text-sky-800 bg-sky-50 border border-sky-200 rounded px-1.5 py-0.5">RTE 12(1)(c)</span>}
+                {student.active === false && <span className="text-[10px] font-bold text-slate-600 bg-slate-200 rounded px-1.5 py-0.5">TC Issued</span>}
+              </div>
+              <h2 className="text-lg font-bold text-slate-900 mt-0.5 truncate">{student.name}</h2>
+              <p className="text-xs text-slate-500">Grade {student.grade}{student.sec} · {student.guardian} · <span className="inline-flex items-center gap-0.5"><Phone className="h-3 w-3" /> {student.phone}</span></p>
             </div>
-            <h2 className="text-lg font-bold text-slate-900 mt-1">{student.name}</h2>
-            <p className="text-xs text-slate-500">Grade {student.grade}{student.sec} · {student.guardian} · <span className="inline-flex items-center gap-0.5"><Phone className="h-3 w-3" /> {student.phone}</span></p>
           </div>
-          <button aria-label="Close Student 360 drawer" onClick={onClose} className="rounded p-1 hover:bg-slate-200"><X className="h-4 w-4" /></button>
+          <div className="flex items-center gap-1 shrink-0">
+            {canStep && (
+              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white px-0.5 py-0.5 text-[10px]">
+                <button aria-label="Previous student" onClick={() => onSelectStudent(prevStudent)} className="rounded p-1 hover:bg-slate-100"><ChevronLeft className="h-3.5 w-3.5" /></button>
+                <span className="px-1 font-semibold tabular-nums text-slate-500">{curIdx + 1}/{activeList.length}</span>
+                <button aria-label="Next student" onClick={() => onSelectStudent(nextStudent)} className="rounded p-1 hover:bg-slate-100"><ChevronRight className="h-3.5 w-3.5" /></button>
+              </div>
+            )}
+            <button aria-label="Close Student 360 drawer" onClick={onClose} className="rounded p-1 hover:bg-slate-200"><X className="h-4 w-4" /></button>
+          </div>
         </div>
 
         <div className="flex border-b border-slate-200 px-4 text-xs font-semibold">

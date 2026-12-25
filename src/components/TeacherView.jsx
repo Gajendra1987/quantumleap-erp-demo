@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react'
-import { WifiOff, Wifi, CheckCircle2, Moon, Send, Clock, UserCheck, BookOpen, Plus } from 'lucide-react'
-import { SUB_CANDIDATES } from '../data/mockData'
+import { WifiOff, Wifi, CheckCircle2, Moon, Send, Clock, UserCheck, BookOpen, Plus, Sparkles } from 'lucide-react'
+import { SUB_CANDIDATES, STUDENT_KPI_META } from '../data/mockData'
 import TeacherKpiPanel from './TeacherKpiPanel'
+import StudentAvatar, { draftAiRemark } from './StudentAvatar'
 
 export default function TeacherView({
   state, initialTab,
@@ -13,6 +14,7 @@ export default function TeacherView({
 }) {
   const [tab, setTab] = useState(initialTab || 'attendance')
   const [classFilter, setClassFilter] = useState('7A')
+  const [attFilter, setAttFilter] = useState('All')
   const [activeTeacherId, setActiveTeacherId] = useState('TK-1')
   const [kpiClassFilter, setKpiClassFilter] = useState('All')
   const [offlineMode, setOfflineMode] = useState(false)
@@ -33,6 +35,8 @@ export default function TeacherView({
 
   const classStudents = state.students.filter((s) => s.active !== false && (classFilter === 'All' || `${s.grade}${s.sec}` === classFilter))
   const absentCount = classStudents.filter((s) => s.status === 'A').length
+  const leaveCount = classStudents.filter((s) => s.status === 'L').length
+  const shownAttStudents = classStudents.filter((s) => attFilter === 'All' || s.status === attFilter)
 
   const handleSubmitAttendance = () => {
     if (offlineMode) {
@@ -98,14 +102,29 @@ export default function TeacherView({
             </div>
           )}
 
+          <div className="flex flex-wrap items-center gap-1.5 px-4 py-2 border-b border-slate-100 bg-white text-[11px]">
+            {[['All', `All (${classStudents.length})`], ['P', `Present (${classStudents.length - absentCount - leaveCount})`], ['A', `Absent (${absentCount})`], ['L', `On Leave (${leaveCount})`]].map(([k, lbl]) => (
+              <button key={k} onClick={() => setAttFilter(k)} className={`rounded-full px-2.5 py-1 font-semibold border transition ${attFilter === k ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}`}>{lbl}</button>
+            ))}
+          </div>
+
           <div className="divide-y divide-slate-100">
-            {classStudents.map((s) => (
-              <div key={s.id} className="flex items-center justify-between px-4 py-2.5 min-h-[52px]">
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">{s.name} <span className="text-[11px] font-normal text-slate-400">· {s.grade}{s.sec}</span></p>
-                  <p className="text-[11px] text-slate-500">{s.id}{s.leaveNote ? ` · ${s.leaveNote}` : ''}</p>
+            {shownAttStudents.length === 0 ? (
+              <div className="py-10 px-4 text-center space-y-2">
+                <UserCheck className="h-7 w-7 mx-auto text-emerald-500" />
+                <p className="text-sm font-semibold text-slate-800">Nobody marked {attFilter === 'A' ? 'Absent' : attFilter === 'L' ? 'On Leave' : 'here'} right now!</p>
+                <button onClick={() => setAttFilter('All')} className="text-xs font-semibold text-indigo-700 hover:underline">Show all students</button>
+              </div>
+            ) : shownAttStudents.map((s) => (
+              <div key={s.id} className="flex items-center justify-between px-4 py-2.5 min-h-[54px] hover:bg-slate-50/70 transition">
+                <div className="flex items-center gap-3 min-w-0">
+                  <StudentAvatar name={s.name} id={s.id} />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 truncate">{s.name} <span className="text-[11px] font-normal text-slate-400">· {s.grade}{s.sec}</span></p>
+                    <p className="text-[11px] text-slate-500 truncate">{s.id}{s.leaveNote ? ` · ${s.leaveNote}` : ''}</p>
+                  </div>
                 </div>
-                <div className="flex gap-1.5">
+                <div className="flex gap-1.5 shrink-0">
                   {[['P', 'bg-emerald-600 text-white border-emerald-600'], ['A', 'bg-rose-600 text-white border-rose-600'], ['L', 'bg-amber-500 text-white border-amber-500']].map(([code, cls]) => (
                     <button key={code} onClick={() => onToggleAttendance(s.id, code)} className={`h-10 w-10 rounded-lg border text-xs font-bold transition ${s.status === code ? cls : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'}`}>{code}</button>
                   ))}
@@ -209,12 +228,32 @@ export default function TeacherView({
                   const m = state.marks[s.id] || { score: 80, remark: '' }
                   const g = m.score >= 91 ? 'A1' : m.score >= 81 ? 'A2' : m.score >= 71 ? 'B1' : 'B2'
                   return (
-                    <tr key={s.id}>
-                      <td className="px-4 py-2 font-semibold text-slate-900">{s.name}</td>
+                    <tr key={s.id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-2">
+                        <div className="flex items-center gap-2.5">
+                          <StudentAvatar name={s.name} id={s.id} />
+                          <span className="font-semibold text-slate-900">{s.name}</span>
+                        </div>
+                      </td>
                       <td className="px-4 py-2 text-slate-500">{s.grade}{s.sec}</td>
                       <td className="px-4 py-2"><input type="number" min={0} max={100} value={m.score} onChange={(e) => onUpdateMark(s.id, { ...m, score: Math.min(100, Math.max(0, Number(e.target.value))) })} className="w-20 rounded border border-slate-300 px-2 py-1 font-bold tabular-nums" /></td>
                       <td className="px-4 py-2 font-bold text-indigo-700">{g}</td>
-                      <td className="px-4 py-2"><input value={m.remark} onChange={(e) => onUpdateMark(s.id, { ...m, remark: e.target.value })} className="w-full rounded border border-slate-200 px-2.5 py-1 text-slate-700 focus:border-indigo-500 outline-none" /></td>
+                      <td className="px-4 py-2">
+                        <div className="flex items-center gap-1.5">
+                          <input value={m.remark} onChange={(e) => onUpdateMark(s.id, { ...m, remark: e.target.value })} className="flex-1 min-w-[200px] rounded border border-slate-200 px-2.5 py-1 text-slate-700 focus:border-indigo-500 outline-none" />
+                          <button
+                            title="AI Draft holistic remark from score & attendance"
+                            onClick={() => {
+                              const d = draftAiRemark(s, m, STUDENT_KPI_META[s.id])
+                              onUpdateMark(s.id, { ...m, remark: d.text })
+                              onNotify(`AI drafted remark (${d.evidence})`)
+                            }}
+                            className="inline-flex items-center gap-1 shrink-0 rounded-md bg-indigo-50 border border-indigo-200 px-2 py-1 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
+                          >
+                            <Sparkles className="h-3 w-3" /> Draft
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   )
                 })}

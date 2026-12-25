@@ -403,6 +403,7 @@ export default function App() {
               state={state} density={density}
               onOpenHpc={openHpc}
               onOpenStudent360={setStudent360}
+              onUpdateMark={(sid, val) => setState((p) => ({ ...p, marks: { ...p.marks, [sid]: val } }))}
               onPublishTerm={(termKey, count) => {
                 setState((p) => ({
                   ...p,
@@ -620,8 +621,29 @@ export default function App() {
           </div>
         </div>
       )}
-      <Student360Drawer student={student360} state={state} onClose={() => setStudent360(null)} onCollect={(sid) => { setFocusedStudentId(sid); navigate('finance', 'counter') }} onOpenHpc={(s) => openHpc(s)} onOpenReceipt={setReceiptModal} onArchive={handleArchiveStudent} />
-      <HpcReportModal student={hpcCtx?.student} mark={hpcCtx?.student ? state.marks[hpcCtx.student.id] : null} brand={brand} initialBoard={hpcCtx?.board || 'CBSE'} initialTerm={hpcCtx?.term || 'Half-Yearly'} onClose={() => setHpcCtx(null)} />
+      <Student360Drawer
+        student={student360}
+        students={state.students}
+        onSelectStudent={setStudent360}
+        state={state}
+        onClose={() => setStudent360(null)}
+        onCollect={(sid) => { setFocusedStudentId(sid); navigate('finance', 'counter') }}
+        onOpenHpc={(s) => openHpc(s)}
+        onOpenReceipt={setReceiptModal}
+        onArchive={handleArchiveStudent}
+      />
+      <HpcReportModal
+        student={hpcCtx?.student}
+        students={state.students}
+        onSelectStudent={(next) => setHpcCtx((prev) => (prev ? { ...prev, student: next } : { student: next, board: 'CBSE', term: 'Half-Yearly' }))}
+        onUpdateMark={(sid, val) => setState((p) => ({ ...p, marks: { ...p.marks, [sid]: val } }))}
+        mark={hpcCtx?.student ? state.marks[hpcCtx.student.id] : null}
+        brand={brand}
+        initialBoard={hpcCtx?.board || 'CBSE'}
+        initialTerm={hpcCtx?.term || 'Half-Yearly'}
+        onClose={() => setHpcCtx(null)}
+        onNotify={notify}
+      />
       <WaOutboxDrawer open={waOpen} items={state.waOutbox} onClose={() => setWaOpen(false)} />
       <BrandSettingsDrawer open={brandOpen} brand={brand} onChangeBrand={(next) => setState((p) => ({ ...p, brand: next }))} onClose={() => setBrandOpen(false)} />
 

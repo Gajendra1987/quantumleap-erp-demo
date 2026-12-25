@@ -4,6 +4,7 @@ import {
   Sparkles, Users, MessageCircle, FileText, Search, Plus, ArrowRight, Award
 } from 'lucide-react'
 import { STUDENT_KPI_META, TEACHER_KPI_DATA, computeStudentSubjects } from '../data/mockData'
+import StudentAvatar from './StudentAvatar'
 
 const HORIZONS = [
   { id: 'short', label: 'Short-Term', sub: '7–30 Days · Daily Habits' },
@@ -452,16 +453,22 @@ export default function TeacherKpiPanel({
               <tbody className="divide-y divide-slate-100 tabular-nums">
                 {filteredStudents.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
-                      <Users className="h-5 w-5 mx-auto mb-1 text-slate-400" />
-                      No students match this filter.
+                    <td colSpan={8} className="px-4 py-10 text-center space-y-2 text-slate-500">
+                      <Users className="h-6 w-6 mx-auto text-indigo-400" />
+                      <p className="font-semibold text-slate-700">No students match this filter right now.</p>
+                      <button onClick={() => { setQuery(''); setStatusFilter('All'); onChangeClass('All') }} className="rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100">Reset Filters</button>
                     </td>
                   </tr>
                 ) : filteredStudents.map(({ student: s, meta }) => (
                   <tr key={s.id} className="hover:bg-slate-50">
                     <td className="px-3.5 py-2.5">
-                      <button onClick={() => onOpenStudent360(s)} className="font-semibold text-indigo-800 hover:underline text-left">{s.name}</button>
-                      <div className="text-[10px] text-slate-400">{s.id}</div>
+                      <div className="flex items-center gap-2.5">
+                        <StudentAvatar name={s.name} id={s.id} />
+                        <div>
+                          <button onClick={() => onOpenStudent360(s)} className="font-semibold text-indigo-800 hover:underline text-left">{s.name}</button>
+                          <div className="text-[10px] text-slate-400 font-mono">{s.id}</div>
+                        </div>
+                      </div>
                     </td>
                     <td className="px-3.5 py-2.5">
                       <span className="rounded bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">{s.grade}{s.sec}</span>
