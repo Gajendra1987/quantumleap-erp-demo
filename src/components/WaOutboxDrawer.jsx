@@ -2,18 +2,30 @@ import React from 'react'
 import { X, MessageCircle, CheckCheck } from 'lucide-react'
 
 const ROLE_TEMPLATES = {
-  trustee: null, // sees Trust-level summary + governance
-  principal: (t) => !['fee_receipt_ready', 'fee_receipt_pdf', 'upi_split_receipt', 'admission_drip_v1', 'campus_tour_confirmed', 'kyc_reupload_req', 'welcome_kit_magic_link'].includes(t),
+  trustee: () => true,
+  principal: (t) => [
+    'attendance_absent_alert', 'leave_approved', 'leave_declined', 'school_circular',
+    'walkthrough_feedback', 'faculty_growth_note', 'result_card_published',
+    'bus_safety_urgent', 'substitution_assigned', 'waiver_approval_req',
+  ].includes(t),
   accountant: (t) => ['fee_receipt_ready', 'fee_receipt_pdf', 'upi_split_receipt', 'fee_reminder_upi', 'waiver_approval_req'].includes(t),
   counsellor: (t) => ['admission_drip_v1', 'campus_tour_confirmed', 'kyc_reupload_req', 'welcome_kit_magic_link'].includes(t),
-  teacher: (t) => ['attendance_absent_alert', 'leave_approved', 'leave_declined', 'substitution_assigned', 'kpi_checkin_short', 'kpi_checkin_medium', 'kpi_checkin_long', 'result_card_published'].includes(t),
+  teacher: (t) => [
+    'attendance_absent_alert', 'leave_approved', 'leave_declined', 'substitution_assigned',
+    'kpi_checkin_short', 'kpi_checkin_medium', 'kpi_checkin_long', 'result_card_published',
+    'walkthrough_feedback', 'faculty_growth_note', 'school_circular',
+  ].includes(t),
   parent: () => false,
+}
+
+export function filterWaByRole(items = [], role = 'parent') {
+  const fn = ROLE_TEMPLATES[role]
+  return fn ? items.filter((m) => fn(m.template)) : []
 }
 
 export default function WaOutboxDrawer({ open, items = [], role = 'trustee', onClose }) {
   if (!open) return null
-  const filterFn = ROLE_TEMPLATES[role]
-  const visibleItems = filterFn ? items.filter((m) => filterFn(m.template)) : items
+  const visibleItems = filterWaByRole(items, role)
   return (
     <div role="dialog" aria-modal="true" aria-label="WhatsApp Outbox" className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]" onClick={onClose}>
       <div className="w-full max-w-md bg-[#ECE5DD] h-full shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>

@@ -209,7 +209,7 @@ export default function SidebarNav({
     ? ['crm']
     : showAllModules
       ? NAV_TREE.map((n) => n.id)
-      : (ROLE_MODULES[personaId] || NAV_TREE.map((n) => n.id))
+      : (ROLE_MODULES[personaId] || [])
 
   const visible = NAV_TREE
     .filter((n) => allowedIds.includes(n.id))
@@ -357,7 +357,7 @@ export default function SidebarNav({
         {/* Footer Info */}
         <div className={`border-t border-slate-100 p-2.5 text-[10px] text-slate-400 ${narrow ? 'text-center' : 'space-y-1.5'}`}>
           {narrow ? (
-            <button onClick={onOpenRoadmap} title="QuantumLeap v7.1 · Roadmap" className="mx-auto block font-bold text-indigo-700">v7.1</button>
+            <button onClick={onOpenRoadmap} title="QuantumLeap v7.2 · Roadmap" className="mx-auto block font-bold text-indigo-700">v7.2</button>
           ) : (
             <>
               {!crmOnlyMode && onToggleShowAll && (
@@ -372,7 +372,7 @@ export default function SidebarNav({
                   {showAllModules ? '⚠ Exit Demo Override (RBAC)' : 'Demo Override: Show All'}
                 </button>
               )}
-              <p className="font-semibold text-slate-600">QuantumLeap v7.1 · Hardened</p>
+              <p className="font-semibold text-slate-600">QuantumLeap v7.2 · Verified</p>
               <button onClick={onOpenRoadmap} className="font-semibold text-indigo-700 hover:underline text-left">
                 Phase 2–3 Roadmap →
               </button>

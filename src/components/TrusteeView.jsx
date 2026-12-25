@@ -90,9 +90,9 @@ export default function TrusteeView({
   const payrollPct = campusId === 'pune' ? '56.4%' : campusId === 'jaipur' ? '61.2%' : campusId === 'indore' ? '67.8%' : '59.6%'
   const pendingWaivers = state.waivers.filter((w) => w.status === 'pending')
   const pendingCapex = (state.capexRequests || []).filter((c) => c.status === 'pending')
-  const openLeadsDelta = state.leads.filter((l) => l.stage !== 'Lost' && l.stage !== 'Enrolled').length - 5
-  const activeStudentsCount = state.students.filter((s) => s.active !== false).length
-  const headcountDelta = activeStudentsCount - 8
+  const openLeadsDelta = state.leads.filter((l) => l.stage !== 'Lost' && l.stage !== 'Enrolled' && (campusId === 'all' || (l.campus || '').toLowerCase().includes(campusId))).length - (campusId === 'all' ? 5 : 0)
+  const activeStudentsCount = state.students.filter((s) => s.active !== false && (campusId === 'all' || (s.campus || 'pune') === campusId)).length
+  const headcountDelta = campusId === 'all' ? activeStudentsCount - 8 : 0
 
   // ROI Calculations (incl. non-creditable 18% GST for Educational Trusts + WhatsApp BSP estimate)
   const annualFeePool = roiStudents * roiAvgFee
@@ -471,7 +471,7 @@ export default function TrusteeView({
         <div className="space-y-5">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-slate-900">Year-1 ROI Estimator &amp; SaaS Plans</h1>
-            <p className="text-xs text-slate-500">Conservative Indian K-12 benchmark (1.8% leakage recovery, DSO float &amp; SMS → Push/WA cut)</p>
+            <p className="text-xs text-slate-500">Conservative Indian K-12 benchmark (1.5% leakage recovery, DSO float &amp; SMS → Push/WA cut)</p>
           </div>
 
           <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-white to-emerald-50/60 p-6 space-y-5">

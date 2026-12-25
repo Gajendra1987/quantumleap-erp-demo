@@ -53,7 +53,8 @@ export default function TeacherView({
     if (isTeacherScoped && !teacherAllowedClasses.includes(code)) return false
     return classFilter === 'All' || code === classFilter
   })
-  const visibleLeaves = state.leaves.filter((lv) => !isTeacherScoped || teacherAllowedClasses.some((c) => String(lv.studentName || '').includes(c)))
+  const allowedStudentIds = new Set(state.students.filter((s) => !isTeacherScoped || teacherAllowedClasses.includes(`${s.grade}${s.sec}`)).map((s) => s.id))
+  const visibleLeaves = state.leaves.filter((lv) => !isTeacherScoped || allowedStudentIds.has(lv.studentId))
   const visibleDiary = state.diary.filter((d) => {
     if (!isTeacherScoped) return true
     if (d.audience === 'internal' && /board directive/i.test(d.subject || '')) return false
@@ -420,7 +421,12 @@ export default function TeacherView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {state.students.filter((s) => s.active !== false && (marksClass === 'All' || `${s.grade}${s.sec}` === marksClass)).map((s) => {
+                {state.students.filter((s) => {
+                  if (s.active === false) return false
+                  const code = `${s.grade}${s.sec}`
+                  if (isTeacherScoped && !teacherAllowedClasses.includes(code)) return false
+                  return marksClass === 'All' || code === marksClass
+                }).map((s) => {
                   const key = `${examTerm}::${marksSubject}::${s.id}`
                   const savedCell = state.subjectMarks?.[key]
                   const baseRecord = state.marks[s.id] || { score: 80, remark: '' }
@@ -464,12 +470,14 @@ export default function TeacherView({
                               <Sparkles className="h-3 w-3" /> Draft
                             </button>
                           </div>
+                          {!isTermLocked && (
                           <AttachmentPicker
                             compact
                             files={m.attachments || []}
                             onChange={(files) => updateCell({ ...m, attachments: files })}
                             label={`Attach ${marksSubject} sheet / rubric`}
                           />
+                          )}
                         </div>
                       </td>
                     </tr>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { UploadCloud, CheckCircle2, Sun, ShieldCheck, FileDown, Send, AlertTriangle, UserPlus, Sparkles, Bus } from 'lucide-react'
-import { MIGRATION_PRESETS, SAMPLE_ENTAB_CSV, parseCsvLine, csvCell, formatINR, normalizeIndianPhone, phoneDigits10 } from '../data/mockData'
+import { MIGRATION_PRESETS, SAMPLE_ENTAB_CSV, parseCsvLine, csvCell, downloadCsvUtf8, formatINR, normalizeIndianPhone, phoneDigits10 } from '../data/mockData'
 import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
 
 function downloadCsv(content, filename) {
@@ -21,7 +21,7 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
   const [blastPct, setBlastPct] = useState(0)
   const [checks, setChecks] = useState({ c1: true, c2: true, c3: false, c4: false })
   const [showAddStaff, setShowAddStaff] = useState(false)
-  const [stForm, setStForm] = useState({ name: '', role: 'TGT English', basic: '32000', hra: '12800' })
+  const [stForm, setStForm] = useState({ name: '', role: 'TGT English', basic: '32000', hra: '', bankAcc: '', ifsc: '' })
   const [staffFiles, setStaffFiles] = useState([])
   const [gateMode, setGateMode] = useState('pickup')
   const [sunlightMode, setSunlightMode] = useState(false)
@@ -213,10 +213,10 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
               <button onClick={() => setShowAddStaff(!showAddStaff)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold"><UserPlus className="h-3.5 w-3.5" /> Add Staff</button>
               <button
                 onClick={() => {
-                  const hdr = 'StaffId,Name,Role,Regime,Basic,HRA,EPF,EmployerPF,ESI,EmployerESI,PT,TDS_192,NetPay\n'
-                  const body = state.staff.map((p) => [p.id, p.name, p.role, p.regime, p.basic, p.hra, p.pf, p.employerPf ?? p.pf, p.esi, p.employerEsi ?? 0, p.pt, p.tds, p.basic + p.hra - p.pf - p.esi - p.pt - p.tds].map(csvCell).join(',')).join('\n')
-                  downloadCsv(hdr + body, `neft-advice-form24q-${state.workingDate}.csv`)
-                  onNotify('Downloaded formula-safe Bank NEFT Advice + Form 24Q CSV!')
+                  const hdr = 'StaffId,Name,Role,PAN,BankAccount,IFSC,Regime,Basic,HRA,EPF_Emp,EmployerPF,ESI_Emp,EmployerESI,PT,TDS_192,NetPay\n'
+                  const body = state.staff.map((p) => [p.id, p.name, p.role, p.pan || '', p.bankAcc || '', p.ifsc || '', p.regime, p.basic, p.hra, p.pf, p.employerPf ?? p.pf, p.esi, p.employerEsi ?? 0, p.pt, p.tds, p.basic + p.hra - p.pf - p.esi - p.pt - p.tds].map(csvCell).join(',')).join('\n')
+                  downloadCsvUtf8(hdr + body, `neft-advice-form24q-${state.workingDate}.csv`)
+                  onNotify('Downloaded formula-safe Bank NEFT Advice + Form 24Q CSV (UTF-8 BOM)!')
                 }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white"
               >
@@ -230,16 +230,17 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
                 <input value={stForm.name} onChange={(e) => setStForm({ ...stForm, name: e.target.value })} placeholder="Staff name" className="rounded border border-slate-300 bg-white px-2.5 py-1.5" />
                 <input value={stForm.role} onChange={(e) => setStForm({ ...stForm, role: e.target.value })} placeholder="Designation" className="rounded border border-slate-300 bg-white px-2.5 py-1.5" />
                 <input type="number" value={stForm.basic} onChange={(e) => setStForm({ ...stForm, basic: e.target.value })} placeholder="Basic" className="w-24 rounded border border-slate-300 bg-white px-2 py-1.5" />
-                <button onClick={() => { if (!stForm.name.trim()) return; onAddStaff({ ...stForm, attachments: staffFiles }); setStForm({ name: '', role: 'TGT English', basic: '32000', hra: '12800' }); setStaffFiles([]); setShowAddStaff(false) }} className="rounded bg-emerald-600 px-3 py-1.5 font-bold text-white">Save</button>
+                <input type="number" value={stForm.hra} onChange={(e) => setStForm({ ...stForm, hra: e.target.value })} placeholder="HRA (40% auto)" className="w-28 rounded border border-slate-300 bg-white px-2 py-1.5" />
+                <button onClick={() => { if (!stForm.name.trim()) return; onAddStaff({ ...stForm, attachments: staffFiles }); setStForm({ name: '', role: 'TGT English', basic: '32000', hra: '', bankAcc: '', ifsc: '' }); setStaffFiles([]); setShowAddStaff(false) }} className="rounded bg-emerald-600 px-3 py-1.5 font-bold text-white">Save</button>
               </div>
               <AttachmentPicker compact files={staffFiles} onChange={setStaffFiles} label="Attach TET / certificate / offer letter" />
             </div>
           )}
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200"><tr><th className="px-4 py-2">Staff</th><th className="px-4 py-2">Regime</th><th className="px-4 py-2 text-right">Basic+HRA</th><th className="px-4 py-2 text-right">EPF</th><th className="px-4 py-2 text-right">ESI</th><th className="px-4 py-2 text-right">PT</th><th className="px-4 py-2 text-right">TDS 192</th><th className="px-4 py-2 text-right">Net Pay</th></tr></thead>
+            <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200"><tr><th className="px-4 py-2">Staff</th><th className="px-4 py-2">Regime</th><th className="px-4 py-2 text-right">Basic+HRA</th><th className="px-4 py-2 text-right">EPF (E/Er)</th><th className="px-4 py-2 text-right">ESI (E/Er)</th><th className="px-4 py-2 text-right">PT</th><th className="px-4 py-2 text-right">TDS 192</th><th className="px-4 py-2 text-right">Net Pay</th></tr></thead>
             <tbody className="divide-y divide-slate-100 tabular-nums">
               {state.staff.map((p) => (
-                <tr key={p.id}><td className="px-4 py-2.5"><strong>{p.name}</strong><div className="text-[11px] text-slate-500">{p.role}</div>{p.attachments && p.attachments.length > 0 && <div className="mt-1"><AttachmentChips files={p.attachments} compact /></div>}</td><td className="px-4 py-2.5"><button onClick={() => onToggleRegime(p.id)} className="rounded bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">{p.regime} Regime</button></td><td className="px-4 py-2.5 text-right">{formatINR(p.basic + p.hra)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.pf)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.esi)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.pt)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.tds)}</td><td className="px-4 py-2.5 text-right font-bold text-emerald-700">{formatINR(p.basic + p.hra - p.pf - p.esi - p.pt - p.tds)}</td></tr>
+                <tr key={p.id}><td className="px-4 py-2.5"><strong>{p.name}</strong><div className="text-[11px] text-slate-500">{p.role} · <span className="font-mono text-[10px]">{p.ifsc || 'IFSC pending'}</span></div>{p.attachments && p.attachments.length > 0 && <div className="mt-1"><AttachmentChips files={p.attachments} compact /></div>}</td><td className="px-4 py-2.5"><button onClick={() => onToggleRegime(p.id)} className="rounded bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">{p.regime} Regime</button></td><td className="px-4 py-2.5 text-right">{formatINR(p.basic + p.hra)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.pf)} / {formatINR(p.employerPf ?? p.pf)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.esi)} / {formatINR(p.employerEsi ?? 0)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.pt)}</td><td className="px-4 py-2.5 text-right">{formatINR(p.tds)}</td><td className="px-4 py-2.5 text-right font-bold text-emerald-700">{formatINR(p.basic + p.hra - p.pf - p.esi - p.pt - p.tds)}</td></tr>
               ))}
             </tbody>
           </table>
@@ -289,7 +290,7 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
       {/* UDISE+ */}
       {tab === 'udise' && (
         <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-bold flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-emerald-600" /> UDISE+ Live Completeness & Quick Fix</h2><p className="text-xs text-slate-500">Auto-fills missing APAAR/PEN numbers live</p></div><button onClick={() => { const hdr = 'AdmNo,Student,Class,APAAR,PEN,RTE\n'; const body = state.students.filter((s) => s.active !== false).map((s) => [s.id, s.name, `${s.grade}${s.sec}`, s.apaar || 'MISSING', s.pen || 'MISSING', s.rte ? 'Y' : 'N'].map(csvCell).join(',')).join('\n'); downloadCsv(hdr + body, `udise-plus-${state.workingDate}.csv`); onNotify('Downloaded formula-safe UDISE+ column-mapped CSV!') }} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white"><FileDown className="h-3.5 w-3.5" /> 1-Click Export</button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-sm font-bold flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-emerald-600" /> UDISE+ Live Completeness & Quick Fix</h2><p className="text-xs text-slate-500">Auto-fills missing APAAR/PEN numbers live</p></div><button onClick={() => { const hdr = 'AdmNo,Student,Class,APAAR,PEN,RTE\n'; const body = state.students.filter((s) => s.active !== false).map((s) => [s.id, s.name, `${s.grade}${s.sec}`, s.apaar || 'MISSING', s.pen || 'MISSING', s.rte ? 'Y' : 'N'].map(csvCell).join(',')).join('\n'); downloadCsvUtf8(hdr + body, `udise-plus-${state.workingDate}.csv`); onNotify('Downloaded formula-safe UDISE+ column-mapped CSV (UTF-8 BOM)!') }} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3.5 py-2 text-xs font-semibold text-white"><FileDown className="h-3.5 w-3.5" /> 1-Click Export</button></div>
           <div className="space-y-3">
             {[['APAAR ID (One Nation One Student)', apaarPct, missingApaar.length], ['PEN (Permanent Education No.)', penPct, missingPen.length]].map(([label, pct, miss]) => (
               <div key={label} className="space-y-1"><div className="flex justify-between text-xs"><span className="font-semibold">{label}</span><span className="tabular-nums font-bold">{miss > 0 ? <span className="text-amber-700 mr-2"><AlertTriangle className="inline h-3 w-3" /> {miss} missing</span> : <span className="text-emerald-700 mr-2">Complete ✓</span>}{pct}%</span></div><div className="h-2.5 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full rounded-full ${pct === 100 ? 'bg-emerald-600' : 'bg-indigo-600'}`} style={{ width: `${pct}%` }} /></div></div>

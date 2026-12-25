@@ -3,7 +3,7 @@ import {
   IndianRupee, Search, CheckCircle2, FileSpreadsheet, AlertCircle, RotateCcw,
   Send, UserPlus, Download, X, Settings2, Archive, Landmark
 } from 'lucide-react'
-import { formatINR, normalizeIndianPhone, xmlEscape, csvCell, campusIdFromName } from '../data/mockData'
+import { formatINR, normalizeIndianPhone, xmlEscape, csvCell, downloadCsvUtf8, stripClassSuffix } from '../data/mockData'
 import StudentAvatar from './StudentAvatar'
 import AttachmentPicker from './AttachmentPicker'
 
@@ -32,6 +32,7 @@ export default function FinanceView({
   const [payRef, setPayRef] = useState('')
   const [payFiles, setPayFiles] = useState([])
   const [gstClass, setGstClass] = useState('exempt_999293')
+  const [selectedSkuId, setSelectedSkuId] = useState('')
   const [includeTuition, setIncludeTuition] = useState(true)
   const [includeBus, setIncludeBus] = useState(true)
   const [includeFine, setIncludeFine] = useState(true)
@@ -60,15 +61,27 @@ export default function FinanceView({
   const activeStudents = state.students.filter((s) => s.active !== false)
   const selected = activeStudents.find((s) => s.id === selectedId) || activeStudents[0]
 
+  const skus = state.storeSkus || []
+  const activeSku = skus.find((k) => k.id === selectedSkuId) || skus[0]
+
   useEffect(() => {
     if (!selected) return
-    if (gstClass === 'taxable') { setAmountInput('2950'); return }
+    if (gstClass === 'taxable') {
+      if (activeSku) {
+        const gross = Math.round((activeSku.price * (1 + Number(activeSku.gstPct || 0) / 100)) * 100) / 100
+        setAmountInput(String(gross))
+      } else {
+        setAmountInput('2950')
+      }
+      return
+    }
     if (selected.pending <= 0) { setAmountInput('0'); return }
     const total = (includeTuition ? Math.min(selected.tuition || 0, selected.pending) : 0) +
       (includeBus ? (selected.bus || 0) : 0) +
-      (includeFine ? (selected.fine || 0) : 0)
+      (includeFine ? (selected.fine || 0) : 0) +
+      (selected.bounceFeeDue || 0)
     setAmountInput(String(total > 0 ? Math.min(selected.pending, total) : selected.pending))
-  }, [selected?.id, gstClass, includeTuition, includeBus, includeFine, selected?.pending])
+  }, [selected?.id, gstClass, activeSku?.id, includeTuition, includeBus, includeFine, selected?.pending, selected?.bounceFeeDue])
 
   const filtered = activeStudents.filter((s) => {
     const q = search.trim().toLowerCase()
@@ -86,31 +99,51 @@ export default function FinanceView({
   const liveTuitionSum = validReceipts.filter((r) => r.gstClass !== 'taxable').reduce((s, r) => s + (r.tuitionAmt ?? r.amount), 0)
   const liveBusSum = validReceipts.filter((r) => r.gstClass !== 'taxable').reduce((s, r) => s + (r.busAmt || 0), 0)
   const liveFineSum = validReceipts.filter((r) => r.gstClass !== 'taxable').reduce((s, r) => s + (r.fineAmt || 0), 0)
+  const liveBounceSum = validReceipts.filter((r) => r.gstClass !== 'taxable').reduce((s, r) => s + (r.bounceAmt || 0), 0)
+  const liveAdvanceSum = validReceipts.filter((r) => r.gstClass !== 'taxable').reduce((s, r) => s + (r.advanceAmt || 0), 0)
   const liveTaxableSum = validReceipts.filter((r) => r.gstClass === 'taxable').reduce((s, r) => s + r.amount, 0)
+  const approvedWaiverSum = (state.waivers || []).filter((w) => w.status === 'approved').reduce((s, w) => s + Number(w.amount || 0), 0)
   const liveTallyRows = [
     { head: 'Tuition Fee', ledger: 'Tuition Fee Income (Exempt)', wing: `${state.brand?.schoolName || 'Trust'} A/C`, gst: 'Exempt (999293)', amount: liveTuitionSum },
     { head: 'Bus Transport', ledger: 'Transport Fee Society A/C', wing: 'Infra Society A/C', gst: 'Exempt (999294)', amount: liveBusSum },
-    { head: 'Late Fine / Bounce', ledger: 'Late Fine & Recovery Income', wing: `${state.brand?.schoolName || 'Trust'} A/C`, gst: 'Exempt (Ancillary)', amount: liveFineSum },
-    { head: 'Uniform & Books', ledger: 'Ancillary Sales Taxable', wing: 'Campus Store Co. (GSTIN)', gst: 'HSN 4901 (0%) / 6209 (5–12%)', amount: liveTaxableSum },
+    { head: 'Late Fine', ledger: 'Late Fine & Recovery Income', wing: `${state.brand?.schoolName || 'Trust'} A/C`, gst: 'Exempt (Ancillary)', amount: liveFineSum },
+    ...(liveBounceSum > 0 ? [{ head: 'Bounce Fee Recovery', ledger: 'Student Receivable Clearing', wing: `${state.brand?.schoolName || 'Trust'} A/C`, gst: 'Clears BNC- Accrual', amount: liveBounceSum }] : []),
+    ...(liveAdvanceSum > 0 ? [{ head: 'Advance Fee (Excess)', ledger: 'Advance Fee Liability', wing: 'Current Liability', gst: 'Unearned Revenue', amount: liveAdvanceSum }] : []),
+    { head: 'Uniform & Books', ledger: 'Ancillary Sales (Itemized HSN)', wing: 'Campus Store Co. (GSTIN)', gst: 'HSN 4901 (0%) / 6205 (5%) / 4820 (12%)', amount: liveTaxableSum },
   ]
-  const tallyGrandTotal = liveTuitionSum + liveBusSum + liveFineSum + liveTaxableSum
+  const tallyGrandTotal = liveTuitionSum + liveBusSum + liveFineSum + liveBounceSum + liveAdvanceSum + liveTaxableSum
   const tallyVariance = Math.round((daybookTotal - tallyGrandTotal) * 100) / 100
 
   const handleCollect = () => {
+    if (!selected) return
+    // Guard against keyboard Enter bypass on RTE Quota students!
+    if (selected.rte && gstClass !== 'taxable') {
+      onNotify('Blocked: RTE Sec. 12(1)(c) students cannot be billed exempt tuition fees.')
+      return
+    }
     const amt = Number(amountInput)
     if (!amt || amt <= 0) return
-    // Indian school accounting priority: Fine -> Tuition (Education Trust A/C) -> Bus (Infra Society A/C)
+    // Indian school accounting priority: Bounce Receivable -> Fine -> Tuition (Trust A/C) -> Bus (Society A/C) -> Advance Fee Liability
     let rem = amt
+    let bounceAmt = 0
     let fineAmt = 0
     let tuitionAmt = 0
     let busAmt = 0
-    if (gstClass !== 'taxable') {
+    let advanceAmt = 0
+    let lineItems = null
+    if (gstClass === 'taxable' && activeSku) {
+      const rate = Number(activeSku.gstPct || 0)
+      const baseAmt = Math.round((amt / (1 + rate / 100)) * 100) / 100
+      const gstAmt = Math.round((amt - baseAmt) * 100) / 100
+      lineItems = [{ code: activeSku.code, name: activeSku.name, hsn: activeSku.hsn, gstPct: rate, baseAmt, gstAmt, totalAmt: amt }]
+    } else if (gstClass !== 'taxable') {
+      bounceAmt = Math.min(rem, selected.bounceFeeDue || 0); rem -= bounceAmt
       if (includeFine) { fineAmt = Math.min(rem, selected.fine || 0); rem -= fineAmt }
       if (includeTuition) { tuitionAmt = Math.min(rem, selected.tuition || 0); rem -= tuitionAmt }
       if (includeBus) { busAmt = Math.min(rem, selected.bus || 0); rem -= busAmt }
-      if (rem > 0) tuitionAmt += rem // any advance/unallocated credits Tuition ledger
+      if (rem > 0) advanceAmt = Math.round(rem * 100) / 100 // Real Current Liability — NEVER prematurely booked as Tuition Income!
     }
-    onCollectFee({ studentId: selected.id, studentName: selected.name, amount: amt, fineAmt, tuitionAmt, busAmt, mode, ref: payRef.trim(), gstClass, attachments: payFiles })
+    onCollectFee({ studentId: selected.id, studentName: selected.name, amount: amt, bounceAmt, fineAmt, tuitionAmt, busAmt, advanceAmt, lineItems, mode, ref: payRef.trim(), gstClass, attachments: payFiles })
     setPayRef('')
     setPayFiles([])
   }
@@ -125,16 +158,32 @@ export default function FinanceView({
     const vouchers = state.receipts.flatMap((r) => {
       const isTax = r.gstClass === 'taxable'
       const cObj = (state.campusMaster || []).find((c) => c.id === r.campus)
+      const cTag = cObj?.short || 'Pune'
       const bankLedger = xmlEscape(
         r.mode === 'Cash'
-          ? (isTax ? 'Cash-in-Hand Store Drawer' : 'Cash-in-Hand Trust Counter')
+          ? (isTax ? `Cash-in-Hand Store Drawer (${cTag})` : `Cash-in-Hand Trust Counter (${cTag})`)
           : (isTax ? (cObj?.storeBank || 'Store GSTIN Current A/C') : (cObj?.trustBank || 'Trust Current A/C'))
       )
-      const gstRate = isTax ? 0.18 : 0
-      const baseTax = Math.round((r.amount / (1 + gstRate)) * 100) / 100
-      const halfGst = Math.round(((r.amount - baseTax) / 2) * 100) / 100
-      const otherHalfGst = Math.round((r.amount - baseTax - halfGst) * 100) / 100
-      const party = xmlEscape(r.studentName)
+      // Itemized SKU tax lines (0% books HSN 4901, 5% apparel, 12% notebooks — NO flat 18%!)
+      const items = isTax
+        ? (r.lineItems?.length ? r.lineItems : [{ name: 'Store Sale', hsn: '4901', gstPct: 0, baseAmt: r.amount, gstAmt: 0, totalAmt: r.amount }])
+        : []
+      const buildTaxLegs = (sign) => {
+        const legs = []
+        items.forEach((it) => {
+          const base = Number(it.baseAmt || 0)
+          const half = Math.round((Number(it.gstAmt || 0) / 2) * 100) / 100
+          const other = Math.round((Number(it.gstAmt || 0) - half) * 100) / 100
+          const label = it.gstPct === 0 ? `Store Books Exempt (HSN ${it.hsn})` : `Store Sales ${it.gstPct}% GST (HSN ${it.hsn})`
+          legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${xmlEscape(label)}</LEDGERNAME><ISDEEMEDPOSITIVE>${sign < 0 ? 'Yes' : 'No'}</ISDEEMEDPOSITIVE><AMOUNT>${sign < 0 ? '-' : ''}${fmt(base)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+          if (half > 0) legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output CGST (${it.gstPct / 2}%)</LEDGERNAME><ISDEEMEDPOSITIVE>${sign < 0 ? 'Yes' : 'No'}</ISDEEMEDPOSITIVE><AMOUNT>${sign < 0 ? '-' : ''}${fmt(half)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+          if (other > 0) legs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output SGST (${it.gstPct / 2}%)</LEDGERNAME><ISDEEMEDPOSITIVE>${sign < 0 ? 'Yes' : 'No'}</ISDEEMEDPOSITIVE><AMOUNT>${sign < 0 ? '-' : ''}${fmt(other)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        })
+        return legs
+      }
+      // Unified canonical Tally student ledger name across Receipts, Credit Notes & BNC-
+      const canonicalName = stripClassSuffix(r.allocations?.[0]?.studentName || r.studentName)
+      const party = xmlEscape(canonicalName)
       const narr = xmlEscape(`${r.mode} ${r.ref || ''}`.trim())
       const rcptNo = xmlEscape(r.receiptNo)
       const safeDate = xmlEscape(String(r.date || '').replace(/-/g, ''))
@@ -142,16 +191,18 @@ export default function FinanceView({
       // 1. Always emit the original Receipt voucher (never drop it on bounce/cancel!)
       const origLegs = [`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${bankLedger}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(r.amount)}</AMOUNT></ALLLEDGERENTRIES.LIST>`]
       if (isTax) {
-        origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Ancillary Sales Taxable (GSTIN arm)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(baseTax)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-        origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output CGST</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(halfGst)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-        origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output SGST</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(otherHalfGst)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        origLegs.push(...buildTaxLegs(+1))
       } else {
-        const t = r.tuitionAmt ?? r.amount
+        const t = r.tuitionAmt ?? 0
         const b = r.busAmt || 0
         const f = r.fineAmt || 0
+        const bn = r.bounceAmt || 0
+        const adv = r.advanceAmt || 0
         if (t > 0) origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Tuition Fee Income (Exempt 999293)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(t)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
         if (b > 0) origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Transport Fee Society A/C (Exempt 999294)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(b)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
         if (f > 0) origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Late Fine &amp; Recovery Income</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(f)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        if (bn > 0) origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${party}</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(bn)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+        if (adv > 0) origLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Advance Fee Liability (Current Liability)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(adv)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
       }
       const out = [
         `  <TALLYMESSAGE><VOUCHER VCHTYPE="Receipt" ACTION="Create">\n    <DATE>${safeDate}</DATE>\n    <VOUCHERNUMBER>${rcptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${party}</PARTYLEDGERNAME>\n    <NARRATION>${narr}</NARRATION>\n${origLegs.join('\n')}\n  </VOUCHER></TALLYMESSAGE>`,
@@ -160,32 +211,33 @@ export default function FinanceView({
       // 2. If bounced/cancelled, emit balanced reversal Journal on reversedDate reversing EXACT sub-heads (+ ₹500 bounce fee if bounced)
       if (r.bounced || r.cancelled) {
         const revDate = xmlEscape(String(r.reversedDate || state.workingDate).replace(/-/g, ''))
-        const primaryParty = xmlEscape(r.allocations?.[0]?.studentName || r.studentName)
         const revLegs = []
         if (isTax) {
-          revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Ancillary Sales Taxable (GSTIN arm)</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(baseTax)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-          revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output CGST</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(halfGst)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
-          revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Output SGST</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(otherHalfGst)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+          revLegs.push(...buildTaxLegs(-1))
         } else {
-          const t = r.tuitionAmt ?? r.amount
+          const t = r.tuitionAmt ?? 0
           const b = r.busAmt || 0
           const f = r.fineAmt || 0
+          const bn = r.bounceAmt || 0
+          const adv = r.advanceAmt || 0
           if (t > 0) revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Tuition Fee Income (Exempt 999293)</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(t)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
           if (b > 0) revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Transport Fee Society A/C (Exempt 999294)</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(b)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
           if (f > 0) revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Late Fine &amp; Recovery Income</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(f)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+          if (bn > 0) revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${party}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(bn)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
+          if (adv > 0) revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Advance Fee Liability (Current Liability)</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(adv)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
         }
         revLegs.push(`      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${bankLedger}</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(r.amount)}</AMOUNT></ALLLEDGERENTRIES.LIST>`)
         out.push(`  <TALLYMESSAGE><VOUCHER VCHTYPE="Journal" ACTION="Create">\n    <DATE>${revDate}</DATE>\n    <VOUCHERNUMBER>REV-${rcptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${party}</PARTYLEDGERNAME>\n    <NARRATION>${xmlEscape(`REVERSAL (${r.bounced ? 'Cheque Bounced' : 'Cancelled'}) of ${r.receiptNo}`)}</NARRATION>\n${revLegs.join('\n')}\n  </VOUCHER></TALLYMESSAGE>`)
         if (r.bounced) {
-          out.push(`  <TALLYMESSAGE><VOUCHER VCHTYPE="Journal" ACTION="Create">\n    <DATE>${revDate}</DATE>\n    <VOUCHERNUMBER>BNC-${rcptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${primaryParty}</PARTYLEDGERNAME>\n    <NARRATION>${xmlEscape(`Accrued cheque bounce charge on ${r.receiptNo}`)}</NARRATION>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${primaryParty} (Receivable)</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Cheque Bounce Recovery Income (Accrual)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\n  </VOUCHER></TALLYMESSAGE>`)
+          out.push(`  <TALLYMESSAGE><VOUCHER VCHTYPE="Journal" ACTION="Create">\n    <DATE>${revDate}</DATE>\n    <VOUCHERNUMBER>BNC-${rcptNo}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${party}</PARTYLEDGERNAME>\n    <NARRATION>${xmlEscape(`Accrued cheque bounce charge on ${r.receiptNo}`)}</NARRATION>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${party}</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Cheque Bounce Recovery Income (Accrual)</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>500.00</AMOUNT></ALLLEDGERENTRIES.LIST>\n  </VOUCHER></TALLYMESSAGE>`)
         }
       }
       return out
     })
-    // 3. Emit Credit Note / Journal vouchers for approved waivers
+    // 3. Emit Credit Note vouchers for approved waivers (uses approval date & unified canonical student ledger)
     const waiverVouchers = (state.waivers || []).filter((w) => w.status === 'approved').map((w) => {
-      const wDate = xmlEscape(String(state.workingDate || '').replace(/-/g, ''))
-      const wParty = xmlEscape(w.studentName)
+      const wDate = xmlEscape(String(w.approvedDate || state.workingDate).replace(/-/g, ''))
+      const wParty = xmlEscape(stripClassSuffix(w.studentName))
       return `  <TALLYMESSAGE><VOUCHER VCHTYPE="Credit Note" ACTION="Create">\n    <DATE>${wDate}</DATE>\n    <VOUCHERNUMBER>CN-${xmlEscape(w.id)}</VOUCHERNUMBER>\n    <PARTYLEDGERNAME>${wParty}</PARTYLEDGERNAME>\n    <NARRATION>${xmlEscape(`Approved waiver ${w.id}: ${w.reason}`)}</NARRATION>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>Fee Concessions &amp; Waivers Allowed</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-${fmt(w.amount)}</AMOUNT></ALLLEDGERENTRIES.LIST>\n      <ALLLEDGERENTRIES.LIST><LEDGERNAME>${wParty}</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>${fmt(w.amount)}</AMOUNT></ALLLEDGERENTRIES.LIST>\n  </VOUCHER></TALLYMESSAGE>`
     })
     const xml = `<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>Vouchers</REPORTNAME></REQUESTDESC><REQUESTDATA>\n${[...vouchers, ...waiverVouchers].join('\n')}\n</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`
@@ -196,8 +248,8 @@ export default function FinanceView({
   const handleExportDaybookCsv = () => {
     const header = 'ReceiptNo,Date,StudentId,StudentName,Mode,Reference,GSTClass,Amount,Status\n'
     const rows = state.receipts.map((r) => [r.receiptNo, r.date, r.studentId, r.studentName, r.mode, r.ref, r.gstClass, r.amount, r.bounced ? 'BOUNCED' : r.cancelled ? 'CANCELLED' : 'VALID'].map(csvCell).join(',')).join('\n')
-    downloadBlob(header + rows, `daybook-${state.workingDate}.csv`, 'text/csv')
-    onNotify('Daybook CSV downloaded (formula-safe)!')
+    downloadCsvUtf8(header + rows, `daybook-${state.workingDate}.csv`)
+    onNotify('Daybook CSV downloaded (formula-safe, UTF-8 BOM)!')
   }
 
   const handleAddStudentSubmit = (e) => {
@@ -285,8 +337,8 @@ export default function FinanceView({
               {selected.rte && <span className="rounded-full bg-sky-50 border border-sky-200 px-2.5 py-1 text-[11px] font-semibold text-sky-800">State RTE: {formatINR(selected.rteDue)}</span>}
             </div>
 
-            {/* Fee-Head Checkboxes (Installment & Split Routing!) */}
-            {gstClass !== 'taxable' && (
+            {/* Fee-Head Checkboxes (Installment & Split Routing!) OR Store SKU Picker */}
+            {gstClass !== 'taxable' ? (
               <div className="grid grid-cols-3 gap-2.5 text-xs">
                 <label className="cursor-pointer rounded-lg bg-slate-50 border border-slate-200 p-2.5 flex items-start gap-2">
                   <input type="checkbox" checked={includeTuition} onChange={() => setIncludeTuition(!includeTuition)} className="mt-0.5 accent-indigo-700" />
@@ -298,8 +350,17 @@ export default function FinanceView({
                 </label>
                 <label className="cursor-pointer rounded-lg bg-rose-50/60 border border-rose-200 p-2.5 flex items-start gap-2">
                   <input type="checkbox" checked={includeFine} onChange={() => setIncludeFine(!includeFine)} className="mt-0.5 accent-rose-700" />
-                  <div><p className="text-rose-700">Late Fine</p><p className="font-bold tabular-nums text-rose-800">{formatINR(selected.fine)}</p></div>
+                  <div><p className="text-rose-700">Late Fine{selected.bounceFeeDue > 0 ? ` + BNC` : ''}</p><p className="font-bold tabular-nums text-rose-800">{formatINR((selected.fine || 0) + (selected.bounceFeeDue || 0))}</p></div>
                 </label>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3 text-xs space-y-1.5">
+                <label className="block font-bold text-amber-900">Select Store SKU (HSN Tax Slab Applied Automatically)</label>
+                <select value={activeSku?.id || ''} onChange={(e) => setSelectedSkuId(e.target.value)} className="w-full rounded border border-amber-300 bg-white px-2.5 py-1.5 font-medium">
+                  {skus.map((k) => (
+                    <option key={k.id} value={k.id}>{k.name} · HSN {k.hsn} · {k.gstPct === 0 ? '0% Exempt' : `${k.gstPct}% GST`} ({formatINR(k.price)} base)</option>
+                  ))}
+                </select>
               </div>
             )}
 
@@ -308,7 +369,7 @@ export default function FinanceView({
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Invoice Series (GST)</label>
                 <div className="grid grid-cols-2 gap-1.5 text-xs">
                   <button onClick={() => setGstClass('exempt_999293')} className={`rounded-lg border px-2 py-2 font-semibold ${gstClass === 'exempt_999293' ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-slate-200 text-slate-600'}`}>Exempt (999293/94)</button>
-                  <button onClick={() => setGstClass('taxable')} className={`rounded-lg border px-2 py-2 font-semibold ${gstClass === 'taxable' ? 'border-amber-600 bg-amber-50 text-amber-800' : 'border-slate-200 text-slate-600'}`}>Taxable (18%)</button>
+                  <button onClick={() => setGstClass('taxable')} className={`rounded-lg border px-2 py-2 font-semibold ${gstClass === 'taxable' ? 'border-amber-600 bg-amber-50 text-amber-800' : 'border-slate-200 text-slate-600'}`}>Store (HSN GST)</button>
                 </div>
               </div>
               <div>
@@ -496,6 +557,9 @@ export default function FinanceView({
                   <tr key={m.head}><td className={`${pad} font-semibold`}>{m.head}</td><td className={`${pad} font-mono text-indigo-700`}>{m.ledger}</td><td className={pad}>{m.wing}</td><td className={pad}>{m.gst}</td><td className={`${pad} text-right tabular-nums font-bold`}>{formatINR(m.amount)}</td></tr>
                 ))}
                 <tr className="bg-slate-50 font-bold"><td className={pad} colSpan={4}>Total Balanced Credits (= Debit Bank/Cash)</td><td className={`${pad} text-right tabular-nums text-emerald-700`}>{formatINR(tallyGrandTotal)}</td></tr>
+                {approvedWaiverSum > 0 && (
+                  <tr className="bg-indigo-50/50 text-indigo-900"><td className={pad} colSpan={4}>+ Approved Waiver Credit Notes (non-cash Journal/CN vouchers included in XML)</td><td className={`${pad} text-right tabular-nums font-bold`}>{formatINR(approvedWaiverSum)}</td></tr>
+                )}
               </tbody>
             </table>
           </div>

@@ -1,5 +1,25 @@
 import React, { useRef } from 'react'
 import { Paperclip, FileText, Image as ImageIcon, FileSpreadsheet, X, Upload } from 'lucide-react'
+import { safeId } from '../data/mockData'
+
+export const MAX_ATTACH_FILES = 5
+export const MAX_ATTACH_BYTES = 5 * 1024 * 1024
+export const ALLOWED_ATTACH_EXT = /\.(pdf|doc|docx|png|jpe?g|webp|csv|xlsx)$/i
+
+export function validateAndMapFiles(fileList, existingCount = 0) {
+  const picked = Array.from(fileList || [])
+  const remaining = Math.max(0, MAX_ATTACH_FILES - existingCount)
+  return picked
+    .filter((file) => ALLOWED_ATTACH_EXT.test(file.name) && file.size > 0 && file.size <= MAX_ATTACH_BYTES)
+    .slice(0, remaining)
+    .map((file) => ({
+      id: safeId('att'),
+      name: file.name,
+      sizeKB: Math.round(file.size / 1024),
+      type: file.type || '',
+      compressed: false,
+    }))
+}
 
 function fileIcon(name = '', type = '') {
   const n = name.toLowerCase()
@@ -58,33 +78,19 @@ export default function AttachmentPicker({
 }) {
   const inputRef = useRef(null)
 
-  const MAX_FILES = 5
-  const MAX_BYTES = 5 * 1024 * 1024
-  const ALLOWED_EXT = /\.(pdf|doc|docx|png|jpe?g|webp|csv|xlsx)$/i
-
   const handleFiles = (e) => {
-    const picked = Array.from(e.target.files || [])
-    if (!picked.length) return
-    const valid = picked.filter((file) => ALLOWED_EXT.test(file.name) && file.size > 0 && file.size <= MAX_BYTES)
-    const remaining = Math.max(0, MAX_FILES - files.length)
-    const next = valid.slice(0, remaining).map((file) => ({
-      id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: file.name,
-      sizeKB: Math.round(file.size / 1024),
-      type: file.type || '',
-      compressed: false, // Server/worker compresses asynchronously before setting true
-    }))
+    const next = validateAndMapFiles(e.target.files, files.length)
     if (next.length) onChange([...files, ...next])
     e.target.value = ''
   }
 
   const addSample = () => {
-    if (files.length >= MAX_FILES) return
+    if (files.length >= MAX_ATTACH_FILES) return
     const name = sampleLabel || 'worksheet-sample.pdf'
     onChange([
       ...files,
       {
-        id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: safeId('att'),
         name,
         sizeKB: 124,
         type: name.endsWith('.jpg') || name.endsWith('.png') ? 'image/jpeg' : 'application/pdf',

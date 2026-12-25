@@ -9,9 +9,12 @@ export default function ReceiptModal({ receipt, brand, role = 'accountant', onCl
 
   const trustName = brand?.schoolName || receipt.trust || 'Vidya Education Trust'
   const isTaxable = receipt.gstClass === 'taxable'
-  const baseAmt = isTaxable ? Math.round((receipt.amount / 1.18) * 100) / 100 : receipt.amount
-  const cgstAmt = isTaxable ? Math.round(((receipt.amount - baseAmt) / 2) * 100) / 100 : 0
-  const sgstAmt = isTaxable ? Math.round((receipt.amount - baseAmt - cgstAmt) * 100) / 100 : 0
+  const isVoided = !!(receipt.bounced || receipt.cancelled)
+  const storeItems = isTaxable && receipt.lineItems?.length ? receipt.lineItems : null
+  const baseAmt = isTaxable ? (storeItems ? storeItems.reduce((s, x) => s + x.baseAmt, 0) : Math.round((receipt.amount / 1.18) * 100) / 100) : receipt.amount
+  const totalGstAmt = isTaxable ? Math.round((receipt.amount - baseAmt) * 100) / 100 : 0
+  const cgstAmt = isTaxable ? Math.round((totalGstAmt / 2) * 100) / 100 : 0
+  const sgstAmt = isTaxable ? Math.round((totalGstAmt - cgstAmt) * 100) / 100 : 0
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Fee receipt" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]" onClick={onClose}>
@@ -44,9 +47,9 @@ export default function ReceiptModal({ receipt, brand, role = 'accountant', onCl
               </h3>
               <p className="text-xs text-slate-500">{brand?.affiliation || 'Pune Main Campus (CBSE)'} · Date: {receipt.date}</p>
             </div>
-            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border ${isTaxable ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border ${isVoided ? 'bg-rose-50 text-rose-800 border-rose-300' : isTaxable ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}`}>
               <CheckCircle2 className="h-3.5 w-3.5" />
-              {isTaxable ? 'TAXABLE · 18% GST' : 'GST EXEMPT · SAC 999293/94'}
+              {isVoided ? (receipt.bounced ? 'BOUNCED / VOID' : 'CANCELLED / VOID') : isTaxable ? 'STORE · ITEMIZED HSN GST' : 'GST EXEMPT · SAC 999293/94'}
             </span>
           </div>
 
@@ -66,18 +69,29 @@ export default function ReceiptModal({ receipt, brand, role = 'accountant', onCl
               <tbody className="divide-y divide-slate-100">
                 {isTaxable ? (
                   <>
-                    <tr>
-                      <td className="px-3 py-2 text-slate-800">Uniform &amp; Books Package <span className="block text-[10px] text-amber-800">Demo composite rate · Books (HSN 4901) are 0% Exempt; apparel (6209) slabbed 5%/12%</span></td>
-                      <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(baseAmt)}</td>
-                    </tr>
-                    <tr>
-                      <td className="px-3 py-2 text-slate-600">CGST (9%)</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{formatINR(cgstAmt)}</td>
-                    </tr>
-                    <tr>
-                      <td className="px-3 py-2 text-slate-600">SGST (9%)</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{formatINR(sgstAmt)}</td>
-                    </tr>
+                    {storeItems ? storeItems.map((it, idx) => (
+                      <tr key={idx}>
+                        <td className="px-3 py-2 text-slate-800">{it.name} <span className="block text-[10px] text-slate-500">HSN {it.hsn} · {it.gstPct === 0 ? '0% Exempt (No GST)' : `${it.gstPct}% GST (CGST ${it.gstPct / 2}% + SGST ${it.gstPct / 2}%)`}</span></td>
+                        <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(it.baseAmt)}</td>
+                      </tr>
+                    )) : (
+                      <tr>
+                        <td className="px-3 py-2 text-slate-800">Uniform &amp; Books Package</td>
+                        <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(baseAmt)}</td>
+                      </tr>
+                    )}
+                    {cgstAmt > 0 && (
+                      <tr>
+                        <td className="px-3 py-2 text-slate-600">Output CGST</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatINR(cgstAmt)}</td>
+                      </tr>
+                    )}
+                    {sgstAmt > 0 && (
+                      <tr>
+                        <td className="px-3 py-2 text-slate-600">Output SGST</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{formatINR(sgstAmt)}</td>
+                      </tr>
+                    )}
                   </>
                 ) : (
                   <>
@@ -106,12 +120,24 @@ export default function ReceiptModal({ receipt, brand, role = 'accountant', onCl
                             <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(receipt.fineAmt)}</td>
                           </tr>
                         )}
+                        {Number(receipt.bounceAmt) > 0 && (
+                          <tr>
+                            <td className="px-3 py-2 text-slate-800">Cheque Bounce Fee Clearing <span className="block text-[10px] text-amber-700">→ Clears accrued BNC- receivable</span></td>
+                            <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(receipt.bounceAmt)}</td>
+                          </tr>
+                        )}
+                        {Number(receipt.advanceAmt) > 0 && (
+                          <tr>
+                            <td className="px-3 py-2 text-slate-800">Advance Fee Credit <span className="block text-[10px] text-indigo-700">→ Advance Fee Liability (Current Liability)</span></td>
+                            <td className="px-3 py-2 text-right tabular-nums font-medium">{formatINR(receipt.advanceAmt)}</td>
+                          </tr>
+                        )}
                       </>
                     )}
                   </>
                 )}
                 <tr className="bg-slate-50 font-bold text-slate-900">
-                  <td className="px-3 py-2.5">Total Paid</td>
+                  <td className="px-3 py-2.5">{isVoided ? 'Amount Reversed' : 'Total Paid'}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums text-sm">{formatINR(receipt.amount)}</td>
                 </tr>
               </tbody>

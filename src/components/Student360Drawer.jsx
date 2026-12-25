@@ -128,7 +128,7 @@ export default function Student360Drawer({ student, students = [], role = 'trust
                   <div className="flex justify-between"><span>UDISE+ Status</span><strong className={student.apaar && student.pen ? 'text-emerald-700' : 'text-amber-700'}>{student.apaar && student.pen ? 'Verified' : 'Office Pending'}</strong></div>
                 )}
               </div>
-              {student.kycFiles && Object.keys(student.kycFiles).length > 0 && (
+              {canFinance && student.kycFiles && Object.keys(student.kycFiles).length > 0 && (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Verified Onboarding KYC</p>
                   <AttachmentChips files={Object.values(student.kycFiles).filter(Boolean)} compact />

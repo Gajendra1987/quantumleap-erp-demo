@@ -4,7 +4,7 @@ import {
   Plus, Search, Calendar, Trash2, AlertTriangle, RotateCcw, Send, Paperclip
 } from 'lucide-react'
 import { CAMPUS_NAMES, normalizeIndianPhone, phoneDigits10 } from '../data/mockData'
-import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
+import AttachmentPicker, { AttachmentChips, validateAndMapFiles } from './AttachmentPicker'
 
 const ACTIVE_STAGES = ['New', 'Contacted', 'Tour Booked', 'Offered', 'Enrolled']
 const SOURCES = ['Meta Ads', 'WhatsApp CTWA', 'Walk-In QR', 'Website', 'Inbound Call', 'Parent Referral']
@@ -415,14 +415,8 @@ export default function CrmView({
                               accept=".pdf,.png,.jpg,.jpeg,.webp"
                               className="hidden"
                               onChange={(e) => {
-                                const f = e.target.files?.[0]
-                                if (!f) return
-                                onUpdateKyc(selectedLead.id, docKey, 'pending', {
-                                  id: `kyc-${Date.now()}`,
-                                  name: f.name,
-                                  sizeKB: Math.round(f.size / 1024),
-                                  type: f.type || '',
-                                })
+                                const valid = validateAndMapFiles(e.target.files, 0)
+                                if (valid[0]) onUpdateKyc(selectedLead.id, docKey, 'pending', valid[0])
                                 e.target.value = ''
                               }}
                             />

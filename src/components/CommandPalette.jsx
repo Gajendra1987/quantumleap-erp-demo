@@ -16,7 +16,7 @@ export default function CommandPalette({ open, onClose, role = 'trustee', studen
 
   if (!open || role === 'parent') return null
 
-  const allowed = ROLE_MODULES[role] || ROLE_MODULES.trustee
+  const allowed = ROLE_MODULES[role] || []
   const canFinance = allowed.includes('finance')
   const q = query.trim().toLowerCase()
   const qDigits = phoneDigits10(q)

@@ -7,7 +7,7 @@ import { formatINR, computePayrollRow, isValidPan, safeId } from '../data/mockDa
 import { ROLE_MODULES, ROLE_SETUP_WRITABLE } from './SidebarNav'
 
 export default function SetupMasterView({ state, role = 'trustee', showAllModules = false, activeTab = 'campuses', onUpdateMaster, onUpdateBusZones, onNotify }) {
-  const canWrite = showAllModules || (ROLE_SETUP_WRITABLE[role] || ROLE_SETUP_WRITABLE.trustee).includes(activeTab)
+  const canWrite = showAllModules || (ROLE_SETUP_WRITABLE[role] || []).includes(activeTab)
   // Campus form
   const [cName, setCName] = useState('')
   const [cBoard, setCBoard] = useState('CBSE')
@@ -51,8 +51,10 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
   const [stName, setStName] = useState('')
   const [stRole, setStRole] = useState('TGT Science')
   const [stBasic, setStBasic] = useState('32000')
-  const [stHra, setStHra] = useState('12800')
+  const [stHra, setStHra] = useState('')
   const [stPan, setStPan] = useState('')
+  const [stBankAcc, setStBankAcc] = useState('')
+  const [stIfsc, setStIfsc] = useState('')
 
   // Store SKU form
   const [skuCode, setSkuCode] = useState('')
@@ -210,9 +212,11 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
       {activeTab === 'classes' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           <div className="xl:col-span-7 space-y-4">
+            {canWrite && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
+                if (!canWrite) return
                 const code = `${csGrade}${csSec}`
                 const cObj = campuses.find((c) => c.name === csCampus)
                 onUpdateMaster('classSections', [
@@ -234,6 +238,7 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
               </div>
               <button type="submit" className="rounded-lg bg-indigo-700 px-4 py-2 font-bold text-white hover:bg-indigo-800">+ Add Section</button>
             </form>
+            )}
 
             <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -264,10 +269,11 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
           </div>
 
           <div className="xl:col-span-5 space-y-4">
+            {canWrite && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!sjName.trim()) return
+                if (!canWrite || !sjName.trim()) return
                 onUpdateMaster('subjectsMaster', [
                   ...subjects,
                   { id: `SUBJ-${Date.now()}`, name: sjName.trim(), code: (sjCode || sjName.slice(0, 4)).toUpperCase(), category: sjCat, maxMarks: 100 },
@@ -284,6 +290,7 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
                 <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 font-bold text-white">+ Add</button>
               </div>
             </form>
+            )}
 
             <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 text-xs">
               {subjects.map((sj) => (
@@ -293,7 +300,7 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
                     <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">{sj.code}</span>
                     <span className="ml-1.5 text-[10px] text-slate-400">{sj.category} · /{sj.maxMarks}</span>
                   </div>
-                  <button aria-label={`Remove ${sj.name}`} onClick={() => onUpdateMaster('subjectsMaster', subjects.filter((x) => x.id !== sj.id), `Removed subject ${sj.name}`)} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button>
+                  {canWrite && <button aria-label={`Remove ${sj.name}`} onClick={() => { if (window.confirm(`Remove subject "${sj.name}" from Marks Grid & Report Cards?`)) onUpdateMaster('subjectsMaster', subjects.filter((x) => x.id !== sj.id), `Removed subject ${sj.name}`) }} className="text-slate-400 hover:text-rose-700"><Trash2 className="h-3.5 w-3.5" /></button>}
                 </div>
               ))}
             </div>
@@ -305,10 +312,11 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
       {activeTab === 'fees' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           <div className="xl:col-span-8 space-y-4">
+            {canWrite && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!fhName.trim() || !Number(fhAmt)) return
+                if (!canWrite || !fhName.trim() || !Number(fhAmt)) return
                 onUpdateMaster('feeHeads', [
                   ...feeHeads,
                   { id: `FH-${Date.now()}`, name: fhName.trim(), sacHsn: fhSac, gstClass: fhGst, entity: fhEntity, amount: Number(fhAmt), freq: fhFreq },
@@ -328,6 +336,7 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
               </div>
               <button type="submit" disabled={!canWrite} className="rounded-lg bg-indigo-700 px-4 py-2 font-bold text-white disabled:opacity-40">+ Add Fee Head</button>
             </form>
+            )}
 
             <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -351,10 +360,11 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
           </div>
 
           <div className="xl:col-span-4 space-y-4">
+            {canWrite && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!zoneName.trim()) return
+                if (!canWrite || !zoneName.trim()) return
                 onUpdateBusZones({ ...busZones, [zoneName.trim()]: Number(zoneAmt) || 0 })
                 setZoneName(''); setZoneAmt('')
               }}
@@ -367,6 +377,7 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
                 <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 font-bold text-white">Save</button>
               </div>
             </form>
+            )}
 
             <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 text-xs">
               {Object.entries(busZones).map(([z, amt]) => (
@@ -400,10 +411,11 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
       {/* 4. BUS ROUTES & FLEET */}
       {activeTab === 'transport' && (
         <div className="space-y-4">
+          {canWrite && (
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (!rtId.trim() || !rtName.trim()) return
+              if (!canWrite || !rtId.trim() || !rtName.trim()) return
               onUpdateMaster('routes', [
                 ...routes,
                 { id: rtId.trim().toUpperCase(), name: rtName.trim(), driver: rtDriver || 'TBD', vehicle: rtVehicle || 'MH-12-XX-0000', seats: rtSeats, eta: 'Scheduled', fcExpiry: rtFc, status: 'Healthy', safetyAlert: false },
@@ -419,6 +431,7 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
             <input type="date" value={rtFc} onChange={(e) => setRtFc(e.target.value)} className="rounded-lg border border-slate-300 px-2.5 py-2" />
             <button type="submit" className="rounded-lg bg-indigo-700 px-3 py-2 font-bold text-white">+ Add Route</button>
           </form>
+          )}
 
           <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -445,6 +458,7 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
       {/* 5. UNIFIED STAFF & HR MASTER */}
       {activeTab === 'staff' && (
         <div className="space-y-4">
+          {canWrite && (
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -452,31 +466,35 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
               if (stPan.trim() && !isValidPan(stPan)) { onNotify && onNotify('Invalid PAN format (expected e.g. ABCDE1234F).'); return }
               const calc = computePayrollRow({ basic: stBasic, hra: stHra, regime: 'New' })
               onUpdateMaster('staff', [
-                { id: safeId('ST'), name: stName.trim(), role: stRole, regime: 'New', ...calc, pan: stPan.trim().toUpperCase() || '—' },
+                { id: safeId('ST'), name: stName.trim(), role: stRole, regime: 'New', ...calc, pan: stPan.trim().toUpperCase() || '—', bankAcc: stBankAcc.trim() || '—', ifsc: stIfsc.trim().toUpperCase() || '—' },
                 ...staff,
               ], `Added staff ${stName.trim()} (synced to Payroll!)`)
-              setStName(''); setStPan('')
+              setStName(''); setStPan(''); setStBankAcc(''); setStIfsc(''); setStHra('')
             }}
-            className="rounded-xl border border-slate-200 bg-white p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs"
+            className="rounded-xl border border-slate-200 bg-white p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs"
           >
             <input required value={stName} onChange={(e) => setStName(e.target.value)} placeholder="Staff Full Name" className="rounded-lg border border-slate-300 px-2.5 py-2" />
             <input value={stRole} onChange={(e) => setStRole(e.target.value)} placeholder="Designation" className="rounded-lg border border-slate-300 px-2.5 py-2" />
             <input type="number" value={stBasic} onChange={(e) => setStBasic(e.target.value)} placeholder="Basic (₹)" className="rounded-lg border border-slate-300 px-2.5 py-2 tabular-nums" />
-            <input type="number" value={stHra} onChange={(e) => setStHra(e.target.value)} placeholder="HRA (₹)" className="rounded-lg border border-slate-300 px-2.5 py-2 tabular-nums" />
-            <input value={stPan} onChange={(e) => setStPan(e.target.value)} placeholder="PAN (optional)" className="rounded-lg border border-slate-300 px-2.5 py-2 font-mono uppercase" />
+            <input type="number" value={stHra} onChange={(e) => setStHra(e.target.value)} placeholder="HRA (blank = 40%)" className="rounded-lg border border-slate-300 px-2.5 py-2 tabular-nums" />
+            <input value={stPan} onChange={(e) => setStPan(e.target.value)} placeholder="PAN (ABCDE1234F)" className="rounded-lg border border-slate-300 px-2.5 py-2 font-mono uppercase" />
+            <input value={stBankAcc} onChange={(e) => setStBankAcc(e.target.value)} placeholder="Bank A/C No." className="rounded-lg border border-slate-300 px-2.5 py-2 font-mono" />
+            <input value={stIfsc} onChange={(e) => setStIfsc(e.target.value)} placeholder="IFSC (HDFC0000123)" className="rounded-lg border border-slate-300 px-2.5 py-2 font-mono uppercase" />
             <button type="submit" className="rounded-lg bg-indigo-700 px-3 py-2 font-bold text-white">+ Add Staff</button>
           </form>
+          )}
 
           <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
-                <tr><th className="px-4 py-2.5">Employee</th><th className="px-4 py-2.5">Designation</th><th className="px-4 py-2.5">Regime</th><th className="px-4 py-2.5 text-right">Gross Pay</th><th className="px-4 py-2.5 text-right">EPF / ESI / PT</th><th className="px-4 py-2.5" /></tr>
+                <tr><th className="px-4 py-2.5">Employee</th><th className="px-4 py-2.5">Designation</th><th className="px-4 py-2.5">PAN / Bank IFSC</th><th className="px-4 py-2.5">Regime</th><th className="px-4 py-2.5 text-right">Gross Pay</th><th className="px-4 py-2.5 text-right">EPF / ESI / PT</th><th className="px-4 py-2.5" /></tr>
               </thead>
               <tbody className="divide-y divide-slate-100 tabular-nums">
                 {staff.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50">
                     <td className="px-4 py-2.5 font-bold text-slate-900">{p.name}<span className="block font-mono text-[10px] font-normal text-slate-400">{p.id}</span></td>
                     <td className="px-4 py-2.5">{p.role}</td>
+                    <td className="px-4 py-2.5 font-mono text-[10px] text-slate-600">{p.pan || '—'}<span className="block text-slate-400">{p.bankAcc || '—'} · {p.ifsc || '—'}</span></td>
                     <td className="px-4 py-2.5">{p.regime}</td>
                     <td className="px-4 py-2.5 text-right font-semibold">{formatINR(p.basic + p.hra)}</td>
                     <td className="px-4 py-2.5 text-right text-slate-600">{formatINR(p.pf)} / {formatINR(p.esi)} / {formatINR(p.pt)}</td>
@@ -492,10 +510,11 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
       {/* 6. STORE SKUS & HSN */}
       {activeTab === 'store' && (
         <div className="space-y-4">
+          {canWrite && (
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (!skuName.trim() || !Number(skuPrice)) return
+              if (!canWrite || !skuName.trim() || !Number(skuPrice)) return
               onUpdateMaster('storeSkus', [
                 ...skus,
                 { id: `SKU-${Date.now()}`, code: (skuCode || 'NEW-SKU').toUpperCase(), name: skuName.trim(), hsn: skuHsn, gstPct: Number(skuGst), price: Number(skuPrice), stock: Number(skuStock) || 0 },
@@ -511,6 +530,7 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
             <input required type="number" value={skuPrice} onChange={(e) => setSkuPrice(e.target.value)} placeholder="Price ₹" className="rounded-lg border border-slate-300 px-2.5 py-2 tabular-nums" />
             <button type="submit" className="rounded-lg bg-indigo-700 px-3 py-2 font-bold text-white">+ Add SKU</button>
           </form>
+          )}
 
           <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -539,10 +559,11 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
       {activeTab === 'exams' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           <div className="xl:col-span-7 space-y-4">
+            {canWrite && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!exName.trim()) return
+                if (!canWrite || !exName.trim()) return
                 onUpdateMaster('examTermsMaster', [
                   ...exams,
                   { id: `EX-${Date.now()}`, name: exName.trim(), board: exBoard, weightagePct: Number(exWt) || 0, maxMarks: 100, locked: false },
@@ -556,6 +577,7 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
               <input type="number" value={exWt} onChange={(e) => setExWt(e.target.value)} placeholder="Weight %" className="w-24 rounded-lg border border-slate-300 px-2.5 py-2 tabular-nums" />
               <button type="submit" className="rounded-lg bg-indigo-700 px-4 py-2 font-bold text-white">+ Add Term</button>
             </form>
+            )}
 
             <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
               <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 bg-slate-50 text-xs">
@@ -573,7 +595,7 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
                       <td className="px-4 py-2.5">{ex.board}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums font-bold">{ex.weightagePct}%</td>
                       <td className="px-4 py-2.5">
-                        <button onClick={() => onUpdateMaster('examTermsMaster', exams.map((x) => x.id === ex.id ? { ...x, locked: !x.locked } : x), `${ex.locked ? 'Unlocked' : 'Locked'} term ${ex.name}`)} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${ex.locked ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>
+                        <button disabled={!canWrite} onClick={() => { if (!canWrite) return; onUpdateMaster('examTermsMaster', exams.map((x) => x.id === ex.id ? { ...x, locked: !x.locked } : x), `${ex.locked ? 'Unlocked' : 'Locked'} term ${ex.name}`) }} className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold border disabled:opacity-60 ${ex.locked ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>
                           {ex.locked ? <><Lock className="h-3 w-3" /> Locked</> : <><Unlock className="h-3 w-3" /> Open</>}
                         </button>
                       </td>
@@ -604,10 +626,11 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
       {/* 8. USERS, ROLES & PERMISSIONS (RBAC) */}
       {activeTab === 'rbac' && (
         <div className="space-y-4">
+          {canWrite && (
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (!uName.trim() || !uEmail.trim()) return
+              if (!canWrite || !uName.trim() || !uEmail.trim()) return
               onUpdateMaster('usersMaster', [
                 { id: `USR-${Date.now().toString().slice(-4)}`, name: uName.trim(), email: uEmail.trim(), role: uRole, campus: uCampus, status: 'Invited', lastActive: 'Pending invite' },
                 ...users,
@@ -622,6 +645,7 @@ export default function SetupMasterView({ state, role = 'trustee', showAllModule
             <select value={uCampus} onChange={(e) => setUCampus(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-2"><option>All Campuses</option>{campuses.map((c) => <option key={c.id}>{c.name}</option>)}</select>
             <button type="submit" className="rounded-lg bg-indigo-700 px-3 py-2 font-bold text-white">+ Invite User</button>
           </form>
+          )}
 
           <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
             <table className="w-full text-left text-xs">
