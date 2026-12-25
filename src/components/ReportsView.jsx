@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect } from 'react'
 import { FileSpreadsheet, Download, Award, Send, CheckCircle2, Cloud, Printer, BarChart3, Users, IndianRupee, ShieldCheck, Landmark, Clock, MessageSquare, Sparkles } from 'lucide-react'
 import { computeStudentSubjects, STUDENT_KPI_META } from '../data/mockData'
 import StudentAvatar, { draftAiRemark } from './StudentAvatar'
@@ -13,8 +13,8 @@ function downloadCsv(content, filename) {
   URL.revokeObjectURL(url)
 }
 
-export default function ReportsView({ state, density, onOpenHpc, onOpenStudent360, onPublishTerm, onUpdateMark, onNotify }) {
-  const [tab, setTab] = useState('marksheets')
+export default function ReportsView({ state, initialTab, density, onOpenHpc, onOpenStudent360, onPublishTerm, onUpdateMark, onNotify }) {
+  const tab = initialTab || 'marksheets'
   const [board, setBoard] = useState('CBSE')
   const [term, setTerm] = useState('Half-Yearly')
   const [classFilter, setClassFilter] = useState('All')
@@ -146,12 +146,8 @@ export default function ReportsView({ state, density, onOpenHpc, onOpenStudent36
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Reports & Marksheets</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">{tab === 'library' ? 'Report Library (8 Exports)' : 'Marksheet Register'}</h1>
           <p className="text-xs text-slate-500">Bulk CBSE/ICSE/IB marksheets, NEP 2020 HPC PDFs & statutory export library</p>
-        </div>
-        <div className="flex gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
-          <button onClick={() => setTab('marksheets')} className={`rounded-md px-3 py-1.5 font-semibold transition ${tab === 'marksheets' ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>Marksheet Register</button>
-          <button onClick={() => setTab('library')} className={`rounded-md px-3 py-1.5 font-semibold transition ${tab === 'library' ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>Report Library (8)</button>
         </div>
       </div>
 

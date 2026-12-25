@@ -1,10 +1,11 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Smartphone, Bus, CheckCircle2, IndianRupee, ShieldCheck, Calendar, FileText, Globe, Send, X } from 'lucide-react'
 import { formatINR } from '../data/mockData'
 import { FormattedText } from './RichTextEditor'
 import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
 
-export default function ParentView({ state, onPaySiblings, onAckCircular, onSubmitLeave, onBookPtm, onUpdateConsent, onOpenHpc, onOpenReceipt }) {
+export default function ParentView({ state, initialTab = 'home', onPaySiblings, onAckCircular, onSubmitLeave, onBookPtm, onUpdateConsent, onOpenHpc, onOpenReceipt }) {
+  const section = initialTab || 'home'
   const [phoneFrame, setPhoneFrame] = useState(true)
   const [activeSibling, setActiveSibling] = useState('ADM-101')
   const [payScope, setPayScope] = useState('combined')
@@ -37,7 +38,8 @@ export default function ParentView({ state, onPaySiblings, onAckCircular, onSubm
         <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 border border-slate-200 px-2.5 py-1 text-[10px] font-semibold text-slate-600" title="Phase 3 multi-language ready"><Globe className="h-3 w-3" /> EN</span>
       </div>
 
-      {/* 1-Tap UPI Checkout */}
+      {/* 1-Tap UPI Checkout (Home & Fees) */}
+      {section === 'home' && (
       <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-700 to-indigo-900 p-4 text-white shadow-sm">
         <div className="flex items-start justify-between">
           <div>
@@ -72,8 +74,10 @@ export default function ParentView({ state, onPaySiblings, onAckCircular, onSubm
           </div>
         )}
       </div>
+      )}
 
-      {/* Live GPS Bus Card with Route Progress */}
+      {/* Live GPS Bus Card with Route Progress (Home & Marks/Bus) */}
+      {(section === 'home' || section === 'reports') && (
       <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
@@ -95,8 +99,10 @@ export default function ParentView({ state, onPaySiblings, onAckCircular, onSubm
           </div>
         </div>
       </div>
+      )}
 
-      {/* Live Published Marksheets (Synced from Reports & Marksheets!) */}
+      {/* Live Published Marksheets (Marks & Bus GPS) */}
+      {(section === 'home' || section === 'reports') && (
       <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-3 space-y-2">
         <div className="flex items-center justify-between">
           <p className="text-[11px] font-bold text-indigo-950">Published Marksheets & HPCs</p>
@@ -119,8 +125,10 @@ export default function ParentView({ state, onPaySiblings, onAckCircular, onSubm
           })}
         </div>
       </div>
+      )}
 
       {/* Diary & Circulars */}
+      {(section === 'home' || section === 'diary') && (
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
         <p className="text-xs font-bold text-slate-900">Diary & Circulars ({current?.name.split(' ')[0]})</p>
         {state.diary.map((d) => {
@@ -140,8 +148,10 @@ export default function ParentView({ state, onPaySiblings, onAckCircular, onSubm
           )
         })}
       </div>
+      )}
 
       {/* Leave Request with Dates & Proof Attachment */}
+      {(section === 'diary') && (
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
         <p className="text-xs font-bold text-slate-900">Apply Leave (syncs to Teacher screen)</p>
         <div className="grid grid-cols-2 gap-1.5 text-[11px]">
@@ -163,6 +173,7 @@ export default function ParentView({ state, onPaySiblings, onAckCircular, onSubm
           </button>
         </div>
       </div>
+      )}
 
       {/* PTM + HPC Report Card + Receipts */}
       <div className="grid grid-cols-3 gap-2 text-xs">

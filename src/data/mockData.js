@@ -332,6 +332,28 @@ export const DEMO_INITIAL_STATE = {
   nudgedBuckets: [],
   tallySyncedAt: null,
   crmOnlyMode: false,
+  campusTargets: [
+    { id: 'pune', name: 'Pune Main (CBSE)', targetFeeCr: 7.4, surplusGoal: 18500, seatTarget: 1250 },
+    { id: 'jaipur', name: 'Jaipur North (ICSE)', targetFeeCr: 5.1, surplusGoal: 14200, seatTarget: 920 },
+    { id: 'indore', name: 'Indore West (CBSE)', targetFeeCr: 3.3, surplusGoal: 11800, seatTarget: 680 },
+  ],
+  capexRequests: [
+    { id: 'CPX-101', title: 'Solar Rooftop 40 kW Phase-2', campus: 'Pune Main', amount: 1850000, requestedBy: 'Campus Admin', rationale: 'Cuts monthly electricity bill by ₹1.1L/mo; 17-month payback.', status: 'pending', attachments: [] },
+    { id: 'CPX-102', title: '12 Interactive Smart Panels (Grade 6–8)', campus: 'Jaipur North', amount: 1420000, requestedBy: 'Principal', rationale: 'Required for NEP 2020 experiential classrooms before April admission tours.', status: 'pending', attachments: [] },
+  ],
+  observations: [
+    { id: 'OBS-1', teacherId: 'TK-3', teacherName: 'Mr. Sandeep Joshi', cls: '7A · Physics', rating: 'Good', note: 'Strong conceptual questioning during force lab; tighten exit-ticket recap in final 5 min.', ts: '22 Dec 2026', attachments: [] },
+  ],
+  principalActions: [
+    { id: 'ACT-1', title: 'Renew Bus R-02 Fitness Certificate (FC)', owner: 'Transport Head', due: '2026-12-28', priority: 'High', done: false },
+    { id: 'ACT-2', title: 'Publish Half-Yearly CBSE HPC Marksheets', owner: 'Exam Cell', due: '2026-12-29', priority: 'Medium', done: false },
+    { id: 'ACT-3', title: 'Complete 3 remaining UDISE+ APAAR/PEN fixes', owner: 'Office Clerk', due: '2026-12-30', priority: 'Low', done: true },
+  ],
+  calendarEvents: [
+    { id: 'CAL-1', date: '2026-12-26', title: 'Term-1 PTM (Grades 1–10)', type: 'PTM', scope: 'All Campuses' },
+    { id: 'CAL-2', date: '2027-01-01', title: 'Winter Break Re-opening', type: 'Notice', scope: 'All Campuses' },
+    { id: 'CAL-3', date: '2027-01-26', title: 'Republic Day Flag Hoisting', type: 'Holiday', scope: 'All Campuses' },
+  ],
   auditLogs: [
     { id: 'AL-1', ts: 'Today, 02:15 PM', actor: 'P. Nair (Accountant)', action: 'Collected ₹16,000 (UPI) for Meera Patel (#QL-26-4021)' },
     { id: 'AL-2', ts: 'Today, 01:42 PM', actor: 'S. Deshmukh (Clerk)', action: 'Requested ₹1,500 fine waiver for Rohan Gupta (WV-201)' },

@@ -18,12 +18,14 @@ function downloadBlob(content, filename, type) {
 }
 
 export default function FinanceView({
-  state, initialTab, focusedStudentId, density,
+  state, initialTab, onChangeTab, focusedStudentId, density,
   onCollectFee, onAddStudent, onUpdateStudent, onArchiveStudent,
   onRequestWaiver, onToggleBounce, onCancelReceipt, onUpdateFeeConfig,
   onCreateRteClaim, onOpenStudent360, onOpenReceipt, onTallySync, onNotify
 }) {
-  const [tab, setTab] = useState(initialTab || 'counter')
+  const [localTab, setLocalTab] = useState(initialTab || 'counter')
+  const tab = initialTab || localTab
+  const setTab = (t) => { setLocalTab(t); if (onChangeTab) onChangeTab(t) }
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState(focusedStudentId || state.students[0]?.id)
   const [mode, setMode] = useState('UPI')
@@ -48,7 +50,6 @@ export default function FinanceView({
   const amountRef = useRef(null)
 
   useEffect(() => { setCfg(state.feeConfig) }, [state.feeConfig])
-  useEffect(() => { if (initialTab) setTab(initialTab) }, [initialTab])
   useEffect(() => { if (focusedStudentId) { setSelectedId(focusedStudentId); setSearch(''); setTab('counter') } }, [focusedStudentId])
   useEffect(() => { if (tab === 'counter') setTimeout(() => searchRef.current?.focus(), 40) }, [tab])
 
@@ -162,7 +163,16 @@ export default function FinanceView({
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Finance, Students & Tally Sync</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">
+            {{
+              counter: 'Fee Counter',
+              students: 'Student Master Directory',
+              dues: 'Dues & RTE Claims',
+              daybook: 'Daybook Ledger',
+              tally: 'Balanced Tally Prime XML',
+              config: 'Fee Policy & Rules',
+            }[tab] || 'Finance, Students & Tally Sync'}
+          </h1>
           <p className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
             <span>Working Date: <strong>{state.workingDate}</strong></span>
             <kbd className="rounded border border-slate-300 bg-white px-1 font-mono text-[10px]">F2</kbd>
@@ -172,11 +182,6 @@ export default function FinanceView({
             <kbd className="rounded border border-slate-300 bg-white px-1 font-mono text-[10px]">F9</kbd>
             <span>Daybook</span>
           </p>
-        </div>
-        <div className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
-          {[['counter', 'Fee Counter'], ['students', 'Student Master'], ['dues', 'Dues & RTE Claims'], ['daybook', 'Daybook'], ['tally', 'Tally XML'], ['config', 'Fee Rules']].map(([k, label]) => (
-            <button key={k} onClick={() => setTab(k)} className={`rounded-md px-2.5 py-1.5 font-medium transition ${tab === k ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>
-          ))}
         </div>
       </div>
 

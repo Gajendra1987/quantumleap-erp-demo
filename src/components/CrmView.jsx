@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import {
   Clock, CheckCircle2, ArrowRight, FileCheck, MessageCircle, X, Layers,
   Plus, Search, Calendar, Trash2, AlertTriangle, RotateCcw, Send, Paperclip
@@ -14,6 +14,7 @@ const LOST_REASONS = ['Fee too high', 'Distance / Transport', 'Board preference'
 
 export default function CrmView({
   state,
+  initialTab,
   onAddLead,
   onAdvanceLead,
   onScheduleTour,
@@ -26,7 +27,7 @@ export default function CrmView({
   onToggleCrmOnly,
 }) {
   const [selectedLeadId, setSelectedLeadId] = useState(null)
-  const [view, setView] = useState('kanban')
+  const view = initialTab || 'kanban'
   const [search, setSearch] = useState('')
   const [campusFilter, setCampusFilter] = useState('All')
   const [onlyOverdue, setOnlyOverdue] = useState(false)
@@ -110,11 +111,6 @@ export default function CrmView({
           >
             <Layers className="h-3.5 w-3.5" /> {state.crmOnlyMode ? 'Wedge Mode: ON' : 'Wedge Mode'}
           </button>
-          <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
-            <button onClick={() => setView('kanban')} className={`rounded px-2.5 py-1 font-medium ${view === 'kanban' ? 'bg-indigo-700 text-white' : 'text-slate-600'}`}>Board</button>
-            <button onClick={() => setView('table')} className={`rounded px-2.5 py-1 font-medium ${view === 'table' ? 'bg-indigo-700 text-white' : 'text-slate-600'}`}>Table</button>
-            <button onClick={() => setView('lost')} className={`rounded px-2.5 py-1 font-medium ${view === 'lost' ? 'bg-rose-700 text-white' : 'text-slate-600'}`}>Lost ({lostLeads.length})</button>
-          </div>
         </div>
       </div>
 

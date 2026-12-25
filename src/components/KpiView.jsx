@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { TrendingUp, TrendingDown, ShieldCheck, GraduationCap, Users, MessageCircle, Award, FileText } from 'lucide-react'
 import { STUDENT_KPI_META, TEACHER_KPI_DATA } from '../data/mockData'
 import StudentAvatar from './StudentAvatar'
@@ -27,8 +27,8 @@ const HORIZONS = [
   { id: 'long', label: 'Long-Term', sub: '1–3 Years · Outcomes' },
 ]
 
-export default function KpiView({ state, density, onOpenStudent360, onOpenHpc, onSendCheckIn, onAssignMentor, onOpenTeacherSelf }) {
-  const [entity, setEntity] = useState('students')
+export default function KpiView({ state, initialTab, density, onOpenStudent360, onOpenHpc, onSendCheckIn, onAssignMentor, onOpenTeacherSelf }) {
+  const entity = initialTab || 'students'
   const [horizon, setHorizon] = useState('medium')
   const [tierFilter, setTierFilter] = useState('All')
   const pad = density === 'compact' ? 'py-2 px-2.5 text-xs' : 'py-3 px-3.5 text-sm'
@@ -66,15 +66,11 @@ export default function KpiView({ state, density, onOpenStudent360, onOpenHpc, o
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Student & Teacher KPI Hub</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">{entity === 'teachers' ? 'Teacher KPI Hub' : 'Student KPI Hub'}</h1>
           <p className="text-xs text-slate-500">3-Horizon performance architecture — leading execution, term trajectory & multi-year value-add</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
-            <button onClick={() => setEntity('students')} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold ${entity === 'students' ? 'bg-indigo-700 text-white' : 'text-slate-600'}`}><GraduationCap className="h-3.5 w-3.5" /> Students</button>
-            <button onClick={() => setEntity('teachers')} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold ${entity === 'teachers' ? 'bg-indigo-700 text-white' : 'text-slate-600'}`}><Users className="h-3.5 w-3.5" /> Teachers</button>
-          </div>
           {onOpenTeacherSelf && (
             <button onClick={onOpenTeacherSelf} className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100">
               Preview Teacher Self-View →

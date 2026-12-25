@@ -14,7 +14,7 @@ function downloadCsv(content, filename) {
 }
 
 export default function OpsView({ state, initialTab, onImportStudents, onAddStaff, onToggleRegime, onAddVisitor, onReleaseGatePass, onToggleBusAlert, onFixUdise, onOpenStudent360, onNotify }) {
-  const [tab, setTab] = useState(initialTab || 'migration')
+  const tab = initialTab || 'migration'
   const [preset, setPreset] = useState('Entab')
   const [parsedRows, setParsedRows] = useState([])
   const [siblingPairsCount, setSiblingPairsCount] = useState(0)
@@ -32,7 +32,6 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
   const [visitorPurpose, setVisitorPurpose] = useState('')
   const [visitorFiles, setVisitorFiles] = useState([])
 
-  useEffect(() => { if (initialTab) setTab(initialTab) }, [initialTab])
   const allChecked = Object.values(checks).every(Boolean)
 
   const parseCsvText = (text, label) => {
@@ -87,13 +86,16 @@ export default function OpsView({ state, initialTab, onImportStudents, onAddStaf
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Onboarding Studio & Campus Ops</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">
+            {{
+              migration: '48-Hour Migration Studio',
+              transport: 'Transport & Fleet Safety',
+              payroll: 'Indian Statutory Payroll',
+              gate: 'OTP Gate Pass & Visitors',
+              udise: 'UDISE+ Live Completeness',
+            }[tab] || 'Onboarding Studio & Campus Ops'}
+          </h1>
           <p className="text-xs text-slate-500">1-Click Sample CSV · Transport Fleet Safety · Payroll · Visitor + OTP Gate · UDISE+</p>
-        </div>
-        <div className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
-          {[['migration', '48-Hr Migration'], ['transport', 'Fleet Safety'], ['payroll', 'Payroll'], ['gate', 'Gate Pass'], ['udise', 'UDISE+']].map(([k, label]) => (
-            <button key={k} onClick={() => setTab(k)} className={`rounded-md px-3 py-1.5 font-medium transition ${tab === k ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>
-          ))}
         </div>
       </div>
 

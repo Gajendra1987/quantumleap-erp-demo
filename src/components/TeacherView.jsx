@@ -7,14 +7,16 @@ import RichTextEditor, { FormattedText } from './RichTextEditor'
 import AttachmentPicker, { AttachmentChips } from './AttachmentPicker'
 
 export default function TeacherView({
-  state, initialTab,
+  state, initialTab, onChangeTab,
   onToggleAttendance, onMarkAllPresent, onSubmitAttendance,
   onAddDiary, onApproveLeave, onDeclineLeave,
   onUpdateMark, onAddAbsenceSub, onAssignSub,
   onOpenStudent360, onOpenHpc, onSendCheckIn, onToggleGoal, onAddCustomGoal,
   onNotify
 }) {
-  const [tab, setTab] = useState(initialTab || 'attendance')
+  const [localTab, setLocalTab] = useState(initialTab || 'attendance')
+  const tab = initialTab || localTab
+  const setTab = (t) => { setLocalTab(t); if (onChangeTab) onChangeTab(t) }
   const [classFilter, setClassFilter] = useState('7A')
   const [attFilter, setAttFilter] = useState('All')
   const [activeTeacherId, setActiveTeacherId] = useState('TK-1')
@@ -35,8 +37,6 @@ export default function TeacherView({
   const [newAbsentPeriod, setNewAbsentPeriod] = useState('Period 3')
   const [newAbsentGrade, setNewAbsentGrade] = useState('3B')
 
-  useEffect(() => { if (initialTab) setTab(initialTab) }, [initialTab])
-
   const classStudents = state.students.filter((s) => s.active !== false && (classFilter === 'All' || `${s.grade}${s.sec}` === classFilter))
   const absentCount = classStudents.filter((s) => s.status === 'A').length
   const leaveCount = classStudents.filter((s) => s.status === 'L').length
@@ -54,25 +54,20 @@ export default function TeacherView({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Teacher & Academic Portal</h1>
-          <p className="text-xs text-slate-500">10-sec offline attendance · Quiet Hours · Marks & NEP HPC · Auto-Substitution</p>
-        </div>
-        <div className="flex flex-wrap gap-1 rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
-          {[
-            ['attendance', '10-Sec Attendance'],
-            ['diary', 'Diary & Leaves'],
-            ['marks', 'Marks & NEP HPC'],
-            ['timetable', 'Timetable'],
-            ['subs', 'Auto-Substitution'],
-            ['my-kpi', 'My KPIs'],
-            ['class-kpi', 'My Classes KPIs'],
-          ].map(([k, label]) => (
-            <button key={k} onClick={() => setTab(k)} className={`rounded-md px-3 py-1.5 font-medium transition ${tab === k ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-              {label}
-            </button>
-          ))}
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">
+            {{
+              attendance: '10-Sec Attendance',
+              diary: 'Diary & Leave Requests',
+              marks: 'Marks Grid & NEP 2020 HPC',
+              timetable: 'Weekly Period Timetable',
+              subs: 'Auto-Substitution',
+              'my-kpi': 'My KPIs & Trend Coaching',
+              'class-kpi': 'My Classes Student KPIs',
+            }[tab] || 'Teacher & Academic Portal'}
+          </h1>
+          <p className="text-xs text-slate-500">Academics · Switch sub-views from the collapsible left navigation</p>
         </div>
       </div>
 

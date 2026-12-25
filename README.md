@@ -1,4 +1,4 @@
-# QuantumLeap — Zero-Training Indian K-12 School OS (Client-Ready Demo · v6.2)
+# QuantumLeap — Zero-Training Indian K-12 School OS (Client-Ready Demo · v6.3)
 
 **Live Demo:** https://gajendra1987.github.io/quantumleap-erp-demo/
 
@@ -43,6 +43,7 @@ npm run build
 8. **Reports, KPIs & White-Label:** Click **Brand** in the header to re-theme the entire OS live, then explore **Reports & Marksheets** and **KPI Hub** across all 3 time horizons.
 
 ## Release History
+- **`v6.3-collapsible-nav-exec-write`** — Replaced all horizontal tab bars with a modern collapsible hierarchical left navigation rail (`SidebarNav.jsx`, icon-only collapse + mobile drawer + workspace breadcrumbs; top dark role-switcher preserved) across all 9 modules; added real write/data-entry workflows for **Trustee** (*Board Governance*: editable annual campus targets, Capex register & approvals, Chairman directive composer) and **Principal** (*School Circulars* broadcast, *Classroom Walkthrough Notes*, *Campus Action Items* & *Academic Calendar*)
 - **`v6.2-rich-attachments`** — Zero-XSS rich-text formatted editor (`Bold`, `Italic`, `Heading`, bullet & numbered lists, live `Preview`) in **Academics → Post Homework / Circular** rendered safely across Teacher Diary & Parent App; reusable file attachment picker (`<AttachmentPicker>` / `<AttachmentChips>`) rolled out across Homework, Marks & NEP HPC, Parent Leave, Finance Fee Counter & Receipts, Waiver Request/Reject, Admissions CRM (Enquiry, Paperless KYC uploads, Call Notes), and Campus Ops (Gate Pass, Visitor Check-In, Staff Onboarding)
 - **`v6.1-toddle-ux`** — Toddle-inspired academic UX polish: pastel initials avatars, two-tier grouped gradebook headers + inline remark bubbles, `< Prev / Next >` student steppers inside `Student 360°` & `HPC Marksheet`, AI `Draft Remark` generator with evidence badges, contextual filter pills & warm empty states
 - **`v6.0-final-demo`** — Client-ready polish pass: zero white-label leaks, reversal/bounce sub-balance fixes, dynamic campus-scoped Aging & Cash-Flow charts, Publish-to-Parent live loop, Bus Route progress bar, Weekly Timetable, full Marks Grid, IB MYP framing, live Gate/Receipt WA logs, real Payroll/UDISE+ CSV exports & Phase 2–3 Roadmap modal

@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
-  LayoutDashboard, IndianRupee, BookOpen, Smartphone, Users, Rocket,
   Search, RotateCcw, Sparkles, SlidersHorizontal, X, CheckCircle2, Calendar,
-  MessageCircle, ShieldCheck, FileSpreadsheet, TrendingUp, Palette
+  MessageCircle, Palette, Menu, ChevronRight
 } from 'lucide-react'
 import { DEMO_INITIAL_STATE, PERSONAS, formatINR } from './data/mockData'
 import { DEFAULT_BRAND, applyBrandTheme } from './data/brandTheme'
+import SidebarNav, { NAV_TREE, getModuleMeta } from './components/SidebarNav'
 import CommandPalette from './components/CommandPalette'
 import ReceiptModal from './components/ReceiptModal'
 import Student360Drawer from './components/Student360Drawer'
@@ -24,18 +24,6 @@ import KpiView from './components/KpiView'
 
 const STORAGE_KEY = 'quantumleap_demo_state_v5'
 
-const NAV_ITEMS = [
-  { id: 'trustee', label: 'Command Center', icon: LayoutDashboard },
-  { id: 'principal', label: 'Principal Pulse', icon: ShieldCheck },
-  { id: 'kpis', label: 'KPI Hub', icon: TrendingUp },
-  { id: 'reports', label: 'Reports & Marksheets', icon: FileSpreadsheet },
-  { id: 'finance', label: 'Fees & Tally', icon: IndianRupee },
-  { id: 'teacher', label: 'Academics', icon: BookOpen },
-  { id: 'parent', label: 'Parent App', icon: Smartphone },
-  { id: 'crm', label: 'Admissions CRM', icon: Users },
-  { id: 'ops', label: 'Onboarding & Ops', icon: Rocket },
-]
-
 const nowLabel = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
 
 export default function App() {
@@ -52,7 +40,9 @@ export default function App() {
 
   const [personaId, setPersonaId] = useState('trustee')
   const [activeModule, setActiveModule] = useState('trustee')
-  const [subTab, setSubTab] = useState(null)
+  const [subTab, setSubTab] = useState('overview')
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [focusedStudentId, setFocusedStudentId] = useState(null)
   const [student360, setStudent360] = useState(null)
   const [hpcCtx, setHpcCtx] = useState(null) // { student, board, term }
@@ -112,11 +102,15 @@ export default function App() {
   }, [notify])
 
   const switchPersona = (p) => {
-    setPersonaId(p.id); setActiveModule(p.module); setSubTab(null); setDensity(p.defaultDensity)
+    const modMeta = NAV_TREE.find((n) => n.id === p.module)
+    setPersonaId(p.id); setActiveModule(p.module); setSubTab(modMeta?.defaultTab || null); setDensity(p.defaultDensity)
     notify(`Viewing as ${p.label} — ${p.desc}`)
   }
 
-  const navigate = (mod, tab = null) => { setActiveModule(mod); setSubTab(tab) }
+  const navigate = (mod, tab = null) => {
+    const modMeta = NAV_TREE.find((n) => n.id === mod)
+    setActiveModule(mod); setSubTab(tab || modMeta?.defaultTab || null)
+  }
   const openHpc = (student, board = 'CBSE', term = 'Half-Yearly') => setHpcCtx({ student, board, term })
 
   const handleCollectFee = ({ studentId, studentName, amount, fineAmt, tuitionAmt, busAmt, mode, ref, gstClass, attachments }) => {
@@ -267,7 +261,7 @@ export default function App() {
     notify(`${lead.childName} enrolled as ${newAdm}! Welcome Kit queued in WA Outbox.`)
   }
 
-  const visibleNav = state.crmOnlyMode ? NAV_ITEMS.filter((n) => n.id === 'crm') : NAV_ITEMS
+  const crumb = getModuleMeta(activeModule, subTab)
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -292,6 +286,13 @@ export default function App() {
       <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto max-w-[1440px] px-4 py-2.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
+            <button
+              aria-label="Open menu"
+              onClick={() => setMobileNavOpen(true)}
+              className="md:hidden rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
             <div className="h-8 w-8 rounded-lg shadow-xs flex items-center justify-center text-xs font-bold text-white" style={{ backgroundColor: brand.primary }}>
               {brand.crest || 'QL'}
             </div>
@@ -336,47 +337,63 @@ export default function App() {
         </div>
       )}
 
-      <div className="mx-auto w-full max-w-[1440px] flex-1 flex flex-col md:flex-row">
-        <aside className="no-print md:w-52 shrink-0 border-b md:border-b-0 md:border-r border-slate-200 bg-white p-2.5 flex md:flex-col gap-1 overflow-x-auto">
-          {visibleNav.map((n) => {
-            const Icon = n.icon; const active = activeModule === n.id
-            return (
-              <button key={n.id} onClick={() => { setActiveModule(n.id); setSubTab(null) }} className={`flex items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition ${active ? 'bg-indigo-50 text-indigo-800 border border-indigo-100' : 'text-slate-600 hover:bg-slate-50'}`}>
-                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-indigo-700' : 'text-slate-400'}`} /> {n.label}
-              </button>
-            )
-          })}
-          <div className="hidden md:block mt-auto pt-4 border-t border-slate-100 px-2 text-[10px] text-slate-400 space-y-1.5">
-            <p className="font-semibold text-slate-500">QuantumLeap v6.2 · Demo</p>
-            <p>Rich Editor · Attachments · KPIs</p>
-            <button onClick={() => setShowRoadmap(true)} className="font-semibold text-indigo-700 hover:underline text-left">Phase 2–3 Roadmap →</button>
-          </div>
-        </aside>
+      <div className="mx-auto w-full max-w-[1440px] flex-1 flex flex-row">
+        <SidebarNav
+          activeModule={activeModule}
+          activeTab={subTab}
+          collapsed={sidebarCollapsed}
+          mobileOpen={mobileNavOpen}
+          crmOnlyMode={state.crmOnlyMode}
+          onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+          onCloseMobile={() => setMobileNavOpen(false)}
+          onSelect={(mod, tab) => navigate(mod, tab)}
+          onOpenRoadmap={() => setShowRoadmap(true)}
+        />
 
-        <main className="flex-1 p-4 md:p-6 min-w-0">
+        <main className="flex-1 p-4 md:p-6 min-w-0 space-y-4">
+          {/* Compact Workspace Breadcrumb */}
+          <div className="no-print flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+            <span>{crumb.module.label}</span>
+            {crumb.tab && (
+              <>
+                <ChevronRight className="h-3 w-3 text-slate-300" />
+                <span className="text-indigo-800">{crumb.tab.label}</span>
+              </>
+            )}
+          </div>
+
           {activeModule === 'trustee' && (
             <TrusteeView
-              state={state} density={density}
+              state={state} activeTab={subTab || 'overview'} density={density}
               onApproveWaiver={(id) => { setState((p) => ({ ...p, waivers: p.waivers.map((w) => w.id === id ? { ...w, status: 'approved' } : w), auditLogs: withAudit(p, 'Trustee', `Approved waiver ${id}`) })); notify(`Waiver ${id} approved!`) }}
               onRejectWaiver={(id, note, attachments = []) => { setState((p) => ({ ...p, waivers: p.waivers.map((w) => w.id === id ? { ...w, status: 'rejected', decisionNote: note, decisionAttachments: attachments } : w), auditLogs: withAudit(p, 'Trustee', `Rejected waiver ${id}: ${note}${attachments.length ? ` (${attachments.length} attachment)` : ''}`) })); notify(`Waiver ${id} rejected.`) }}
               onNudgeBucket={(bucket, count) => { setState((p) => ({ ...p, nudgedBuckets: [...p.nudgedBuckets, bucket], auditLogs: withAudit(p, 'Trustee', `Sent WA nudge batch (${count} families, ${bucket}d)`), waOutbox: withWa(p, `${count} families (${bucket}d bucket)`, 'fee_reminder_upi', 'WA Utility ₹0.12', `🔔 Friendly reminder: Pending school fee due. Tap here to pay via UPI in 15s.`) })); notify(`Queued ${count} WA reminders — check WA Outbox!`) }}
               onOpenStudent360={setStudent360}
+              onUpdateCampusTargets={(campusTargets) => { setState((p) => ({ ...p, campusTargets, auditLogs: withAudit(p, 'Trustee', 'Updated AY 2026–27 annual campus budget & seat targets') })); notify('Board campus targets saved & logged!') }}
+              onAddCapex={(c) => { setState((p) => ({ ...p, capexRequests: [{ id: `CPX-${103 + (p.capexRequests?.length || 0)}`, ...c, requestedBy: 'Trustee', status: 'pending' }, ...(p.capexRequests || [])], auditLogs: withAudit(p, 'Trustee', `Logged Capex proposal: ${c.title} (${formatINR(c.amount)})`) })); notify('Capex proposal added to Board register!') }}
+              onDecideCapex={(id, status) => { setState((p) => ({ ...p, capexRequests: (p.capexRequests || []).map((x) => x.id === id ? { ...x, status } : x), auditLogs: withAudit(p, 'Trustee', `${status === 'approved' ? 'Sanctioned' : 'Rejected'} Capex ${id}`) })); notify(`Capex ${id} ${status}!`) }}
+              onPostDirective={({ title, body, attachments = [] }) => { setState((p) => ({ ...p, diary: [{ id: `DIR-${Date.now()}`, subject: 'Board Directive', title, body, attachments, consentRequired: false, meta: `Trust Board · Just now`, ack: 1, total: 42 }, ...p.diary], auditLogs: withAudit(p, 'Chairman / Trustee', `Issued Board Directive: ${title}`), waOutbox: withWa(p, 'All Principals & Parents', 'board_directive', 'WA Utility ₹0.12', `🏛️ Trust Directive: ${title}`) })); notify('Board directive published live to Diary & WA Outbox!') }}
               onNotify={(msg) => { setState((p) => ({ ...p, waOutbox: withWa(p, 'Managing Trustee', 'daily_executive_digest', 'WA Utility ₹0.12', `📊 Daily Trust Pulse (${p.workingDate}): ${p.brand?.schoolName || 'Trust'} summary sent.`) })); notify(msg) }}
             />
           )}
 
           {activeModule === 'principal' && (
             <PrincipalView
-              state={state}
+              state={state} activeTab={subTab || 'pulse'}
               onNavigate={navigate}
               onApproveWaiver={(id) => { setState((p) => ({ ...p, waivers: p.waivers.map((w) => w.id === id ? { ...w, status: 'approved' } : w), auditLogs: withAudit(p, 'Principal', `Approved waiver ${id}`) })); notify(`Waiver ${id} approved!`) }}
               onApproveLeave={(id) => { const lv = state.leaves.find((l) => l.id === id); setState((p) => ({ ...p, leaves: p.leaves.map((l) => l.id === id ? { ...l, status: 'approved' } : l), students: lv ? p.students.map((s) => s.id === lv.studentId ? { ...s, status: 'L', leaveNote: lv.reason } : s) : p.students })); notify('Leave approved & synced!') }}
+              onPostCircular={({ audience, title, body, attachments = [], consentRequired }) => { setState((p) => ({ ...p, diary: [{ id: `CIR-${Date.now()}`, subject: `Circular · ${audience}`, title, body, attachments, consentRequired, meta: `Principal's Office · Just now`, ack: 1, total: 42 }, ...p.diary], auditLogs: withAudit(p, 'Principal', `Broadcast circular to ${audience}: ${title}`), waOutbox: withWa(p, audience, 'school_circular', 'Push → WA ₹0.12', `📢 ${brand.schoolName}: ${title}`) })); notify(`Circular broadcast live to ${audience}!`) }}
+              onAddObservation={(obs) => { setState((p) => ({ ...p, observations: [{ id: `OBS-${Date.now()}`, ...obs, ts: p.workingDate }, ...(p.observations || [])], auditLogs: withAudit(p, 'Principal', `Logged walkthrough note for ${obs.teacherName} (${obs.rating})`), waOutbox: withWa(p, obs.teacherName, 'walkthrough_feedback', 'Push ₹0.00', `📝 Classroom walkthrough note added (${obs.cls}) — tagged ${obs.rating}.`) })); notify(`Walkthrough saved for ${obs.teacherName}!`) }}
+              onAddAction={(a) => { setState((p) => ({ ...p, principalActions: [{ id: `ACT-${Date.now()}`, ...a, done: false }, ...(p.principalActions || [])], auditLogs: withAudit(p, 'Principal', `Assigned action to ${a.owner}: ${a.title}`) })); notify(`Assigned action to ${a.owner}!`) }}
+              onToggleAction={(id) => setState((p) => ({ ...p, principalActions: (p.principalActions || []).map((a) => a.id === id ? { ...a, done: !a.done } : a) }))}
+              onAddCalendarEvent={(ev) => { setState((p) => ({ ...p, calendarEvents: [{ id: `CAL-${Date.now()}`, ...ev }, ...(p.calendarEvents || [])].sort((a, b) => a.date.localeCompare(b.date)), auditLogs: withAudit(p, 'Principal', `Added calendar ${ev.type}: ${ev.title} (${ev.date})`) })); notify(`Added ${ev.title} to Academic Calendar!`) }}
             />
           )}
 
           {activeModule === 'kpis' && (
             <KpiView
-              state={state} density={density}
+              state={state} initialTab={subTab || 'students'} density={density}
               onOpenTeacherSelf={() => navigate('teacher', 'my-kpi')}
               onOpenStudent360={setStudent360}
               onOpenHpc={(s, board = 'CBSE', term = 'Half-Yearly') => openHpc(s, board, term)}
@@ -401,7 +418,7 @@ export default function App() {
 
           {activeModule === 'reports' && (
             <ReportsView
-              state={state} density={density}
+              state={state} initialTab={subTab || 'marksheets'} density={density}
               onOpenHpc={openHpc}
               onOpenStudent360={setStudent360}
               onUpdateMark={(sid, val) => setState((p) => ({ ...p, marks: { ...p.marks, [sid]: val } }))}
@@ -420,7 +437,7 @@ export default function App() {
 
           {activeModule === 'finance' && (
             <FinanceView
-              state={state} initialTab={subTab} focusedStudentId={focusedStudentId} density={density}
+              state={state} initialTab={subTab || 'counter'} onChangeTab={setSubTab} focusedStudentId={focusedStudentId} density={density}
               onCollectFee={handleCollectFee}
               onAddStudent={handleAddStudent}
               onUpdateStudent={(id, patch) => { setState((p) => ({ ...p, students: p.students.map((s) => s.id === id ? { ...s, ...patch } : s) })); notify(`Updated ${id}.`) }}
@@ -439,7 +456,7 @@ export default function App() {
 
           {activeModule === 'teacher' && (
             <TeacherView
-              state={state} initialTab={subTab}
+              state={state} initialTab={subTab || 'attendance'} onChangeTab={setSubTab}
               onToggleAttendance={(id, status) => setState((p) => ({ ...p, students: p.students.map((s) => (s.id === id ? { ...s, status } : s)) }))}
               onMarkAllPresent={(cls) => { setState((p) => ({ ...p, students: p.students.map((s) => (cls === 'All' || `${s.grade}${s.sec}` === cls ? { ...s, status: 'P' } : s)) })); notify(`Marked ${cls} all Present!`) }}
               onSubmitAttendance={(absentCount, cls) => { setState((p) => ({ ...p, auditLogs: withAudit(p, 'Teacher', `Submitted ${cls} attendance (${absentCount} absent)`), waOutbox: absentCount > 0 ? withWa(p, `${absentCount} absent student parent(s)`, 'attendance_absent_alert', 'Push → WA ₹0.12', `📋 Attendance Alert (${cls}): Child marked Absent for Period 1 on ${p.workingDate}.`) : p.waOutbox })); notify(absentCount > 0 ? `Saved ${cls}! ${absentCount} parent alerts queued.` : `Saved ${cls}! 100% present.`) }}
@@ -486,7 +503,7 @@ export default function App() {
 
           {activeModule === 'parent' && (
             <ParentView
-              state={state}
+              state={state} initialTab={subTab || 'home'}
               onPaySiblings={handlePaySiblings}
               onAckCircular={(id) => { setState((p) => ({ ...p, circularsAck: { ...p.circularsAck, [id]: true } })); notify('Circular acknowledged!') }}
               onSubmitLeave={(student, reason, dates, attachments = []) => { setState((p) => ({ ...p, leaves: [{ id: `LV-${Date.now()}`, studentId: student.id, studentName: `${student.name} (${student.grade}${student.sec})`, dates, reason, attachments, status: 'pending' }, ...p.leaves], auditLogs: withAudit(p, 'Parent', `Applied leave for ${student.name}${attachments.length ? ` (${attachments.length} attachment)` : ''}`) })); notify('Leave sent to Class Teacher!') }}
@@ -499,7 +516,7 @@ export default function App() {
 
           {activeModule === 'crm' && (
             <CrmView
-              state={state}
+              state={state} initialTab={subTab || 'kanban'}
               onAddLead={handleAddLead}
               onAdvanceLead={(id) => { const st = ['New', 'Contacted', 'Tour Booked', 'Offered', 'Enrolled']; setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === id ? { ...l, stage: st[Math.min(4, st.indexOf(l.stage) + 1)], slaOverdue: false } : l) })) }}
               onScheduleTour={(leadId, slot) => { setState((p) => ({ ...p, leads: p.leads.map((l) => l.id === leadId ? { ...l, stage: 'Tour Booked', tourSlot: slot, slaOverdue: false, notes: [{ ts: `Today ${nowLabel()}`, text: `Tour scheduled: ${slot}` }, ...(l.notes || [])] } : l), auditLogs: withAudit(p, 'Counsellor', `Booked tour ${leadId} (${slot})`) })); notify(`Tour booked for ${slot}!`) }}
@@ -562,7 +579,7 @@ export default function App() {
       </div>
 
       <footer className="no-print border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-400">
-        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v6.2 Client-Ready Demo · Synthetic data stored locally; production enforces Postgres RLS & DPDP Act 2023 compliance · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
+        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v6.3 Client-Ready Demo · Synthetic data stored locally; production enforces Postgres RLS & DPDP Act 2023 compliance · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
       </footer>
 
       {showDateModal && (
