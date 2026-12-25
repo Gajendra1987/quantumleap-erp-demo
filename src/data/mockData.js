@@ -218,16 +218,20 @@ export const INITIAL_RTE_CLAIMS = [
 // Single-source academic marksheet generator (guarantees consistency across Marksheet Register & Printable HPC!)
 export const TERM_MULTIPLIERS = { 'PT-1': 0.94, 'Half-Yearly': 1.0, 'Pre-Board': 0.98, 'Annual': 1.03 }
 
-export function computeStudentSubjects(student, markObj, board = 'CBSE', term = 'Half-Yearly') {
-  const baseMath = markObj?.score ?? 85
+export function computeStudentSubjects(student, markObj, board = 'CBSE', term = 'Half-Yearly', subjectMarks = {}) {
+  const baseMath = markObj?.score ?? 80
   const mult = TERM_MULTIPLIERS[term] ?? 1.0
   const seed = (student?.id || 'ADM-101').split('').reduce((a, c) => a + c.charCodeAt(0), 0)
   const clamp = (v) => Math.min(99, Math.max(45, Math.round(v)))
-  const math = clamp(baseMath * mult)
-  const sci = clamp((baseMath + ((seed + 1) % 9) - 4) * mult)
-  const eng = clamp((baseMath + ((seed + 3) % 11) - 4) * mult)
-  const sst = clamp((baseMath + ((seed + 5) % 11) - 6) * mult)
-  const lang = clamp((baseMath + ((seed + 7) % 9) - 3) * mult)
+  const override = (subj) => {
+    const rec = subjectMarks?.[`${term}::${subj}::${student?.id}`]
+    return rec && typeof rec.score === 'number' ? rec.score : null
+  }
+  const math = override('Mathematics') ?? clamp(baseMath * mult)
+  const sci = override('Science') ?? clamp((baseMath + ((seed + 1) % 9) - 4) * mult)
+  const eng = override('English') ?? clamp((baseMath + ((seed + 3) % 11) - 4) * mult)
+  const sst = override('Social Studies') ?? clamp((baseMath + ((seed + 5) % 11) - 6) * mult)
+  const lang = override('2nd Language') ?? clamp((baseMath + ((seed + 7) % 9) - 3) * mult)
   const gradeOf = (n) => {
     if (board === 'IB') return n >= 90 ? '7' : n >= 82 ? '6' : n >= 74 ? '5' : n >= 64 ? '4' : '3'
     if (board === 'ICSE') return n >= 90 ? 'A+' : n >= 80 ? 'A' : n >= 70 ? 'B+' : n >= 60 ? 'B' : 'C'

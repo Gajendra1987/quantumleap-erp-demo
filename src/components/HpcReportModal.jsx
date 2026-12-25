@@ -3,7 +3,7 @@ import { X, Printer, Award, CheckCircle2, ChevronLeft, ChevronRight, Sparkles } 
 import { computeStudentSubjects, STUDENT_KPI_META } from '../data/mockData'
 import StudentAvatar, { draftAiRemark } from './StudentAvatar'
 
-export default function HpcReportModal({ student, students = [], role = 'principal', onSelectStudent, onUpdateMark, mark, brand, initialBoard = 'CBSE', initialTerm = 'Half-Yearly', onClose, onNotify }) {
+export default function HpcReportModal({ student, students = [], role = 'principal', onSelectStudent, onUpdateMark, mark, subjectMarks = {}, brand, initialBoard = 'CBSE', initialTerm = 'Half-Yearly', onClose, onNotify }) {
   const isParent = role === 'parent'
   const [board, setBoard] = useState(initialBoard)
   const [term, setTerm] = useState(initialTerm)
@@ -20,7 +20,7 @@ export default function HpcReportModal({ student, students = [], role = 'princip
   const nextStudent = canStep ? activeList[(curIdx + 1) % activeList.length] : null
   const kpiMeta = STUDENT_KPI_META[student.id]
 
-  const { subjects, totalMarks, maxMarks, pct, overallGrade, status } = computeStudentSubjects(student, mark, board, term)
+  const { subjects, totalMarks, maxMarks, pct, overallGrade, status } = computeStudentSubjects(student, mark, board, term, subjectMarks)
   const schoolName = brand?.schoolName || 'Vidya Education Trust'
   const affiliation = brand?.affiliation || 'CBSE #1130482 · Pune'
   const isIB = board === 'IB'

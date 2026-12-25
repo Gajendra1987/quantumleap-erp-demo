@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { WifiOff, Wifi, CheckCircle2, Moon, Send, Clock, UserCheck, BookOpen, Plus, Sparkles } from 'lucide-react'
-import { SUB_CANDIDATES, STUDENT_KPI_META } from '../data/mockData'
+import { SUB_CANDIDATES, STUDENT_KPI_META, computeStudentSubjects } from '../data/mockData'
 import TeacherKpiPanel from './TeacherKpiPanel'
 import StudentAvatar, { draftAiRemark } from './StudentAvatar'
 import RichTextEditor, { FormattedText } from './RichTextEditor'
@@ -10,7 +10,7 @@ export default function TeacherView({
   state, initialTab, onChangeTab,
   onToggleAttendance, onMarkAllPresent, onSubmitAttendance,
   onAddDiary, onApproveLeave, onDeclineLeave,
-  onUpdateMark, onAddAbsenceSub, onAssignSub,
+  onUpdateMark, onUpdateSubjectMark, onAddAbsenceSub, onAssignSub,
   onOpenStudent360, onOpenHpc, onSendCheckIn, onToggleGoal, onAddCustomGoal,
   onNotify
 }) {
@@ -33,6 +33,7 @@ export default function TeacherView({
   const [diaryConsent, setDiaryConsent] = useState(false)
 
   const [examTerm, setExamTerm] = useState('Half-Yearly')
+  const [marksSubject, setMarksSubject] = useState('Mathematics')
   const [marksClass, setMarksClass] = useState('All')
   const [ttClass, setTtClass] = useState('7A')
   const [newAbsentTeacher, setNewAbsentTeacher] = useState('')
@@ -352,30 +353,57 @@ export default function TeacherView({
       {/* MARKS & NEP HPC */}
       {tab === 'marks' && (
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-          <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
+          <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">Marks Grid & NEP 2020 HPC Remarks</h2>
-                <p className="text-[11px] text-slate-500">Edit scores & qualitative remarks inline</p>
+                <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  Marks Grid &amp; NEP 2020 HPC Remarks
+                  <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-800">{examTerm} · {marksSubject}</span>
+                </h2>
+                <p className="text-[11px] text-slate-500">Pick Subject, Term &amp; Class — edits sync live with Marksheet Register &amp; printable HPC</p>
               </div>
-              <select value={examTerm} onChange={(e) => setExamTerm(e.target.value)} className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold">
-                <option>Periodic Test 1</option><option>Half-Yearly</option><option>Annual Exam</option>
+              <select aria-label="Select exam term" value={examTerm} onChange={(e) => setExamTerm(e.target.value)} className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold">
+                <option>PT-1</option><option>Half-Yearly</option><option>Pre-Board</option><option>Annual</option>
               </select>
-              <select value={marksClass} onChange={(e) => setMarksClass(e.target.value)} className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold">
+              <select aria-label="Select subject" value={marksSubject} onChange={(e) => setMarksSubject(e.target.value)} className="rounded border border-indigo-300 bg-indigo-50/70 px-2.5 py-1.5 text-xs font-bold text-indigo-900">
+                {['Mathematics', 'Science', 'English', 'Social Studies', '2nd Language'].map((sub) => (
+                  <option key={sub} value={sub}>{sub}</option>
+                ))}
+              </select>
+              <select aria-label="Filter class" value={marksClass} onChange={(e) => setMarksClass(e.target.value)} className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold">
                 <option value="All">All Classes</option><option value="7A">Grade 7A</option><option value="3B">Grade 3B</option>
               </select>
             </div>
-            <button onClick={() => onNotify(`${examTerm} report cards queued for overnight Cloudflare R2 pre-render!`)} className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-800">Lock & Pre-Render PDFs</button>
+            <button onClick={() => onNotify(`${examTerm} · ${marksSubject} marks locked & queued for PDF pre-render!`)} className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-800">Lock &amp; Pre-Render PDFs</button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                <tr><th className="px-4 py-2">Student</th><th className="px-4 py-2">Class</th><th className="px-4 py-2">Score (/100)</th><th className="px-4 py-2">Grade</th><th className="px-4 py-2">NEP 360° Holistic Remark (Editable)</th></tr>
+                <tr>
+                  <th className="px-4 py-2">Student</th>
+                  <th className="px-4 py-2">Class</th>
+                  <th className="px-4 py-2">{marksSubject} (/100)</th>
+                  <th className="px-4 py-2">Grade</th>
+                  <th className="px-4 py-2">NEP 360° Remark ({marksSubject})</th>
+                </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {state.students.filter((s) => s.active !== false && (marksClass === 'All' || `${s.grade}${s.sec}` === marksClass)).map((s) => {
-                  const m = state.marks[s.id] || { score: 80, remark: '' }
+                  const key = `${examTerm}::${marksSubject}::${s.id}`
+                  const savedCell = state.subjectMarks?.[key]
+                  const baseRecord = state.marks[s.id] || { score: 80, remark: '' }
+                  const computed = computeStudentSubjects(s, baseRecord, 'CBSE', examTerm, state.subjectMarks)
+                  const subjEntry = computed.subjects.find((x) => x.name === marksSubject)
+                  const m = savedCell || {
+                    score: examTerm === 'Half-Yearly' && marksSubject === 'Mathematics' ? baseRecord.score : (subjEntry?.total ?? baseRecord.score),
+                    remark: examTerm === 'Half-Yearly' && marksSubject === 'Mathematics' ? (baseRecord.remark || '') : '',
+                    attachments: examTerm === 'Half-Yearly' && marksSubject === 'Mathematics' ? (baseRecord.attachments || []) : [],
+                  }
                   const g = m.score >= 91 ? 'A1' : m.score >= 81 ? 'A2' : m.score >= 71 ? 'B1' : m.score >= 61 ? 'B2' : m.score >= 51 ? 'C1' : 'C2'
+                  const updateCell = (next) => {
+                    if (onUpdateSubjectMark) onUpdateSubjectMark(examTerm, marksSubject, s.id, next)
+                    else onUpdateMark(s.id, next)
+                  }
                   return (
                     <tr key={s.id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-2">
@@ -385,18 +413,18 @@ export default function TeacherView({
                         </div>
                       </td>
                       <td className="px-4 py-2 text-slate-500">{s.grade}{s.sec}</td>
-                      <td className="px-4 py-2"><input type="number" min={0} max={100} value={m.score} onChange={(e) => onUpdateMark(s.id, { ...m, score: Math.min(100, Math.max(0, Number(e.target.value))) })} className="w-20 rounded border border-slate-300 px-2 py-1 font-bold tabular-nums" /></td>
+                      <td className="px-4 py-2"><input type="number" min={0} max={100} value={m.score} onChange={(e) => updateCell({ ...m, score: Math.min(100, Math.max(0, Number(e.target.value))) })} className="w-20 rounded border border-slate-300 px-2 py-1 font-bold tabular-nums" /></td>
                       <td className="px-4 py-2 font-bold text-indigo-700">{g}</td>
                       <td className="px-4 py-2">
                         <div className="space-y-1.5">
                           <div className="flex items-center gap-1.5">
-                            <textarea rows={2} value={m.remark} onChange={(e) => onUpdateMark(s.id, { ...m, remark: e.target.value })} className="flex-1 min-w-[220px] rounded border border-slate-200 px-2.5 py-1 text-slate-700 focus:border-indigo-500 outline-none" />
+                            <textarea rows={2} placeholder={`Add ${marksSubject} observation / feedback...`} value={m.remark} onChange={(e) => updateCell({ ...m, remark: e.target.value })} className="flex-1 min-w-[220px] rounded border border-slate-200 px-2.5 py-1 text-slate-700 focus:border-indigo-500 outline-none" />
                             <button
-                              title="AI Draft holistic remark from score & attendance"
+                              title={`AI Draft ${marksSubject} remark from score & attendance`}
                               onClick={() => {
                                 const d = draftAiRemark(s, m, STUDENT_KPI_META[s.id])
-                                onUpdateMark(s.id, { ...m, remark: d.text })
-                                onNotify(`AI drafted remark (${d.evidence})`)
+                                updateCell({ ...m, remark: d.text })
+                                onNotify(`AI drafted ${marksSubject} remark (${d.evidence})`)
                               }}
                               className="inline-flex items-center gap-1 shrink-0 rounded-md bg-indigo-50 border border-indigo-200 px-2 py-1 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
                             >
@@ -406,8 +434,8 @@ export default function TeacherView({
                           <AttachmentPicker
                             compact
                             files={m.attachments || []}
-                            onChange={(files) => onUpdateMark(s.id, { ...m, attachments: files })}
-                            label="Attach sheet / rubric"
+                            onChange={(files) => updateCell({ ...m, attachments: files })}
+                            label={`Attach ${marksSubject} sheet / rubric`}
                           />
                         </div>
                       </td>

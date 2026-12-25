@@ -492,6 +492,11 @@ export default function App() {
               onOpenHpc={openHpc}
               onOpenStudent360={setStudent360}
               onUpdateMark={(sid, val) => setState((p) => ({ ...p, marks: { ...p.marks, [sid]: val } }))}
+              onUpdateSubjectMark={(term, subject, sid, val) => setState((p) => ({
+                ...p,
+                subjectMarks: { ...(p.subjectMarks || {}), [`${term}::${subject}::${sid}`]: val },
+                ...(term === 'Half-Yearly' && subject === 'Mathematics' ? { marks: { ...p.marks, [sid]: val } } : {}),
+              }))}
               onPublishTerm={(termKey, count) => {
                 setState((p) => ({
                   ...p,
@@ -534,6 +539,11 @@ export default function App() {
               onApproveLeave={(id) => { const lv = state.leaves.find((l) => l.id === id); setState((p) => ({ ...p, leaves: p.leaves.map((l) => (l.id === id ? { ...l, status: 'approved' } : l)), students: lv ? p.students.map((s) => (s.id === lv.studentId ? { ...s, status: 'L', leaveNote: lv.reason } : s)) : p.students, auditLogs: withAudit(p, 'Teacher', `Approved leave for ${lv?.studentName || id}`), waOutbox: lv ? withWa(p, lv.studentName, 'leave_approved', 'Push ₹0.00', `✅ Leave approved for ${lv.studentName} (${lv.dates}).`) : p.waOutbox })); notify('Leave approved, logged & synced as L!') }}
               onDeclineLeave={(id) => { const lv = state.leaves.find((l) => l.id === id); setState((p) => ({ ...p, leaves: p.leaves.map((l) => (l.id === id ? { ...l, status: 'declined' } : l)), auditLogs: withAudit(p, 'Teacher', `Declined leave for ${lv?.studentName || id}`), waOutbox: lv ? withWa(p, lv.studentName, 'leave_declined', 'Push ₹0.00', `ℹ️ Leave request declined for ${lv.studentName}.`) : p.waOutbox })); notify('Leave declined & logged.') }}
               onUpdateMark={(sid, val) => setState((p) => ({ ...p, marks: { ...p.marks, [sid]: val } }))}
+              onUpdateSubjectMark={(term, subject, sid, val) => setState((p) => ({
+                ...p,
+                subjectMarks: { ...(p.subjectMarks || {}), [`${term}::${subject}::${sid}`]: val },
+                ...(term === 'Half-Yearly' && subject === 'Mathematics' ? { marks: { ...p.marks, [sid]: val } } : {}),
+              }))}
               onAddAbsenceSub={(data) => { setState((p) => ({ ...p, substitutions: [{ id: `SUB-${Date.now()}`, ...data, assignedTo: null }, ...p.substitutions] })); notify(`Logged absence for ${data.absentTeacher}!`) }}
               onAssignSub={(subId, name) => { setState((p) => ({ ...p, substitutions: p.substitutions.map((x) => (x.id === subId ? { ...x, assignedTo: name } : x)), auditLogs: withAudit(p, 'Principal', `Assigned substitute ${name}`), waOutbox: withWa(p, name, 'substitution_assigned', 'Push ₹0.00', `📚 Substitution period assigned. Tap to view lesson plan.`) })); notify(`Assigned ${name} & pushed alert!`) }}
               onOpenStudent360={setStudent360}
@@ -742,6 +752,7 @@ export default function App() {
         onSelectStudent={(next) => setHpcCtx((prev) => (prev ? { ...prev, student: next } : { student: next, board: 'CBSE', term: 'Half-Yearly' }))}
         onUpdateMark={(sid, val) => setState((p) => ({ ...p, marks: { ...p.marks, [sid]: val } }))}
         mark={hpcCtx?.student ? state.marks[hpcCtx.student.id] : null}
+        subjectMarks={state.subjectMarks || {}}
         brand={brand}
         initialBoard={hpcCtx?.board || 'CBSE'}
         initialTerm={hpcCtx?.term || 'Half-Yearly'}

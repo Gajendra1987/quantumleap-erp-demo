@@ -24,7 +24,7 @@ export default function ReportsView({ state, initialTab, density, onOpenHpc, onO
 
   const rows = useMemo(() => {
     const computed = activeStudents.map((s) => {
-      const calc = computeStudentSubjects(s, state.marks[s.id], board, term)
+      const calc = computeStudentSubjects(s, state.marks[s.id], board, term, state.subjectMarks)
       return { student: s, ...calc }
     })
     const sorted = [...computed].sort((a, b) => b.totalMarks - a.totalMarks)
