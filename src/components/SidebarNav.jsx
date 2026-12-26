@@ -196,6 +196,7 @@ export default function SidebarNav({
   onCloseMobile,
   onSelect,
   onOpenRoadmap,
+  onOpenLogin,
 }) {
   // Every module group starts EXPANDED so personas immediately see ALL available options on the left!
   const [closedGroups, setClosedGroups] = useState({})
@@ -373,9 +374,16 @@ export default function SidebarNav({
                 </button>
               )}
               <p className="font-semibold text-slate-600">QuantumLeap v7.2 · Verified</p>
-              <button onClick={onOpenRoadmap} className="font-semibold text-indigo-700 hover:underline text-left">
-                Phase 2–3 Roadmap →
-              </button>
+              <div className="flex items-center justify-between gap-2">
+                <button onClick={onOpenRoadmap} className="font-semibold text-indigo-700 hover:underline text-left">
+                  Roadmap →
+                </button>
+                {onOpenLogin && (
+                  <button onClick={onOpenLogin} className="font-semibold text-slate-500 hover:text-indigo-700 hover:underline text-right">
+                    Sign Out
+                  </button>
+                )}
+              </div>
             </>
           )}
         </div>

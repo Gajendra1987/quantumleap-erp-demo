@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
   Search, RotateCcw, Sparkles, SlidersHorizontal, X, CheckCircle2, Calendar,
-  MessageCircle, Palette, Menu, ChevronRight
+  MessageCircle, Palette, Menu, ChevronRight, LogOut
 } from 'lucide-react'
 import { DEMO_INITIAL_STATE, PERSONAS, formatINR, campusIdFromName, safeId, safeDigits, computePayrollRow } from './data/mockData'
 import { DEFAULT_BRAND, applyBrandTheme } from './data/brandTheme'
@@ -12,6 +12,7 @@ import Student360Drawer from './components/Student360Drawer'
 import HpcReportModal from './components/HpcReportModal'
 import WaOutboxDrawer, { filterWaByRole } from './components/WaOutboxDrawer'
 import BrandSettingsDrawer from './components/BrandSettingsDrawer'
+import LoginScreen from './components/LoginScreen'
 import PrincipalView from './components/PrincipalView'
 import TrusteeView from './components/TrusteeView'
 import FinanceView from './components/FinanceView'
@@ -57,6 +58,9 @@ export default function App() {
   const [showDateModal, setShowDateModal] = useState(false)
   const [receiptModal, setReceiptModal] = useState(null)
   const [showTour, setShowTour] = useState(false)
+  const [showLogin, setShowLogin] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get('screen') === 'login' } catch { return false }
+  })
   const [toast, setToast] = useState(null)
 
   const brand = state.brand || DEFAULT_BRAND
@@ -363,6 +367,25 @@ export default function App() {
 
   const crumb = getModuleMeta(activeModule, subTab)
 
+  const handleLoginSuccess = (nextPersonaId, auditAction) => {
+    const p = PERSONAS.find((x) => x.id === nextPersonaId) || PERSONAS[0]
+    const modMeta = NAV_TREE.find((n) => n.id === p.module)
+    setPersonaId(p.id); setActiveModule(p.module); setSubTab(modMeta?.defaultTab || null); setDensity(p.defaultDensity); setShowAllModules(false)
+    setShowLogin(false)
+    setState((prev) => ({ ...prev, auditLogs: withAudit(prev, p.label, auditAction) }))
+    notify(`Signed in as ${p.label} — ${p.desc}`)
+  }
+
+  if (showLogin) {
+    return (
+      <LoginScreen
+        brand={brand}
+        onLogin={handleLoginSuccess}
+        onBackToSandbox={() => setShowLogin(false)}
+      />
+    )
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
       {/* Slim Dark DEMO SWITCHER Strip */}
@@ -376,6 +399,8 @@ export default function App() {
           </div>
           <div className="hidden md:flex items-center gap-2 shrink-0 text-[11px]">
             <button onClick={() => setShowTour(!showTour)} className="inline-flex items-center gap-1 text-slate-200 hover:text-white"><Sparkles className="h-3 w-3" /> {showTour ? 'Hide Tips' : 'Demo Tips'}</button>
+            <span className="text-slate-600">|</span>
+            <button aria-label="Preview login screen" onClick={() => setShowLogin(true)} className="inline-flex items-center gap-1 text-indigo-300 hover:text-white font-semibold"><LogOut className="h-3 w-3" /> Sign Out / Login</button>
             <span className="text-slate-600">|</span>
             <button aria-label="Reset demo data" onClick={() => { if (!window.confirm('Reset demo snapshot & clear local audit history?')) return; localStorage.removeItem(STORAGE_KEY); localStorage.removeItem('ql_offline_queue'); setState(DEMO_INITIAL_STATE); notify('Demo reset to clean snapshot.') }} className="inline-flex items-center gap-1 text-slate-300 hover:text-white"><RotateCcw className="h-3 w-3" /> Reset</button>
           </div>
@@ -468,6 +493,7 @@ export default function App() {
           onCloseMobile={() => setMobileNavOpen(false)}
           onSelect={(mod, tab) => navigate(mod, tab)}
           onOpenRoadmap={() => setShowRoadmap(true)}
+          onOpenLogin={() => setShowLogin(true)}
         />
 
         <main className="flex-1 p-4 md:p-6 min-w-0 space-y-4">
