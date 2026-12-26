@@ -4,6 +4,7 @@ import {
   ArrowRight, CheckCircle2, KeyRound, MessageCircle, Building2, AlertCircle
 } from 'lucide-react'
 import { PERSONAS } from '../data/mockData'
+import { IS_DEMO_MODE, authApi, setAccessToken } from '../api/client'
 
 const DEMO_OTP = '482910'
 
@@ -17,8 +18,12 @@ const STAFF_ACCOUNTS = [
 
 export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
   const [tab, setTab] = useState('staff') // 'staff' | 'parent'
-  const [staffEmail, setStaffEmail] = useState(STAFF_ACCOUNTS[0].email)
-  const [password, setPassword] = useState('••••••••••••')
+  const [tenantCode, setTenantCode] = useState('VIDYA')
+  const [staffEmail, setStaffEmail] = useState(IS_DEMO_MODE ? STAFF_ACCOUNTS[0].email : '')
+  const [password, setPassword] = useState(IS_DEMO_MODE ? '••••••••••••' : '')
+  const [authBusy, setAuthBusy] = useState(false)
+  const [authErr, setAuthErr] = useState('')
+  const [devOtpHint, setDevOtpHint] = useState('')
   const [showPwd, setShowPwd] = useState(false)
   const [staffStep, setStaffStep] = useState('creds') // 'creds' | 'mfa' | 'forgot'
   const [mfaCode, setMfaCode] = useState('')
@@ -53,24 +58,56 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0')
   const ss = String(secondsLeft % 60).padStart(2, '0')
 
-  const handleStaffCreds = (e) => {
+  const handleStaffCreds = async (e) => {
     e.preventDefault()
     if (!staffEmail.trim() || !password) return
     setMfaErr('')
-    setMfaCode('')
-    setStaffStep('mfa')
-  }
-
-  const handleMfaVerify = (e) => {
-    e.preventDefault()
-    if (mfaCode.trim().length !== 6) {
-      setMfaErr('Enter the 6-digit authenticator code (demo: 482910).')
+    setAuthErr('')
+    if (IS_DEMO_MODE) {
+      setMfaCode('')
+      setStaffStep('mfa')
       return
     }
-    onLogin(matchedStaff.personaId, `Signed in via Staff MFA preview (${matchedStaff.email})`)
+    setAuthBusy(true)
+    try {
+      const data = await authApi.staffLogin(tenantCode.trim(), staffEmail.trim(), password)
+      setAccessToken(data.accessToken)
+      onLogin(data.user.landingModule || 'teacher', `Signed in via API (${data.user.role})`, data.user)
+    } catch (err) {
+      if (err?.problem?.type?.endsWith('/mfa-required')) {
+        setMfaCode('')
+        setStaffStep('mfa')
+      } else {
+        setAuthErr(err.message || 'Sign-in failed.')
+      }
+    } finally {
+      setAuthBusy(false)
+    }
   }
 
-  const handleSendOtp = (channel) => {
+  const handleMfaVerify = async (e) => {
+    e.preventDefault()
+    if (mfaCode.trim().length !== 6) {
+      setMfaErr('Enter the 6-digit authenticator code' + (IS_DEMO_MODE ? ' (demo: 482910).' : '.'))
+      return
+    }
+    if (IS_DEMO_MODE) {
+      onLogin(matchedStaff.personaId, `Signed in via Staff MFA preview (${matchedStaff.email})`)
+      return
+    }
+    setAuthBusy(true)
+    try {
+      const data = await authApi.staffLogin(tenantCode.trim(), staffEmail.trim(), password, mfaCode.trim())
+      setAccessToken(data.accessToken)
+      onLogin(data.user.landingModule || 'teacher', `Signed in via Staff MFA (${data.user.role})`, data.user)
+    } catch (err) {
+      setMfaErr(err.message || 'Invalid authenticator code.')
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  const handleSendOtp = async (channel) => {
     if (cleanDigits.length !== 10) {
       setOtpErr('Enter a valid 10-digit Indian mobile number.')
       return
@@ -80,38 +117,66 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
     setAttemptsLeft(3)
     setSecondsLeft(300)
     setOtpSentVia(channel)
-    setParentStep('otp')
-  }
-
-  const handleVerifyOtp = (e) => {
-    e.preventDefault()
-    if (attemptsLeft <= 0) return
-    if (otp.trim() === DEMO_OTP) {
-      onLogin('parent', `Signed in via Parent ${otpSentVia} OTP preview (+91 ${cleanDigits.slice(0, 2)}•••••${cleanDigits.slice(-3)})`)
+    if (IS_DEMO_MODE) {
+      setParentStep('otp')
       return
     }
-    const next = attemptsLeft - 1
-    setAttemptsLeft(next)
-    setOtpErr(next > 0 ? `Invalid code — try sandbox OTP ${DEMO_OTP} (${next} attempt${next === 1 ? '' : 's'} left).` : 'Too many attempts — resend a new OTP to continue.')
+    setAuthBusy(true)
+    try {
+      const resp = await authApi.requestParentOtp(tenantCode.trim(), cleanDigits)
+      setDevOtpHint(resp?.devOtpPreview || '')
+      setParentStep('otp')
+    } catch (err) {
+      setOtpErr(err.message || 'Could not request OTP.')
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault()
+    if (attemptsLeft <= 0) return
+    if (IS_DEMO_MODE) {
+      if (otp.trim() === DEMO_OTP) {
+        onLogin('parent', `Signed in via Parent ${otpSentVia} OTP preview (+91 ${cleanDigits.slice(0, 2)}•••••${cleanDigits.slice(-3)})`)
+        return
+      }
+      const next = attemptsLeft - 1
+      setAttemptsLeft(next)
+      setOtpErr(next > 0 ? `Invalid code — try sandbox OTP ${DEMO_OTP} (${next} attempt${next === 1 ? '' : 's'} left).` : 'Too many attempts — resend a new OTP to continue.')
+      return
+    }
+    setAuthBusy(true)
+    try {
+      const data = await authApi.verifyParentOtp(tenantCode.trim(), cleanDigits, otp.trim())
+      setAccessToken(data.accessToken)
+      onLogin('parent', 'Signed in via Parent OTP API', data.user)
+    } catch (err) {
+      setOtpErr(err.message || 'Invalid OTP.')
+    } finally {
+      setAuthBusy(false)
+    }
   }
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Slim Preview Top Bar */}
-      <div className="bg-slate-900 text-slate-200 px-4 py-2 text-[11px]">
-        <div className="mx-auto max-w-6xl flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5">
-            <Lock className="h-3.5 w-3.5 text-amber-300" />
-            <span><strong className="text-white">Login Screen Preview:</strong> Interactive UI mockup · Production uses OIDC/JWT + MFA + server-side OTP.</span>
-          </span>
-          <button
-            onClick={onBackToSandbox}
-            className="inline-flex items-center gap-1 font-semibold text-indigo-300 hover:text-white transition cursor-pointer"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to Sandbox
-          </button>
+      {/* Slim Preview Top Bar (hidden completely when VITE_DEMO_MODE=false) */}
+      {IS_DEMO_MODE && (
+        <div className="bg-slate-900 text-slate-200 px-4 py-2 text-[11px]">
+          <div className="mx-auto max-w-6xl flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              <Lock className="h-3.5 w-3.5 text-amber-300" />
+              <span><strong className="text-white">Login Screen Preview:</strong> Interactive UI mockup · Production uses JWT + TOTP MFA + server-side OTP.</span>
+            </span>
+            <button
+              onClick={onBackToSandbox}
+              className="inline-flex items-center gap-1 font-semibold text-indigo-300 hover:text-white transition cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back to Sandbox
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Main Split Card */}
       <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
@@ -166,9 +231,21 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
           {/* Right Auth Form Card */}
           <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between gap-6">
             <div className="space-y-6">
-              {/* Role Category Switcher */}
+            {/* School Code input (production/live-API mode) + Role Category Switcher */}
               <div className="space-y-3">
                 <h3 className="text-xl font-extrabold tracking-tight text-slate-900">Sign in to your account</h3>
+                {!IS_DEMO_MODE && (
+                  <div className="text-xs space-y-1">
+                    <label htmlFor="ql-tenant-code" className="font-bold text-slate-700">School / Trust Code</label>
+                    <input
+                      id="ql-tenant-code"
+                      value={tenantCode}
+                      onChange={(e) => setTenantCode(e.target.value.toUpperCase())}
+                      placeholder="VIDYA"
+                      className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold uppercase tracking-wide outline-none focus:border-indigo-700"
+                    />
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold">
                   <button
                     type="button"
@@ -250,11 +327,16 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
                     </div>
                   </div>
 
+                  {authErr && (
+                    <p className="flex items-center gap-1.5 text-rose-700 font-semibold"><AlertCircle className="h-3.5 w-3.5 shrink-0" /> {authErr}</p>
+                  )}
+
                   <button
                     type="submit"
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-700 py-3 text-sm font-bold text-white hover:bg-indigo-800 transition shadow-sm cursor-pointer"
+                    disabled={authBusy}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-700 py-3 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50 transition shadow-sm cursor-pointer"
                   >
-                    Continue to 2FA Verification <ArrowRight className="h-4 w-4" />
+                    {authBusy ? 'Signing in…' : IS_DEMO_MODE ? <>Continue to 2FA Verification <ArrowRight className="h-4 w-4" /></> : <>Sign In <ArrowRight className="h-4 w-4" /></>}
                   </button>
 
                   <div className="relative py-1">
@@ -449,24 +531,33 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
               )}
             </div>
 
-            {/* Quick-Pick Demo Shortcuts */}
+            {/* Quick-Pick Demo Shortcuts (strictly stripped when VITE_DEMO_MODE=false) */}
             <div className="pt-5 border-t border-slate-200 space-y-2.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold uppercase tracking-wider text-slate-400">Or skip login — jump directly into sandbox</span>
-                <span className="text-slate-400">Zero login needed</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {PERSONAS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => onLogin(p.id, `Quick-entered sandbox as ${p.label}`)}
-                    className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 transition cursor-pointer"
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
+              {IS_DEMO_MODE && (
+                <>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold uppercase tracking-wider text-slate-400">Or skip login — jump directly into sandbox</span>
+                    <span className="text-slate-400">Zero login needed</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PERSONAS.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => onLogin(p.id, `Quick-entered sandbox as ${p.label}`)}
+                        className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-semibold text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-800 transition cursor-pointer"
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {!IS_DEMO_MODE && devOtpHint && (
+                <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] font-semibold text-amber-900">
+                  Local Dev OTP Preview: <strong className="font-mono">{devOtpHint}</strong>
+                </p>
+              )}
               <p className="text-[10px] text-slate-400 leading-relaxed pt-1">
                 By signing in, you agree to {brand.schoolName}&apos;s privacy notice under the <strong>DPDP Act 2023</strong>. Sessions auto-expire after 15 minutes of inactivity in production.
               </p>
