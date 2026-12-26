@@ -3,7 +3,7 @@ import { Paperclip, FileText, Image as ImageIcon, FileSpreadsheet, X, Upload } f
 import { safeId } from '../data/mockData'
 
 export const MAX_ATTACH_FILES = 5
-export const MAX_ATTACH_BYTES = 5 * 1024 * 1024
+export const MAX_ATTACH_BYTES = 10 * 1024 * 1024
 export const ALLOWED_ATTACH_EXT = /\.(pdf|doc|docx|png|jpe?g|webp|csv|xlsx)$/i
 
 export function validateAndMapFiles(fileList, existingCount = 0) {
@@ -123,7 +123,7 @@ export default function AttachmentPicker({
             <Upload className="h-3 w-3" /> + Sample ({sampleLabel})
           </button>
         )}
-        {!compact && <span className="text-[10px] text-slate-400">{hint} · auto-compressed &lt;150 KB on cloud upload</span>}
+        {!compact && <span className="text-[10px] text-slate-400">{hint} · max 10 MB/file (5 files) · auto-compressed on cloud upload</span>}
       </div>
       <AttachmentChips
         files={files}
