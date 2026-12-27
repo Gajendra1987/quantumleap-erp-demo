@@ -1,0 +1,37 @@
+import { apiRequest } from './client'
+
+/**
+ * Contract-first client for Sprint 9 (Phase 2 — QLV2-64, 65, 66, 69, 70):
+ * Statutory Payroll, Binary Payslip PDFs, NEFT Advice, Form 24Q, 3-Horizon KPIs, Timetable & Auto-Sub, Principal Loops.
+ */
+export const sprint9Api = {
+  // Payroll & Exports (QLV2-69, QLV2-70)
+  createPayrollRun: (fyCode, monthYear) => apiRequest('/api/v1/payroll/runs', { method: 'POST', body: { fyCode, monthYear } }),
+  lockPayrollRun: (runId) => apiRequest(`/api/v1/payroll/runs/${encodeURIComponent(runId)}/lock`, { method: 'POST' }),
+  listPayrollLines: (runId) => apiRequest(`/api/v1/payroll/runs/${encodeURIComponent(runId)}/lines`),
+  getPayslipPdfUrl: (lineId) => `/api/v1/payroll/lines/${encodeURIComponent(lineId)}/payslip.pdf`,
+  getNeftAdviceUrl: (runId) => `/api/v1/payroll/runs/${encodeURIComponent(runId)}/neft-advice.csv`,
+  getForm24QUrl: (runId) => `/api/v1/payroll/runs/${encodeURIComponent(runId)}/form-24q.csv`,
+
+  // 3-Horizon KPIs (QLV2-64)
+  getTeacherKpi: (teacherId) => apiRequest(`/api/v1/kpis/teachers/${encodeURIComponent(teacherId)}`),
+  getSectionStudentKpis: (sectionId) => apiRequest(`/api/v1/kpis/sections/${encodeURIComponent(sectionId)}/students`),
+  addKpiGoal: (payload) => apiRequest('/api/v1/kpis/goals', { method: 'POST', body: payload }),
+  toggleKpiGoal: (goalId, completed) => apiRequest(`/api/v1/kpis/goals/${encodeURIComponent(goalId)}`, { method: 'PATCH', body: { completed } }),
+
+  // Timetable & Clash-Free Auto-Substitution (QLV2-65)
+  saveTimetableSlot: (payload) => apiRequest('/api/v1/timetable/slots', { method: 'PUT', body: payload }),
+  listSectionTimetable: (sectionId) => apiRequest(`/api/v1/timetable/sections/${encodeURIComponent(sectionId)}`),
+  findFreeSubstitutes: (date, day, periodNo, absentTeacherId) =>
+    apiRequest(`/api/v1/timetable/substitutes/free?date=${encodeURIComponent(date)}&day=${encodeURIComponent(day)}&periodNo=${periodNo}&absentTeacherId=${encodeURIComponent(absentTeacherId)}`),
+  autoAssignSubstitution: (payload) => apiRequest('/api/v1/timetable/substitutions/auto-assign', { method: 'POST', body: payload }),
+
+  // Principal Loops (QLV2-66)
+  addObservation: (payload) => apiRequest('/api/v1/principal/observations', { method: 'POST', body: payload }),
+  listObservations: () => apiRequest('/api/v1/principal/observations'),
+  createPtmSlot: (payload) => apiRequest('/api/v1/principal/ptm-slots', { method: 'POST', body: payload }),
+  bookPtmSlot: (slotId, studentId, notes) => apiRequest(`/api/v1/ptm-slots/${encodeURIComponent(slotId)}/book`, { method: 'POST', body: { studentId, notes } }),
+  addCalendarEvent: (payload) => apiRequest('/api/v1/principal/calendar', { method: 'POST', body: payload }),
+  addActionItem: (payload) => apiRequest('/api/v1/principal/actions', { method: 'POST', body: payload }),
+  toggleActionItem: (id, completed) => apiRequest(`/api/v1/principal/actions/${encodeURIComponent(id)}`, { method: 'PATCH', body: { completed } }),
+}
