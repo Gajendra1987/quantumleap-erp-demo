@@ -35,4 +35,21 @@ export const academicsApi = {
   },
   getParentChildMarksheet: (studentId, termId) =>
     apiRequest(`/api/v1/parent/children/${encodeURIComponent(studentId)}/marksheet?termId=${encodeURIComponent(termId)}`),
+
+  // Sprint 8: NEP 2020 HPC PDFs (QLV2-62), Zero-PII AI Remarks (QLV2-63), 8 Statutory Reports (QLV2-67)
+  upsertHpcReflection: (payload) => apiRequest('/api/v1/hpc/reflections', { method: 'PUT', body: payload }),
+  preRenderHpcBatch: (payload) => apiRequest('/api/v1/hpc/pre-render', { method: 'POST', body: payload }),
+  listHpcDocuments: (sectionId, termId) =>
+    apiRequest(`/api/v1/hpc/documents?sectionId=${encodeURIComponent(sectionId)}&termId=${encodeURIComponent(termId)}`),
+  getHpcDownloadUrl: (docId) => apiRequest(`/api/v1/hpc/documents/${encodeURIComponent(docId)}/download-url`),
+
+  draftAiRemark: (payload) => apiRequest('/api/v1/ai/remarks/draft', { method: 'POST', body: payload }),
+  applyAiRemark: (draftId, text) => apiRequest(`/api/v1/ai/remarks/${encodeURIComponent(draftId)}/apply`, { method: 'POST', body: { text } }),
+  undoAiRemark: (draftId) => apiRequest(`/api/v1/ai/remarks/${encodeURIComponent(draftId)}/undo`, { method: 'POST' }),
+
+  listReportsLibrary: () => apiRequest('/api/v1/reports/library'),
+  getReportExportUrl: (code, params = {}) => {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ''))
+    return `/api/v1/reports/exports/${encodeURIComponent(code)}.csv${qs.toString() ? `?${qs}` : ''}`
+  },
 }
