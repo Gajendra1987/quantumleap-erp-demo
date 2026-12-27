@@ -13,6 +13,8 @@ import HpcReportModal from './components/HpcReportModal'
 import WaOutboxDrawer, { filterWaByRole } from './components/WaOutboxDrawer'
 import BrandSettingsDrawer from './components/BrandSettingsDrawer'
 import LoginScreen from './components/LoginScreen'
+import LiveWorkspace from './components/LiveWorkspace'
+import { IS_DEMO_MODE } from './api/client'
 import PrincipalView from './components/PrincipalView'
 import TrusteeView from './components/TrusteeView'
 import FinanceView from './components/FinanceView'
@@ -58,7 +60,9 @@ export default function App() {
   const [showDateModal, setShowDateModal] = useState(false)
   const [receiptModal, setReceiptModal] = useState(null)
   const [showTour, setShowTour] = useState(false)
+  const [liveUser, setLiveUser] = useState(null)
   const [showLogin, setShowLogin] = useState(() => {
+    if (!IS_DEMO_MODE) return true
     try { return new URLSearchParams(window.location.search).get('screen') === 'login' } catch { return false }
   })
   const [toast, setToast] = useState(null)
@@ -367,13 +371,28 @@ export default function App() {
 
   const crumb = getModuleMeta(activeModule, subTab)
 
-  const handleLoginSuccess = (nextPersonaId, auditAction) => {
+  const handleLoginSuccess = (nextPersonaId, auditAction, apiUser) => {
+    if (!IS_DEMO_MODE && apiUser) {
+      setLiveUser(apiUser)
+      setShowLogin(false)
+      return
+    }
     const p = PERSONAS.find((x) => x.id === nextPersonaId) || PERSONAS[0]
     const modMeta = NAV_TREE.find((n) => n.id === p.module)
     setPersonaId(p.id); setActiveModule(p.module); setSubTab(modMeta?.defaultTab || null); setDensity(p.defaultDensity); setShowAllModules(false)
     setShowLogin(false)
     setState((prev) => ({ ...prev, auditLogs: withAudit(prev, p.label, auditAction) }))
     notify(`Signed in as ${p.label} — ${p.desc}`)
+  }
+
+  if (!IS_DEMO_MODE && liveUser && !showLogin) {
+    return (
+      <LiveWorkspace
+        user={liveUser}
+        brand={brand}
+        onLogout={() => { setLiveUser(null); setShowLogin(true) }}
+      />
+    )
   }
 
   if (showLogin) {

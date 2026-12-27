@@ -4,7 +4,7 @@
  * When VITE_DEMO_MODE is unset or 'true' (GitHub Pages sales sandbox), local mock state runs cleanly.
  */
 export const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE !== 'false'
-export const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'
+export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
 let accessToken = null
 
@@ -43,6 +43,30 @@ export async function apiRequest(path, { method = 'GET', body, retryOn401 = true
     throw err
   }
   return payload
+}
+
+export async function apiDownloadFile(path, fallbackName = 'export.csv') {
+  const headers = {}
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+  const res = await fetch(`${API_BASE}${path}`, { method: 'GET', headers, credentials: 'include' })
+  if (!res.ok) {
+    const errText = await res.text()
+    let detail = `Download failed (${res.status})`
+    try { detail = JSON.parse(errText)?.detail || detail } catch {}
+    const err = new Error(detail)
+    err.status = res.status
+    throw err
+  }
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fallbackName
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+  return { size: blob.size, rows: res.headers.get('X-Export-Row-Count') }
 }
 
 export async function tryRefreshSession() {

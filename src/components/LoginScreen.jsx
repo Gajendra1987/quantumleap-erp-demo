@@ -31,7 +31,7 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
   const [forgotSent, setForgotSent] = useState(false)
 
   // Parent OTP state
-  const [phone, setPhone] = useState('9876543210')
+  const [phone, setPhone] = useState(IS_DEMO_MODE ? '9876543210' : '')
   const [parentStep, setParentStep] = useState('phone') // 'phone' | 'otp'
   const [otp, setOtp] = useState('')
   const [otpErr, setOtpErr] = useState('')
@@ -270,16 +270,18 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label htmlFor="ql-staff-email" className="font-bold text-slate-700">Work Email</label>
-                      <select
-                        aria-label="Pick seeded staff account"
-                        value={matchedStaff.email}
-                        onChange={(e) => setStaffEmail(e.target.value)}
-                        className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700"
-                      >
-                        {STAFF_ACCOUNTS.map((a) => (
-                          <option key={a.personaId} value={a.email}>Demo: {a.label}</option>
-                        ))}
-                      </select>
+                      {IS_DEMO_MODE && (
+                        <select
+                          aria-label="Pick seeded staff account"
+                          value={matchedStaff.email}
+                          onChange={(e) => setStaffEmail(e.target.value)}
+                          className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700"
+                        >
+                          {STAFF_ACCOUNTS.map((a) => (
+                            <option key={a.personaId} value={a.email}>Demo: {a.label}</option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                     <div className="relative">
                       <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
