@@ -712,7 +712,15 @@ export default function App() {
             <TeacherView
               state={state} role={personaId} initialTab={subTab || 'attendance'} onChangeTab={setSubTab}
               onToggleAttendance={(id, status) => setState((p) => ({ ...p, students: p.students.map((s) => (s.id === id ? { ...s, status } : s)), auditLogs: withAudit(p, personaLabel, `Marked ${id} as ${status}`) }))}
-              onMarkAllPresent={(cls) => { setState((p) => ({ ...p, students: p.students.map((s) => (cls === 'All' || `${s.grade}${s.sec}` === cls ? { ...s, status: 'P' } : s)), auditLogs: withAudit(p, personaLabel, `Marked ${cls} all Present`) })); notify(`Marked ${cls} all Present!`) }}
+              onMarkAllPresent={(cls) => {
+                const keptLeave = state.students.filter((s) => (cls === 'All' || `${s.grade}${s.sec}` === cls) && s.status === 'L').length
+                setState((p) => ({
+                  ...p,
+                  students: p.students.map((s) => (cls === 'All' || `${s.grade}${s.sec}` === cls ? (s.status === 'L' ? s : { ...s, status: 'P' }) : s)),
+                  auditLogs: withAudit(p, personaLabel, keptLeave > 0 ? `Marked ${cls} Present (preserved ${keptLeave} on pre-approved leave)` : `Marked ${cls} all Present`),
+                }))
+                notify(keptLeave > 0 ? `Marked ${cls} Present — kept ${keptLeave} on pre-approved leave (L).` : `Marked ${cls} all Present!`)
+              }}
               onSubmitAttendance={(absentCount, cls) => { setState((p) => ({ ...p, auditLogs: withAudit(p, personaLabel, `Submitted ${cls} attendance (${absentCount} absent)`), waOutbox: absentCount > 0 ? withWa(p, `${absentCount} absent student parent(s)`, 'attendance_absent_alert', 'Push → WA ₹0.12', `📋 Attendance Alert (${cls}): Child marked Absent for Period 1 on ${p.workingDate}.`) : p.waOutbox })); notify(absentCount > 0 ? `Saved ${cls}! ${absentCount} parent alerts queued.` : `Saved ${cls}! 100% present.`) }}
               onAddDiary={({ grade = '7A', subject, title, body, attachments = [], consentRequired }) => { setState((p) => ({ ...p, diary: [{ id: safeId('DR'), grade, audience: 'parents', subject, title, body, attachments, consentRequired, meta: `Grade ${grade} · Just now${attachments.length ? ` · ${attachments.length} file${attachments.length > 1 ? 's' : ''}` : ' · text note'}`, ack: 1, total: grade === '3B' ? 36 : 42 }, ...p.diary], auditLogs: withAudit(p, personaLabel, `Posted ${subject} diary for ${grade}: ${title}`) })); notify(`Diary posted to Grade ${grade} with formatting & attachments!`) }}
               onApproveLeave={(id) => { const lv = state.leaves.find((l) => l.id === id); setState((p) => ({ ...p, leaves: p.leaves.map((l) => (l.id === id ? { ...l, status: 'approved' } : l)), students: lv ? p.students.map((s) => (s.id === lv.studentId ? { ...s, status: 'L', leaveNote: lv.reason } : s)) : p.students, auditLogs: withAudit(p, personaLabel, `Approved leave for ${lv?.studentName || id}`), waOutbox: lv ? withWa(p, lv.studentName, 'leave_approved', 'Push ₹0.00', `✅ Leave approved for ${lv.studentName} (${lv.dates}).`) : p.waOutbox })); notify('Leave approved, logged & synced as L!') }}

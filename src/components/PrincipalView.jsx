@@ -55,8 +55,9 @@ export default function PrincipalView({
     const kids = activeStudents.filter((s) => `${s.grade}${s.sec}` === cls)
     const absent = kids.filter((s) => s.status === 'A').length
     const avg30 = kids.reduce((a, s) => a + (s.attendancePct || 93), 0) / Math.max(1, kids.length)
-    const pct = absent > 0 ? Number((((kids.length - absent) / kids.length) * 100).toFixed(1)) : Number(avg30.toFixed(1))
-    return { cls, pct, teacher: cls === '7A' ? 'Mrs. Sunita Verma' : cls === '3B' ? 'Ms. Kavita Rao' : 'Class Teacher', absent }
+    const isAvg30 = absent === 0
+    const pct = isAvg30 ? Number(avg30.toFixed(1)) : Number((((kids.length - absent) / kids.length) * 100).toFixed(1))
+    return { cls, pct, isAvg30, teacher: cls === '7A' ? 'Mrs. Sunita Verma' : cls === '3B' ? 'Ms. Kavita Rao' : 'Class Teacher', absent }
   }).sort((a, b) => a.pct - b.pct)
   const below90 = classStats.filter((c) => c.pct < 90).length
 
@@ -164,9 +165,9 @@ export default function PrincipalView({
               <div className="space-y-2.5">
                 {classStats.map((c) => (
                   <div key={c.cls} className="rounded-lg border border-slate-200 p-3 text-xs space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div><strong className="text-slate-900">Grade {c.cls}</strong><p className="text-[11px] text-slate-500">{c.teacher} · {c.absent} absent today</p></div>
-                      <span className={`tabular-nums font-bold px-2 py-0.5 rounded-full border ${c.pct < 85 ? 'bg-rose-50 text-rose-700 border-rose-200' : c.pct < 90 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>{c.pct}%</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div><strong className="text-slate-900">Grade {c.cls}</strong><p className="text-[11px] text-slate-500">{c.teacher} · {c.absent} absent today{c.isAvg30 ? ' · showing 30d avg' : ''}</p></div>
+                      <span className={`shrink-0 whitespace-nowrap tabular-nums font-bold px-2 py-0.5 rounded-full border ${c.pct < 85 ? 'bg-rose-50 text-rose-700 border-rose-200' : c.pct < 90 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>{c.pct}%{c.isAvg30 ? ' (30d avg)' : ''}</span>
                     </div>
                     <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
                       <div className={`h-full rounded-full ${c.pct < 85 ? 'bg-rose-600' : c.pct < 90 ? 'bg-amber-500' : 'bg-emerald-600'}`} style={{ width: `${Math.min(100, c.pct)}%` }} />
