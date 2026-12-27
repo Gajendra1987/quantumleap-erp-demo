@@ -6,6 +6,7 @@ import { apiRequest } from './client'
  * (RFID/biometric punches ingest server-to-server via HMAC-signed POST /api/v1/campus/webhooks/rfid.)
  */
 export const campusModulesApi = {
+  getOverview: () => apiRequest('/api/v1/campus/overview'),
   // Library
   addBook: (payload) => apiRequest('/api/v1/campus/library/books', { method: 'POST', body: payload }),
   issueBook: (payload) => apiRequest('/api/v1/campus/library/loans/issue', { method: 'POST', body: payload }),

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
   LogOut, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, Download,
-  BookOpen, Settings, Users, IndianRupee, FileSpreadsheet, Baby, Lock, Unlock, Sparkles, Undo2, Send
+  BookOpen, Settings, Users, IndianRupee, FileSpreadsheet, Baby, Lock, Unlock, Sparkles, Undo2, Send,
+  Wallet, Activity, ShieldAlert, UploadCloud, Building2
 } from 'lucide-react'
 import { authApi, attendanceApi, apiDownloadFile } from '../api/client'
 import { setupApi } from '../api/setupApi'
@@ -9,6 +10,7 @@ import { crmApi } from '../api/crmApi'
 import { feesApi } from '../api/feesApi'
 import { portalApi } from '../api/portalApi'
 import { academicsApi } from '../api/academicsApi'
+import { LivePayrollTab, LiveKpiLoopsTab, LiveOpsTab, LiveMigrationTab, LiveCampusModulesTab } from './LivePhase2Tabs'
 
 const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
@@ -30,9 +32,17 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
     ...(can('PARENT_PORTAL') ? [{ id: 'parent', label: 'Parent Portal', icon: Baby }] : []),
     ...(can('REPORTS_READ') || can('FINANCE_READ') || can('REPORT_UDISE') || can('CRM_READ')
       ? [{ id: 'reports', label: 'Reports & HPC', icon: FileSpreadsheet }] : []),
+    ...(can('PAYROLL_READ') ? [{ id: 'payroll', label: 'Payroll & Tax', icon: Wallet }] : []),
+    ...(can('KPI_READ') || can('PRINCIPAL_LOOPS_WRITE') ? [{ id: 'kpi-loops', label: 'KPIs & Loops', icon: Activity }] : []),
+    ...(can('OPS_GATE') || can('OPS_TRANSPORT') || can('OPS_COMPLIANCE') ? [{ id: 'ops', label: 'Gate, GPS & RTE', icon: ShieldAlert }] : []),
+    ...(can('MIGRATION_ADMIN') ? [{ id: 'migration', label: 'CSV Migration', icon: UploadCloud }] : []),
+    ...(can('OPS_LIBRARY') || can('OPS_HOSTEL') || can('OPS_PROCUREMENT') || can('OPS_RFID_ADMIN')
+      ? [{ id: 'campus', label: 'Library, Hostel & PO', icon: Building2 }] : []),
   ]
 
   const [tab, setTab] = useState(navItems[0]?.id || 'academics')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [defaultCampusId, setDefaultCampusId] = useState(user?.campusIds?.[0] || '')
   const [toast, setToast] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -133,6 +143,12 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
     } catch (err) { fail(err) } finally { setLoading(false) }
   }, [sectionId, subjectId, termId, fail])
 
+  useEffect(() => {
+    if (!defaultCampusId && can('SETUP_READ')) {
+      setupApi.listCampuses().then((list) => { if (list?.[0]?.id) setDefaultCampusId(list[0].id) }).catch(() => {})
+    }
+  }, [defaultCampusId])
+
   useEffect(() => { loadTab(tab) }, [tab])
 
   const loadMarks = async () => {
@@ -190,7 +206,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           </div>
         </div>
         <div className="flex items-center gap-2 text-xs">
-          <button onClick={() => loadTab(tab)} className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 hover:bg-slate-700"><RefreshCw className="h-3.5 w-3.5" /> Refresh</button>
+          <button onClick={() => { setRefreshKey((k) => k + 1); loadTab(tab) }} className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 hover:bg-slate-700"><RefreshCw className="h-3.5 w-3.5" /> Refresh</button>
           <button onClick={handleLogout} className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-3 py-1.5 font-semibold hover:bg-rose-800"><LogOut className="h-3.5 w-3.5" /> Sign Out</button>
         </div>
       </header>
@@ -424,6 +440,12 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
               </div>
             </div>
           )}
+
+          {tab === 'payroll' && <LivePayrollTab key={refreshKey} can={can} notify={notify} fail={fail} />}
+          {tab === 'kpi-loops' && <LiveKpiLoopsTab key={refreshKey} can={can} campusId={defaultCampusId || user?.campusIds?.[0]} notify={notify} fail={fail} />}
+          {tab === 'ops' && <LiveOpsTab key={refreshKey} can={can} campusId={defaultCampusId || user?.campusIds?.[0]} notify={notify} fail={fail} />}
+          {tab === 'migration' && <LiveMigrationTab key={refreshKey} campusId={defaultCampusId || user?.campusIds?.[0]} notify={notify} fail={fail} />}
+          {tab === 'campus' && <LiveCampusModulesTab key={refreshKey} can={can} campusId={defaultCampusId || user?.campusIds?.[0]} notify={notify} fail={fail} />}
         </main>
       </div>
 

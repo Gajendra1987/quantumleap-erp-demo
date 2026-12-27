@@ -6,6 +6,7 @@ import { apiRequest } from './client'
  */
 export const sprint9Api = {
   // Payroll & Exports (QLV2-69, QLV2-70)
+  listPayrollRuns: () => apiRequest('/api/v1/payroll/runs'),
   createPayrollRun: (fyCode, monthYear) => apiRequest('/api/v1/payroll/runs', { method: 'POST', body: { fyCode, monthYear } }),
   lockPayrollRun: (runId) => apiRequest(`/api/v1/payroll/runs/${encodeURIComponent(runId)}/lock`, { method: 'POST' }),
   listPayrollLines: (runId) => apiRequest(`/api/v1/payroll/runs/${encodeURIComponent(runId)}/lines`),
@@ -27,6 +28,7 @@ export const sprint9Api = {
   autoAssignSubstitution: (payload) => apiRequest('/api/v1/timetable/substitutions/auto-assign', { method: 'POST', body: payload }),
 
   // Principal Loops (QLV2-66)
+  getLoopsOverview: () => apiRequest('/api/v1/principal/loops-overview'),
   addObservation: (payload) => apiRequest('/api/v1/principal/observations', { method: 'POST', body: payload }),
   listObservations: () => apiRequest('/api/v1/principal/observations'),
   createPtmSlot: (payload) => apiRequest('/api/v1/principal/ptm-slots', { method: 'POST', body: payload }),

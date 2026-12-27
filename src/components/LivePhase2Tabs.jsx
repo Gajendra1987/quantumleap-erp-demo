@@ -1,0 +1,372 @@
+import React, { useState, useEffect, useCallback } from 'react'
+import { Download, Lock, CheckCircle2, RotateCcw, Upload, Plus } from 'lucide-react'
+import { apiDownloadFile } from '../api/client'
+import { sprint9Api } from '../api/sprint9Api'
+import { opsApi } from '../api/opsApi'
+import { migrationApi } from '../api/migrationApi'
+import { campusModulesApi } from '../api/campusModulesApi'
+
+const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+
+export function LivePayrollTab({ can, notify, fail }) {
+  const [runs, setRuns] = useState([])
+  const [lines, setLines] = useState([])
+  const [selectedRun, setSelectedRun] = useState(null)
+  const [fyCode, setFyCode] = useState('2026-27')
+  const [monthYear, setMonthYear] = useState('2026-12')
+
+  const refresh = useCallback(async () => {
+    try {
+      const list = await sprint9Api.listPayrollRuns()
+      setRuns(list || [])
+      if (!selectedRun && list?.[0]) {
+        setSelectedRun(list[0])
+        setLines((await sprint9Api.listPayrollLines(list[0].id)) || [])
+      }
+    } catch (e) { fail(e) }
+  }, [selectedRun, fail])
+
+  useEffect(() => { refresh() }, [])
+
+  const openRun = async (r) => {
+    setSelectedRun(r)
+    try { setLines((await sprint9Api.listPayrollLines(r.id)) || []) } catch (e) { fail(e) }
+  }
+
+  return (
+    <div className="space-y-4 text-xs">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-bold">Statutory Payroll &amp; Tax Exports (Live PG16)</h2>
+          <p className="text-[11px] text-slate-500">FY 25-26/26-27 integer-paise EPF, ESI, PT, Sec. 87A TDS, Payslip PDF, NEFT &amp; Form 24Q</p>
+        </div>
+        {can('PAYROLL_WRITE') && (
+          <div className="flex flex-wrap gap-2">
+            <input value={fyCode} onChange={(e) => setFyCode(e.target.value)} className="w-24 rounded border border-slate-300 px-2 py-1" placeholder="FY" />
+            <input value={monthYear} onChange={(e) => setMonthYear(e.target.value)} className="w-24 rounded border border-slate-300 px-2 py-1" placeholder="YYYY-MM" />
+            <button onClick={async () => { try { const r = await sprint9Api.createPayrollRun(fyCode, monthYear); notify(`Created payroll run ${r.monthYear} (${r.staffCount} staff)`); await refresh(); openRun(r) } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Run Payroll</button>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+          <h3 className="font-bold">Payroll Runs ({runs.length})</h3>
+          {runs.length === 0 && <p className="text-slate-500">No payroll runs yet.</p>}
+          {runs.map((r) => (
+            <button key={r.id} onClick={() => openRun(r)} className={`w-full text-left rounded-lg border p-2.5 flex justify-between items-center ${selectedRun?.id === r.id ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:bg-slate-50'}`}>
+              <div><strong>{r.monthYear}</strong> <span className="text-slate-500">({r.fyCode})</span><p className="text-[10px] text-slate-500">{r.staffCount} staff · {r.status}</p></div>
+              <strong>{fmtINR(r.netTotalPaise)}</strong>
+            </button>
+          ))}
+        </div>
+        <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+          {!selectedRun ? <p className="text-slate-500">Select or create a payroll run to view lines and download statutory files.</p> : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold">{selectedRun.monthYear} ({selectedRun.status}) · Net {fmtINR(selectedRun.netTotalPaise)}</h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {can('PAYROLL_WRITE') && selectedRun.status === 'DRAFT' && (
+                    <button onClick={async () => { try { await sprint9Api.lockPayrollRun(selectedRun.id); notify('Payroll run locked!'); refresh() } catch (e) { fail(e) } }} className="rounded bg-amber-600 text-white px-2.5 py-1 font-bold inline-flex items-center gap-1"><Lock className="h-3 w-3" /> Lock</button>
+                  )}
+                  <button onClick={() => apiDownloadFile(sprint9Api.getNeftAdviceUrl(selectedRun.id), `neft-${selectedRun.monthYear}.csv`).then(() => notify('Downloaded NEFT Advice CSV!')).catch(fail)} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1"><Download className="h-3 w-3" /> NEFT CSV</button>
+                  <button onClick={() => apiDownloadFile(sprint9Api.getForm24QUrl(selectedRun.id), `form-24q-${selectedRun.monthYear}.csv`).then(() => notify('Downloaded Form 24Q TDS CSV!')).catch(fail)} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1"><Download className="h-3 w-3" /> Form 24Q</button>
+                </div>
+              </div>
+              <div className="divide-y">
+                {lines.map((l) => (
+                  <div key={l.id} className="py-2 flex items-center justify-between gap-2">
+                    <div><strong>{l.fullName}</strong> <span className="text-slate-500">({l.employeeCode})</span><p className="text-[10px] text-slate-500">Gross {fmtINR(l.grossPaise)} · TDS {fmtINR(l.tdsPaise)} · Net {fmtINR(l.netPaise)}</p></div>
+                    <button onClick={() => apiDownloadFile(sprint9Api.getPayslipPdfUrl(l.id), `payslip-${l.employeeCode}.pdf`).then(() => notify('Downloaded Payslip PDF!')).catch(fail)} className="text-indigo-700 font-bold hover:underline">PDF ↓</button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function LiveKpiLoopsTab({ can, campusId, notify, fail }) {
+  const [overview, setOverview] = useState({ observations: [], calendarEvents: [], ptmSlots: [], actionItems: [] })
+  const [actionForm, setActionForm] = useState({ title: '', ownerName: '', dueDate: new Date().toISOString().slice(0, 10), priority: 'HIGH' })
+  const [obsForm, setObsForm] = useState({ teacherUserId: '', classLabel: 'Grade 7A', rating: 'EXEMPLARY', note: '' })
+
+  const load = useCallback(async () => {
+    try { setOverview(await sprint9Api.getLoopsOverview()) } catch (e) { fail(e) }
+  }, [fail])
+
+  useEffect(() => { load() }, [])
+
+  return (
+    <div className="space-y-4 text-xs">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+          <h2 className="text-sm font-bold">Classroom Observations ({overview.observations?.length || 0})</h2>
+          {can('PRINCIPAL_LOOPS_WRITE') && (
+            <div className="flex flex-wrap gap-1.5">
+              <input value={obsForm.teacherUserId} onChange={(e) => setObsForm({ ...obsForm, teacherUserId: e.target.value })} placeholder="Teacher user UUID" className="rounded border px-2 py-1 flex-1 min-w-[140px] font-mono text-[10px]" />
+              <input value={obsForm.classLabel} onChange={(e) => setObsForm({ ...obsForm, classLabel: e.target.value })} placeholder="Class" className="rounded border px-2 py-1 w-24" />
+              <select value={obsForm.rating} onChange={(e) => setObsForm({ ...obsForm, rating: e.target.value })} className="rounded border px-2 py-1">
+                <option>EXEMPLARY</option><option>GOOD</option><option>NEEDS_COACHING</option>
+              </select>
+              <input value={obsForm.note} onChange={(e) => setObsForm({ ...obsForm, note: e.target.value })} placeholder="Walkthrough note" className="rounded border px-2 py-1 flex-1 min-w-[140px]" />
+              <button onClick={async () => { try { await sprint9Api.addObservation({ ...obsForm, campusId, attachmentsJson: '[]' }); notify('Observation logged!'); setObsForm({ ...obsForm, note: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Log</button>
+            </div>
+          )}
+          <div className="divide-y max-h-56 overflow-y-auto">
+            {(overview.observations || []).map((o) => <div key={o.id} className="py-1.5"><strong>{o.teacherName}</strong> · {o.gradeLabel} · <span className="font-semibold text-indigo-700">{o.rating}</span><p className="text-slate-600">{o.note}</p></div>)}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+          <h2 className="text-sm font-bold">Campus Action Items ({overview.actionItems?.length || 0})</h2>
+          {can('PRINCIPAL_LOOPS_WRITE') && (
+            <div className="flex flex-wrap gap-1.5">
+              <input value={actionForm.title} onChange={(e) => setActionForm({ ...actionForm, title: e.target.value })} placeholder="Action item" className="rounded border px-2 py-1 flex-1 min-w-[140px]" />
+              <input value={actionForm.ownerName} onChange={(e) => setActionForm({ ...actionForm, ownerName: e.target.value })} placeholder="Owner" className="rounded border px-2 py-1 w-28" />
+              <button onClick={async () => { try { await sprint9Api.addActionItem({ ...actionForm, campusId }); notify('Action item created!'); setActionForm({ ...actionForm, title: '', ownerName: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-slate-900 text-white px-3 py-1 font-bold inline-flex items-center gap-1"><Plus className="h-3 w-3" /> Add</button>
+            </div>
+          )}
+          <div className="divide-y max-h-56 overflow-y-auto">
+            {(overview.actionItems || []).map((a) => (
+              <div key={a.id} className="py-1.5 flex items-center justify-between gap-2">
+                <span className={a.done ? 'line-through text-slate-400' : ''}><strong>{a.title}</strong> · {a.ownerName} ({a.dueDate})</span>
+                {can('PRINCIPAL_LOOPS_WRITE') && (
+                  <button onClick={async () => { try { await sprint9Api.toggleActionItem(a.id, !a.done); load() } catch (e) { fail(e) } }} className="rounded border px-2 py-0.5 font-semibold">{a.done ? 'Reopen' : 'Done'}</button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5">
+          <h3 className="font-bold">Academic Calendar ({overview.calendarEvents?.length || 0})</h3>
+          {(overview.calendarEvents || []).map((ev) => <div key={ev.id} className="flex justify-between border-b py-1"><span><strong>{ev.title}</strong> ({ev.eventType})</span><span className="text-slate-500">{ev.eventDate}</span></div>)}
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5">
+          <h3 className="font-bold">PTM Slots ({overview.ptmSlots?.length || 0})</h3>
+          {(overview.ptmSlots || []).map((s) => <div key={s.id} className="flex justify-between border-b py-1"><span>{s.slotDate} {s.startTime}-{s.endTime}</span><span className="font-semibold">{s.status}</span></div>)}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function LiveOpsTab({ can, campusId, notify, fail }) {
+  const [data, setData] = useState({ gatePasses: [], visitors: [], routes: [], safetyAlerts: [], rteClaims: [] })
+  const [vis, setVis] = useState({ fullName: '', phone: '', purpose: '', hostName: 'Principal' })
+  const [otpInput, setOtpInput] = useState({})
+  const [rteForm, setRteForm] = useState({ fyCode: '2026-27', quarter: 'Q1', perStudentRatePaise: 1800000 })
+
+  const load = useCallback(async () => {
+    try { setData(await opsApi.getOverview()) } catch (e) { fail(e) }
+  }, [fail])
+
+  useEffect(() => { load() }, [])
+
+  return (
+    <div className="space-y-4 text-xs">
+      {can('OPS_GATE') && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+            <h2 className="text-sm font-bold">Early-Pickup Gate Passes ({data.gatePasses?.length || 0})</h2>
+            {(data.gatePasses || []).length === 0 && <p className="text-slate-500">No gate passes issued yet.</p>}
+            {(data.gatePasses || []).map((g) => (
+              <div key={g.id} className="border-b py-2 flex flex-wrap items-center justify-between gap-2">
+                <div><strong>{g.studentName}</strong> · {g.pickupByName}<p className="text-[10px] text-slate-500">{g.status} · {g.attempts}/{g.maxAttempts} tries</p></div>
+                {g.status === 'ISSUED' && (
+                  <div className="flex gap-1">
+                    <input value={otpInput[g.id] || ''} onChange={(e) => setOtpInput({ ...otpInput, [g.id]: e.target.value })} placeholder="6-digit OTP" className="w-24 rounded border px-2 py-1" />
+                    <button onClick={async () => { try { const r = await opsApi.verifyGatePass(g.id, otpInput[g.id] || ''); notify(`Gate Pass ${r.status}`); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold">Verify</button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+            <h2 className="text-sm font-bold">Visitor Log (Masked Phones · {data.visitors?.length || 0})</h2>
+            <div className="flex flex-wrap gap-1.5">
+              <input value={vis.fullName} onChange={(e) => setVis({ ...vis, fullName: e.target.value })} placeholder="Visitor name" className="rounded border px-2 py-1 flex-1 min-w-[110px]" />
+              <input value={vis.phone} onChange={(e) => setVis({ ...vis, phone: e.target.value })} placeholder="Mobile" className="rounded border px-2 py-1 w-28" />
+              <input value={vis.purpose} onChange={(e) => setVis({ ...vis, purpose: e.target.value })} placeholder="Purpose" className="rounded border px-2 py-1 flex-1 min-w-[110px]" />
+              <button onClick={async () => { try { await opsApi.checkInVisitor({ ...vis, campusId, attachmentsJson: '[]' }); notify('Visitor checked in (phone masked)!'); setVis({ ...vis, fullName: '', phone: '', purpose: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Check In</button>
+            </div>
+            {(data.visitors || []).map((v) => (
+              <div key={v.id} className="border-b py-1.5 flex items-center justify-between">
+                <span><strong>{v.fullName}</strong> ({v.phoneMasked}) · {v.purpose} · {v.status}</span>
+                {v.status === 'INSIDE' && <button onClick={async () => { try { await opsApi.checkOutVisitor(v.id); notify('Checked out!'); load() } catch (e) { fail(e) } }} className="rounded border px-2 py-0.5 font-semibold">Check Out</button>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {can('OPS_TRANSPORT') && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold">Transport Fleet &amp; Safety Alerts (Routes: {data.routes?.length || 0} · Alerts: {data.safetyAlerts?.length || 0})</h2>
+            <button onClick={async () => { try { const r = await opsApi.scanFcExpiry(30); notify(`FC expiry scan raised ${r.alertsRaised} alert(s)`); load() } catch (e) { fail(e) } }} className="rounded bg-amber-600 text-white px-3 py-1 font-bold">Scan FC ≤30d</button>
+          </div>
+          {(data.safetyAlerts || []).map((a) => <div key={a.id} className="border-b py-1.5 flex justify-between"><span><strong>[{a.severity}] {a.routeCode}</strong> · {a.alertType}: {a.message}</span><span className="font-semibold">{a.status}</span></div>)}
+        </div>
+      )}
+
+      {can('OPS_COMPLIANCE') && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold">RTE Sec. 12(1)(c) Claim Batches ({data.rteClaims?.length || 0})</h2>
+            <div className="flex gap-1.5">
+              <select value={rteForm.quarter} onChange={(e) => setRteForm({ ...rteForm, quarter: e.target.value })} className="rounded border px-2 py-1"><option>Q1</option><option>Q2</option><option>Q3</option><option>Q4</option></select>
+              <button onClick={async () => { try { await opsApi.createRteClaim(rteForm); notify('RTE claim batch generated!'); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Generate Claim</button>
+            </div>
+          </div>
+          {(data.rteClaims || []).map((c) => <div key={c.id} className="border-b py-1.5 flex justify-between"><span><strong>{c.claimCode}</strong> ({c.fyCode} {c.quarter}) · {c.studentCount} students</span><span><strong>{fmtINR(c.amountPaise)}</strong> · {c.status}</span></div>)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function LiveMigrationTab({ campusId, notify, fail }) {
+  const [batches, setBatches] = useState([])
+  const [sourceSystem, setSourceSystem] = useState('ENTAB')
+  const [fileName, setFileName] = useState('sample-import.csv')
+  const [csvContent, setCsvContent] = useState('Admission Number,Student Name,Class,Division,Father Name,Father Mobile,Pending Fee,RTE\nMIG-9001,Riya Deshmukh,5,A,Amit Deshmukh,9820011122,12000,N')
+  const [dryResult, setDryResult] = useState(null)
+  const [blast, setBlast] = useState(true)
+
+  const load = useCallback(async () => {
+    try { setBatches((await migrationApi.listBatches()) || []) } catch (e) { fail(e) }
+  }, [fail])
+
+  useEffect(() => { load() }, [])
+
+  return (
+    <div className="space-y-4 text-xs">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+        <h2 className="text-sm font-bold flex items-center gap-1.5"><Upload className="h-4 w-4 text-indigo-700" /> 48-Hr CSV Migration Studio (Live PG16)</h2>
+        <div className="flex flex-wrap gap-2">
+          <select value={sourceSystem} onChange={(e) => setSourceSystem(e.target.value)} className="rounded border px-2.5 py-1.5">
+            <option>ENTAB</option><option>FEDENA</option><option>NEXTOS</option><option>EXCEL</option><option>GENERIC</option>
+          </select>
+          <input value={fileName} onChange={(e) => setFileName(e.target.value)} className="rounded border px-2.5 py-1.5 flex-1 min-w-[160px]" placeholder="filename.csv" />
+          <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={blast} onChange={(e) => setBlast(e.target.checked)} /> Queue DPDP-safe WA launch blast</label>
+        </div>
+        <textarea value={csvContent} onChange={(e) => setCsvContent(e.target.value)} rows={4} className="w-full rounded border border-slate-300 font-mono text-[11px] p-2" />
+        <div className="flex flex-wrap gap-2">
+          <button onClick={async () => { try { const r = await migrationApi.dryRunCsv({ campusId, sourceSystem, fileName, csvContent }); setDryResult(r); notify(`Dry-run complete: ${r.validRows} valid, ${r.duplicateRows} dup, ${r.errorRows} error`); load() } catch (e) { fail(e) } }} className="rounded-lg bg-slate-900 text-white px-4 py-1.5 font-bold">Run Dry-Run Diff</button>
+          {dryResult && dryResult.status === 'DRY_RUN' && (
+            <button onClick={async () => { try { const c = await migrationApi.commitBatch(dryResult.batchId, blast); notify(`Committed ${c.importedStudents} students (${c.waBlastQueued} DPDP-safe WA queued)!`); setDryResult(null); load() } catch (e) { fail(e) } }} className="rounded-lg bg-emerald-700 text-white px-4 py-1.5 font-bold inline-flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> Commit Batch</button>
+          )}
+        </div>
+        {dryResult && (
+          <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3">
+            <strong>Dry-Run Summary:</strong> Total {dryResult.totalRows} · Valid {dryResult.validRows} · Duplicates {dryResult.duplicateRows} · Errors {dryResult.errorRows} · Sibling Groups {dryResult.siblingGroupsDetected}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+        <h3 className="font-bold">Migration Batches ({batches.length})</h3>
+        {batches.map((b) => (
+          <div key={b.id} className="border-b py-2 flex flex-wrap items-center justify-between gap-2">
+            <div><strong>{b.fileName}</strong> ({b.sourceSystem}) · <span className="font-semibold">{b.status}</span><p className="text-[10px] text-slate-500">Total {b.totalRows} · Valid {b.validRows} · Dup {b.duplicateRows} · Err {b.errorRows} · WA queued {b.waBlastQueued}</p></div>
+            <div className="flex gap-1.5">
+              {b.status === 'DRY_RUN' && <button onClick={async () => { try { const c = await migrationApi.commitBatch(b.id, blast); notify(`Committed ${c.importedStudents} students!`); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold">Commit</button>}
+              {b.status === 'COMMITTED' && <button onClick={async () => { try { const rb = await migrationApi.rollbackBatch(b.id, 'UI surgical rollback'); notify(`Rolled back ${rb.archivedStudents} imported row(s)!`); load() } catch (e) { fail(e) } }} className="rounded border border-rose-300 text-rose-700 px-2.5 py-1 font-bold inline-flex items-center gap-1"><RotateCcw className="h-3 w-3" /> Rollback</button>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function LiveCampusModulesTab({ can, campusId, notify, fail }) {
+  const [data, setData] = useState({ books: [], activeLoans: [], hostelRooms: [], activeAllocations: [], vendors: [], purchaseOrders: [], rfidDevices: [] })
+  const [book, setBook] = useState({ barcode: '', title: '', author: '', totalCopies: 2 })
+  const [room, setRoom] = useState({ blockName: 'Block A', roomNo: '', roomType: 'DOUBLE', bedCapacity: 2, monthlyFeePaise: 750000 })
+  const [vendor, setVendor] = useState({ vendorCode: '', name: '', gstin: '' })
+  const [rfid, setRfid] = useState({ deviceCode: '', label: '', deviceType: 'RFID_GATE' })
+
+  const load = useCallback(async () => {
+    try { setData(await campusModulesApi.getOverview()) } catch (e) { fail(e) }
+  }, [fail])
+
+  useEffect(() => { load() }, [])
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+      {can('OPS_LIBRARY') && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+          <h2 className="text-sm font-bold">Library Catalog &amp; Loans ({data.books?.length || 0} books · {data.activeLoans?.length || 0} loans)</h2>
+          <div className="flex flex-wrap gap-1.5">
+            <input value={book.barcode} onChange={(e) => setBook({ ...book, barcode: e.target.value })} placeholder="Barcode" className="w-24 rounded border px-2 py-1" />
+            <input value={book.title} onChange={(e) => setBook({ ...book, title: e.target.value })} placeholder="Book title" className="flex-1 rounded border px-2 py-1 min-w-[120px]" />
+            <button onClick={async () => { try { await campusModulesApi.addBook({ campusId, ...book, category: 'GENERAL' }); notify('Book added!'); setBook({ ...book, barcode: '', title: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Add</button>
+          </div>
+          {(data.books || []).map((b) => <div key={b.id} className="border-b py-1 flex justify-between"><span><strong>{b.title}</strong> ({b.barcode})</span><span>{b.availableCopies}/{b.totalCopies} avail</span></div>)}
+          {(data.activeLoans || []).filter((l) => l.status === 'ISSUED').map((l) => (
+            <div key={l.id} className="border-b py-1 flex justify-between items-center">
+              <span>{l.title} → <strong>{l.studentName}</strong> (due {l.dueDate})</span>
+              <button onClick={async () => { try { const r = await campusModulesApi.returnBook(l.id); notify(`Returned! Fine: ${fmtINR(r.finePaise)}`); load() } catch (e) { fail(e) } }} className="rounded border px-2 py-0.5 font-semibold">Return</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {can('OPS_HOSTEL') && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+          <h2 className="text-sm font-bold">Hostel Rooms &amp; Mess Passes ({data.hostelRooms?.length || 0})</h2>
+          <div className="flex flex-wrap gap-1.5">
+            <input value={room.roomNo} onChange={(e) => setRoom({ ...room, roomNo: e.target.value })} placeholder="Room no" className="w-20 rounded border px-2 py-1" />
+            <input type="number" min="1" value={room.bedCapacity} onChange={(e) => setRoom({ ...room, bedCapacity: Number(e.target.value) })} className="w-16 rounded border px-2 py-1" />
+            <button onClick={async () => { try { await campusModulesApi.createHostelRoom({ campusId, ...room }); notify('Hostel room added!'); setRoom({ ...room, roomNo: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Add Room</button>
+          </div>
+          {(data.hostelRooms || []).map((r) => <div key={r.id} className="border-b py-1 flex justify-between"><span><strong>{r.blockName} {r.roomNo}</strong> ({r.roomType})</span><span>{r.occupiedBeds}/{r.bedCapacity} beds · {fmtINR(r.monthlyFeePaise)}/mo</span></div>)}
+          {(data.activeAllocations || []).filter((a) => a.status === 'ACTIVE').map((a) => (
+            <div key={a.id} className="border-b py-1 flex justify-between items-center">
+              <span>{a.studentName} · {a.blockName} {a.roomNo} ({a.messPassCode})</span>
+              <button onClick={async () => { try { await campusModulesApi.vacateBed(a.id); notify('Bed vacated!'); load() } catch (e) { fail(e) } }} className="rounded border px-2 py-0.5 font-semibold">Vacate</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {can('OPS_PROCUREMENT') && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+          <h2 className="text-sm font-bold">Store Vendors &amp; POs ({data.vendors?.length || 0} vendors · {data.purchaseOrders?.length || 0} POs)</h2>
+          <div className="flex flex-wrap gap-1.5">
+            <input value={vendor.vendorCode} onChange={(e) => setVendor({ ...vendor, vendorCode: e.target.value })} placeholder="Code" className="w-20 rounded border px-2 py-1" />
+            <input value={vendor.name} onChange={(e) => setVendor({ ...vendor, name: e.target.value })} placeholder="Vendor name" className="flex-1 rounded border px-2 py-1 min-w-[120px]" />
+            <button onClick={async () => { try { await campusModulesApi.createVendor(vendor); notify('Vendor added!'); setVendor({ vendorCode: '', name: '', gstin: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Add Vendor</button>
+          </div>
+          {(data.purchaseOrders || []).map((p) => (
+            <div key={p.id} className="border-b py-1.5 flex justify-between items-center">
+              <span><strong>{p.poNo}</strong> · {p.vendorName} · {fmtINR(p.totalPaise)} ({p.status})</span>
+              {p.status === 'DRAFT' && <button onClick={async () => { try { await campusModulesApi.approvePo(p.id); notify(`Approved ${p.poNo}`); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2 py-0.5 font-bold">Approve</button>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {can('OPS_RFID_ADMIN') && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+          <h2 className="text-sm font-bold">RFID / Biometric Devices ({data.rfidDevices?.length || 0})</h2>
+          <div className="flex flex-wrap gap-1.5">
+            <input value={rfid.deviceCode} onChange={(e) => setRfid({ ...rfid, deviceCode: e.target.value })} placeholder="GATE-01" className="w-24 rounded border px-2 py-1" />
+            <input value={rfid.label} onChange={(e) => setRfid({ ...rfid, label: e.target.value })} placeholder="Reader label" className="flex-1 rounded border px-2 py-1 min-w-[120px]" />
+            <button onClick={async () => { try { await campusModulesApi.registerRfidDevice({ campusId, ...rfid }); notify('RFID device registered!'); setRfid({ ...rfid, deviceCode: '', label: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Register</button>
+          </div>
+          {(data.rfidDevices || []).map((d) => <div key={d.id} className="border-b py-1 flex justify-between"><span><strong>{d.deviceCode}</strong> · {d.label}</span><span className="text-slate-500">{d.deviceType}</span></div>)}
+        </div>
+      )}
+    </div>
+  )
+}

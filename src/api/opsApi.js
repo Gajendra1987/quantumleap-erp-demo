@@ -5,6 +5,7 @@ import { apiRequest } from './client'
  * Early-Pickup Gate OTP, Visitors, Transport GPS/FC Alerts, UDISE+ APAAR/PEN & RTE 12(1)(c) Claims.
  */
 export const opsApi = {
+  getOverview: () => apiRequest('/api/v1/ops/overview'),
   issueGatePass: (payload) => apiRequest('/api/v1/ops/gate-passes', { method: 'POST', body: payload }),
   verifyGatePass: (id, otp) => apiRequest(`/api/v1/ops/gate-passes/${encodeURIComponent(id)}/verify`, { method: 'POST', body: { otp } }),
   checkInVisitor: (payload) => apiRequest('/api/v1/ops/visitors', { method: 'POST', body: payload }),
