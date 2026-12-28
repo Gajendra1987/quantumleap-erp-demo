@@ -11,6 +11,8 @@ const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN
 export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
   const [children, setChildren] = useState([])
   const [summary, setSummary] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [selectedChildId, setSelectedChildId] = useState('ALL')
   const [diary, setDiary] = useState([])
   const [leaves, setLeaves] = useState([])
   const [leaveForm, setLeaveForm] = useState({ studentId: '', fromDate: new Date().toISOString().slice(0, 10), toDate: new Date().toISOString().slice(0, 10), reason: '' })
@@ -19,6 +21,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
   const [marksheet, setMarksheet] = useState(null)
 
   const load = useCallback(async () => {
+    setLoading(true)
     try {
       const [ch, sm, d, lv, dv] = await Promise.all([
         attendanceApi.myChildren(),
@@ -33,29 +36,45 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
       setLeaves(lv || [])
       setDevices(dv || [])
       if (!leaveForm.studentId && ch?.[0]?.id) setLeaveForm((p) => ({ ...p, studentId: ch[0].id }))
-    } catch (err) { fail(err) }
+    } catch (err) { fail(err) } finally {
+      setLoading(false)
+    }
   }, [fail, leaveForm.studentId])
 
   useEffect(() => { load() }, [activeTab])
 
   // Prefer authoritative summary DTO (totalDuePaise / children[].duePaise)
-  const totalDuePaise = Number(summary?.totalDuePaise ?? summary?.totalFeePendingPaise ?? 0)
   const dueByChild = Object.fromEntries((summary?.children || []).map((c) => [c.studentId || c.id, c]))
+  const totalFamilyDuePaise = Number(summary?.totalDuePaise ?? summary?.totalFeePendingPaise ?? 0)
+  const visibleChildren = selectedChildId === 'ALL' ? children : children.filter((c) => c.id === selectedChildId)
+  const activeDuePaise = selectedChildId === 'ALL'
+    ? totalFamilyDuePaise
+    : Number(dueByChild[selectedChildId]?.duePaise ?? children.find((c) => c.id === selectedChildId)?.feePendingPaise ?? 0)
 
   const inner = (
     <div className="space-y-4 text-xs">
       {activeTab === 'home' && (
         <>
+          {children.length > 1 && (
+            <div className="flex flex-wrap gap-1.5">
+              <button onClick={() => setSelectedChildId('ALL')} className={`rounded-full px-3 py-1 font-bold border transition ${selectedChildId === 'ALL' ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>Both Kids ({children.length})</button>
+              {children.map((c) => (
+                <button key={c.id} onClick={() => setSelectedChildId(c.id)} className={`rounded-full px-3 py-1 font-bold border transition ${selectedChildId === c.id ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{c.fullName.split(' ')[0]}</button>
+              ))}
+            </div>
+          )}
           <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Total Family Pending Fees</p>
-              <p className="text-2xl font-extrabold tabular-nums text-indigo-900">{fmtINR(totalDuePaise)}</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">{selectedChildId === 'ALL' ? 'Total Family Pending Fees' : 'Selected Child Pending Fees'}</p>
+              <p className="text-2xl font-extrabold tabular-nums text-indigo-900">{loading && !summary ? 'Loading…' : fmtINR(activeDuePaise)}</p>
             </div>
-            {totalDuePaise > 0 ? (
+            {loading && !summary ? (
+              <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-500">Fetching ledger…</span>
+            ) : activeDuePaise > 0 ? (
               <button
                 onClick={async () => {
                   try {
-                    setEmiQuote(await enterpriseAiApi.quoteEmi(totalDuePaise, 6, 1200))
+                    setEmiQuote(await enterpriseAiApi.quoteEmi(activeDuePaise, 6, 1200))
                     notify('NBFC EMI quoted (MOCK-010)!')
                   } catch (e) { fail(e) }
                 }}
@@ -86,7 +105,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
             </div>
           )}
           <div className="space-y-2.5">
-            {children.map((c) => {
+            {visibleChildren.map((c) => {
               const info = dueByChild[c.id] || {}
               const childDue = Number(info.duePaise ?? c.feePendingPaise ?? 0)
               const today = info.todayStatus || c.todayStatus
@@ -175,6 +194,13 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
                 <strong>{marksheet.name}:</strong> {marksheet.data?.subjects?.length ? `${marksheet.data.subjects.length} subjects loaded.` : 'No published marksheet yet.'}
               </div>
             )}
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold flex items-center gap-1.5"><Bus className="h-4 w-4 text-indigo-700" /> Bus GPS &amp; Route Status</h2>
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">GPS Provider: Sandbox</span>
+            </div>
+            <p className="text-slate-600 text-[11px]">Live vehicle telemetry connects to your school&apos;s AIS-140 GPS vendor at cutover. Arrival alerts are delivered via Push &amp; WhatsApp once route telemetry is activated.</p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
             <h2 className="font-bold flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-indigo-700" /> AI Profiling Opt-Out (DPDP Act)</h2>

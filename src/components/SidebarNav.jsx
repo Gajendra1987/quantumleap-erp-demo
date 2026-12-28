@@ -363,7 +363,7 @@ export default function SidebarNav({
         {/* Footer Info */}
         <div className={`border-t border-slate-100 p-2.5 text-[10px] text-slate-400 ${narrow ? 'text-center' : 'space-y-1.5'}`}>
           {narrow ? (
-            <button onClick={onOpenRoadmap} title="QuantumLeap v7.7 · Roadmap" className="mx-auto block font-bold text-indigo-700">v7.7</button>
+            <button onClick={onOpenRoadmap} title="QuantumLeap v7.9 · Roadmap" className="mx-auto block font-bold text-indigo-700">v7.9</button>
           ) : (
             <>
               {!crmOnlyMode && !isLiveMode && onToggleShowAll && (
@@ -378,7 +378,7 @@ export default function SidebarNav({
                   {showAllModules ? '⚠ Exit Demo Override (RBAC)' : 'Demo Override: Show All'}
                 </button>
               )}
-              <p className="font-semibold text-slate-600">{isLiveMode ? 'QuantumLeap v7.7 · Live PG16' : 'QuantumLeap v7.7 · Verified'}</p>
+              <p className="font-semibold text-slate-600">{isLiveMode ? 'QuantumLeap v7.9 · Live PG16' : 'QuantumLeap v7.9 · Verified'}</p>
               <div className="flex items-center justify-between gap-2">
                 {onOpenRoadmap ? (
                   <button onClick={onOpenRoadmap} className="font-semibold text-indigo-700 hover:underline text-left">

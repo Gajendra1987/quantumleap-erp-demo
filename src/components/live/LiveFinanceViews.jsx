@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
   IndianRupee, Users, Landmark, Receipt, FileSpreadsheet, Settings2,
-  Download, RotateCcw, AlertTriangle, Calculator, Plus, CheckCircle2, Ban
+  Download, RotateCcw, AlertTriangle, Calculator, Plus, CheckCircle2, Ban, Printer
 } from 'lucide-react'
 import { apiDownloadFile } from '../../api/client'
 import { feesApi } from '../../api/feesApi'
@@ -230,10 +230,13 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                   <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
                     <h3 className="font-bold text-slate-900">Live Sub-Ledger Receipts ({ledger.receipts?.length || 0})</h3>
                     {(ledger.receipts || []).length === 0 ? <p className="text-slate-400">No receipts posted yet for {selected.fullName}.</p> : (
-                      <div className="divide-y">{ledger.receipts.map((r) => (
+                    <div className="divide-y">{ledger.receipts.map((r) => (
                         <div key={r.receiptNo || r.id} className="py-1.5 flex items-center justify-between gap-2">
                           <span><strong>{r.receiptNo}</strong> · {r.paymentMode} · {r.status}</span>
-                          <span className="font-bold tabular-nums">{fmtINR(r.amountPaise)}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold tabular-nums">{fmtINR(r.amountPaise)}</span>
+                            <button type="button" onClick={() => apiDownloadFile(feesApi.getPrintableReceiptPath(r.receiptNo, 'a4'), `${r.receiptNo}.html`).then(() => notify(`Downloaded printable receipt ${r.receiptNo}`)).catch(fail)} className="rounded border px-2 py-0.5 hover:bg-slate-100 inline-flex items-center gap-1"><Printer className="h-3 w-3" /> Print</button>
+                          </div>
                         </div>
                       ))}</div>
                     )}
@@ -329,7 +332,8 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                     <td className="p-2.5">{r.gstClass === 'TAXABLE_STORE' ? `GST ${fmtINR(Number(r.cgstPaise || 0) + Number(r.sgstPaise || 0))}` : 'Exempt 999293'}</td>
                     <td className="p-2.5 text-right font-bold tabular-nums">{fmtINR(r.amountPaise)}</td>
                     <td className="p-2.5"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${r.status === 'POSTED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>{r.status}</span></td>
-                    <td className="p-2.5 text-right space-x-1">
+                    <td className="p-2.5 text-right space-x-1 whitespace-nowrap">
+                      <button onClick={() => apiDownloadFile(feesApi.getPrintableReceiptPath(r.receiptNo, 'a4'), `${r.receiptNo}.html`).then(() => notify(`Downloaded printable receipt ${r.receiptNo}`)).catch(fail)} className="rounded border px-2 py-0.5 hover:bg-slate-100"><Printer className="inline h-3 w-3 mr-0.5" />Print</button>
                       {can('FINANCE_WRITE') && r.status === 'POSTED' && (
                         <>
                           <button onClick={() => { setRevModal({ type: 'cancel', receiptNo: r.receiptNo }); setRevReason('') }} className="rounded border px-2 py-0.5 hover:bg-slate-100"><Ban className="inline h-3 w-3 mr-0.5" />Cancel</button>

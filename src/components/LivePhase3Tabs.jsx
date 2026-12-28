@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { CheckCircle2, ShieldAlert, TrendingUp, Send, AlertTriangle } from 'lucide-react'
+import { CheckCircle2, ShieldAlert, TrendingUp, Send, AlertTriangle, Landmark, Download } from 'lucide-react'
+import { attendanceApi } from '../api/client'
 import { phase3Api } from '../api/phase3Api'
 
 const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
 export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
   const [cc, setCc] = useState(null)
-  const [capex, setCapex] = useState({ title: '', category: 'INFRASTRUCTURE', amountPaise: 5000000, justification: '' })
+  const [capex, setCapex] = useState({ title: '', category: 'INFRASTRUCTURE', amountRupees: 50000, justification: '' })
   const [recipient, setRecipient] = useState('+919800099999')
   const [consent, setConsent] = useState(false)
 
@@ -19,8 +20,8 @@ export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
   return (
     <div className="space-y-4 text-xs">
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><ShieldAlert className="h-5 w-5 text-indigo-700" /> DPDP Privacy &amp; Rights</h1>
-        <p className="text-xs text-slate-500">DPDP Act 2023 · DPO registry, Sec. 11/12 DSAR &amp; grievance tracking{can('DPDP_ADMIN') ? ', 72-hr breach SLA' : ''}</p>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><Landmark className="h-5 w-5 text-indigo-700" /> Multi-Campus Trust Command Center</h1>
+        <p className="text-xs text-slate-500">Consolidated Branch P&amp;L, 90-day cashflow forecast, 7 PM WhatsApp digest &amp; 2-approver Capex SoD</p>
       </div>
       {cc && (
         <>
@@ -69,9 +70,12 @@ export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
             {can('CAPEX_REQUEST') && (
               <div className="flex flex-wrap gap-1.5">
                 <input value={capex.title} onChange={(e) => setCapex({ ...capex, title: e.target.value })} placeholder="Capex title" className="rounded border px-2 py-1 flex-1 min-w-[140px]" />
-                <input type="number" value={capex.amountPaise} onChange={(e) => setCapex({ ...capex, amountPaise: Number(e.target.value) })} className="w-28 rounded border px-2 py-1" placeholder="Paise" />
+                <label className="inline-flex items-center gap-1 rounded border px-2 py-1 bg-white">
+                  <span className="text-slate-500">₹</span>
+                  <input type="number" min="1" value={capex.amountRupees} onChange={(e) => setCapex({ ...capex, amountRupees: Number(e.target.value) })} className="w-24 outline-none tabular-nums" placeholder="Amount (₹)" />
+                </label>
                 <input value={capex.justification} onChange={(e) => setCapex({ ...capex, justification: e.target.value })} placeholder="Justification" className="rounded border px-2 py-1 flex-1 min-w-[140px]" />
-                <button onClick={async () => { try { await phase3Api.createCapex({ ...capex, campusId }); notify('Capex submitted!'); setCapex({ ...capex, title: '', justification: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-slate-900 text-white px-3 py-1 font-bold">Request</button>
+                <button onClick={async () => { try { await phase3Api.createCapex({ title: capex.title, category: capex.category, amountPaise: Math.round(Number(capex.amountRupees || 0) * 100), justification: capex.justification, campusId }); notify('Capex submitted!'); setCapex({ ...capex, title: '', justification: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-slate-900 text-white px-3 py-1 font-bold">Request</button>
               </div>
             )}
             {(cc.capexRequests || []).map((cr) => (
@@ -94,16 +98,40 @@ export function LiveDpdpTab({ can, notify, fail }) {
   const [dpo, setDpo] = useState({ dpoName: '', dpoEmail: '', dpoPhone: '', noticeVersion: 'v1.0', noticeUrl: '' })
   const [dsar, setDsar] = useState({ requestType: 'ACCESS_SUMMARY', description: '' })
   const [breach, setBreach] = useState({ severity: 'HIGH', summary: '', affectedRecordsEst: 0, runbookNotes: '' })
+  const [students, setStudents] = useState([])
+  const [exportStudentId, setExportStudentId] = useState('')
+  const [exportSummary, setExportSummary] = useState(null)
 
   const load = useCallback(async () => {
     try {
       const ov = await phase3Api.getDpdpOverview()
       setData(ov)
       if (ov.dpoConfig) setDpo(ov.dpoConfig)
+      const list = can('DPDP_ADMIN')
+        ? await attendanceApi.listStudentsMini().catch(() => [])
+        : await attendanceApi.myChildren().catch(() => [])
+      setStudents(list || [])
+      if (!exportStudentId && list?.[0]?.id) setExportStudentId(list[0].id)
     } catch (e) { fail(e) }
-  }, [fail])
+  }, [fail, can, exportStudentId])
 
   useEffect(() => { load() }, [])
+
+  const handleExportSummary = async () => {
+    if (!exportStudentId) return
+    try {
+      const summary = await phase3Api.getStudentDataSummary(exportStudentId)
+      setExportSummary(summary)
+      const blob = new Blob([JSON.stringify(summary, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `dpdp-data-summary-${summary.admissionNo || 'student'}.json`
+      a.click()
+      URL.revokeObjectURL(url)
+      notify(`Exported DPDP Sec. 11 data summary for ${summary.fullName || 'student'}!`)
+    } catch (e) { fail(e) }
+  }
 
   return (
     <div className="space-y-4 text-xs">
@@ -138,6 +166,23 @@ export function LiveDpdpTab({ can, notify, fail }) {
             <button onClick={async () => { try { await phase3Api.submitDsar(dsar); notify('DSAR request submitted!'); setDsar({ ...dsar, description: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-slate-900 text-white px-3 py-1 font-bold">Submit</button>
           </div>
         </div>
+      </div>
+
+      <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-2.5">
+        <h3 className="font-bold text-slate-900 flex items-center gap-1.5"><Download className="h-4 w-4 text-indigo-700" /> Export Student Data Summary (DPDP Sec. 11)</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <select value={exportStudentId} onChange={(e) => setExportStudentId(e.target.value)} className="rounded border bg-white px-2.5 py-1.5 flex-1 min-w-[180px]">
+            {students.length === 0 ? (
+              <option value="">Loading students…</option>
+            ) : (
+              students.map((s) => <option key={s.id} value={s.id}>{s.fullName} ({s.admissionNo})</option>)
+            )}
+          </select>
+          <button disabled={!exportStudentId} onClick={handleExportSummary} className="rounded bg-indigo-700 text-white px-3 py-1.5 font-bold inline-flex items-center gap-1 disabled:bg-slate-300"><Download className="h-3.5 w-3.5" /> Export JSON</button>
+        </div>
+        {exportSummary && (
+          <p className="text-[11px] text-indigo-900">Loaded summary for <strong>{exportSummary.fullName}</strong> ({exportSummary.admissionNo}) — JSON downloaded.</p>
+        )}
       </div>
 
       <div className="rounded-xl border bg-white p-4 space-y-2">

@@ -25,6 +25,44 @@ import { LiveTrustCommandTab, LiveDpdpTab } from './LivePhase3Tabs'
  * breadcrumbs, role landing modules, and SoD tab scoping as the marketed Sales Demo,
  * with every screen backed by real PostgreSQL 16 + RLS + JWT APIs.
  */
+function LiveRoiEstimator() {
+  const [students, setStudents] = useState(1200)
+  const [campuses, setCampuses] = useState(2)
+  const awsMonthly = Math.round(campuses * 1800 + Math.max(1, students / 1000) * 3800)
+  const paperAndManualSavedYearly = Math.round(students * 420)
+  const feeLeakageSavedYearly = Math.round(students * 1150)
+  const saasYearly = Math.round(students * 360)
+  const infraYearly = awsMonthly * 12
+  const netBenefit = paperAndManualSavedYearly + feeLeakageSavedYearly - saasYearly - infraYearly
+  return (
+    <div className="space-y-4 text-xs">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><Landmark className="h-5 w-5 text-indigo-700" /> ROI &amp; SaaS Plans</h1>
+        <p className="text-xs text-slate-500">Interactive Year-1 Trust ROI estimator · Starter `ap-south-1` vs Multi-AZ HA sizing</p>
+      </div>
+      <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <label className="space-y-1.5">
+            <div className="flex justify-between font-semibold text-slate-700"><span>Total Students</span><strong className="text-indigo-700 tabular-nums">{students.toLocaleString('en-IN')}</strong></div>
+            <input type="range" min="300" max="5000" step="100" value={students} onChange={(e) => setStudents(Number(e.target.value))} className="w-full accent-indigo-700" />
+          </label>
+          <label className="space-y-1.5">
+            <div className="flex justify-between font-semibold text-slate-700"><span>Campuses</span><strong className="text-indigo-700 tabular-nums">{campuses}</strong></div>
+            <input type="range" min="1" max="8" step="1" value={campuses} onChange={(e) => setCampuses(Number(e.target.value))} className="w-full accent-indigo-700" />
+          </label>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-xl border bg-slate-50 p-3.5"><p className="text-slate-500">Est. AWS / Month</p><p className="text-lg font-extrabold tabular-nums text-slate-900">₹{awsMonthly.toLocaleString('en-IN')}</p><p className="text-[10px] text-slate-400">~₹{Math.round((awsMonthly * 12) / students)}/student/yr</p></div>
+          <div className="rounded-xl border bg-slate-50 p-3.5"><p className="text-slate-500">Paper &amp; Ops Saved</p><p className="text-lg font-extrabold tabular-nums text-emerald-700">₹{paperAndManualSavedYearly.toLocaleString('en-IN')}</p><p className="text-[10px] text-slate-400">Annualized estimate</p></div>
+          <div className="rounded-xl border bg-slate-50 p-3.5"><p className="text-slate-500">Leakage Recovery</p><p className="text-lg font-extrabold tabular-nums text-emerald-700">₹{feeLeakageSavedYearly.toLocaleString('en-IN')}</p><p className="text-[10px] text-slate-400">WA reminders + RTE</p></div>
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3.5"><p className="text-indigo-700 font-semibold">Est. Net Year-1 Gain</p><p className="text-lg font-extrabold tabular-nums text-indigo-900">₹{netBenefit.toLocaleString('en-IN')}</p><p className="text-[10px] text-indigo-600">After AWS &amp; ₹360/stu SaaS</p></div>
+        </div>
+        <p className="text-[11px] text-slate-500">Starter `ap-south-1` reference: <strong>~₹3,650–₹6,050 / 1,000 students / month</strong> · Multi-AZ HA: <strong>~₹7,150–₹11,000 / month</strong>. Estimates are indicative planning figures.</p>
+      </div>
+    </div>
+  )
+}
+
 export default function LiveWorkspace({ user, brand, onLogout }) {
   const role = (user?.role || '').toUpperCase()
   const personaId = role.toLowerCase()
@@ -39,9 +77,16 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
       .filter((n) => baseIds.includes(n.id))
       .map((n) => {
         let children = getAllowedTabs(personaId, n.id, n.children, false)
-        // Strict RBAC guard: never show 48-Hr Migration without MIGRATION_ADMIN (fixes QLV2-110!)
-        if (n.id === 'ops' && !can('MIGRATION_ADMIN')) {
-          children = children.filter((c) => c.id !== 'migration')
+        // Strict RBAC guard on Ops tabs (fixes QLV2-104/109/110 — never show blank Gate Pass or unauthorized Migration!)
+        if (n.id === 'ops') {
+          children = n.children.filter((c) => {
+            if (c.id === 'migration') return can('MIGRATION_ADMIN')
+            if (c.id === 'payroll') return can('PAYROLL_READ')
+            if (c.id === 'transport') return can('OPS_TRANSPORT')
+            if (c.id === 'gate') return can('OPS_GATE')
+            if (c.id === 'udise') return can('OPS_COMPLIANCE')
+            return true
+          })
         }
         // Dynamic Report Library label (never hardcode "(8)" for scoped roles — fixes QLV2-106!)
         if (n.id === 'reports') {
@@ -288,11 +333,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
             <LiveTrustCommandTab key={refreshKey} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
           )}
           {activeModule === 'trustee' && activeTab === 'roi' && (
-            <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-2 text-xs">
-              <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2"><Landmark className="h-5 w-5 text-indigo-700" /> ROI &amp; SaaS Plans</h1>
-              <p className="text-slate-600">Current live AWS infrastructure estimate: <strong>~₹3,650–₹6,050 / 1,000 students / month</strong> (Starter `ap-south-1`, ₹44–73/student/year) · Multi-AZ HA: <strong>~₹7,150–₹11,000 / month</strong>.</p>
-              <p className="text-slate-500">Interactive ROI calculator is available in the Sales Demo (`VITE_DEMO_MODE=true`) and marketing website.</p>
-            </div>
+            <LiveRoiEstimator />
           )}
 
           {/* PRINCIPAL PULSE */}
@@ -307,7 +348,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
               {activeTab === 'broadcast' ? (
                 <LiveAcademicsViews key={refreshKey} activeTab="diary" user={user} campusId={defaultCampusId} can={can} notify={notify} fail={fail} />
               ) : (
-                <LiveKpiLoopsTab key={refreshKey} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
+                <LiveKpiLoopsTab key={refreshKey} activeTab={activeTab} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
               )}
             </div>
           )}
@@ -422,7 +463,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
 
       {/* Exact Demo Footer */}
       <footer className="no-print border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-400">
-        {brand?.schoolName || 'Vidya Education Trust'} ({brand?.affiliation || 'CBSE · ICSE · IB'}) · Powered by QuantumLeap v7.7 Live OS · PostgreSQL 16 + Forced RLS · WORM Audit · DPDP Act 2023
+        {brand?.schoolName || 'Vidya Education Trust'} ({brand?.affiliation || 'CBSE · ICSE · IB'}) · Powered by QuantumLeap v7.9 Live OS · PostgreSQL 16 + Forced RLS · WORM Audit · DPDP Act 2023
       </footer>
 
       {toast && (

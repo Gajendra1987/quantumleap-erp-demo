@@ -28,6 +28,7 @@ export const sprint9Api = {
   autoAssignSubstitution: (payload) => apiRequest('/api/v1/timetable/substitutions/auto-assign', { method: 'POST', body: payload }),
 
   // Principal Loops (QLV2-66)
+  listTeachers: () => apiRequest('/api/v1/principal/teachers'),
   getLoopsOverview: () => apiRequest('/api/v1/principal/loops-overview'),
   addObservation: (payload) => apiRequest('/api/v1/principal/observations', { method: 'POST', body: payload }),
   listObservations: () => apiRequest('/api/v1/principal/observations'),

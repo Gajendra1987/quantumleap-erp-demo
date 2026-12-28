@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Download, Lock, CheckCircle2, RotateCcw, Upload, Plus } from 'lucide-react'
-import { apiDownloadFile } from '../api/client'
+import { apiDownloadFile, attendanceApi } from '../api/client'
 import { sprint9Api } from '../api/sprint9Api'
 import { opsApi } from '../api/opsApi'
 import { migrationApi } from '../api/migrationApi'
 import { campusModulesApi } from '../api/campusModulesApi'
+import { setupApi } from '../api/setupApi'
 
 const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
@@ -89,25 +90,41 @@ export function LivePayrollTab({ can, notify, fail }) {
   )
 }
 
-export function LiveKpiLoopsTab({ can, campusId, notify, fail }) {
+export function LiveKpiLoopsTab({ activeTab = 'pulse', can, campusId, notify, fail }) {
   const [overview, setOverview] = useState({ observations: [], calendarEvents: [], ptmSlots: [], actionItems: [] })
+  const [teachers, setTeachers] = useState([])
   const [actionForm, setActionForm] = useState({ title: '', ownerName: '', dueDate: new Date().toISOString().slice(0, 10), priority: 'HIGH' })
   const [obsForm, setObsForm] = useState({ teacherUserId: '', classLabel: 'Grade 7A', rating: 'EXEMPLARY', note: '' })
+  const [calForm, setCalForm] = useState({ eventDate: new Date().toISOString().slice(0, 10), title: '', eventType: 'EVENT', scope: 'ALL' })
 
   const load = useCallback(async () => {
-    try { setOverview(await sprint9Api.getLoopsOverview()) } catch (e) { fail(e) }
-  }, [fail])
+    try {
+      const [ov, ts] = await Promise.all([
+        sprint9Api.getLoopsOverview(),
+        sprint9Api.listTeachers().catch(() => []),
+      ])
+      setOverview(ov)
+      setTeachers(ts || [])
+      if (!obsForm.teacherUserId && ts?.[0]?.id) setObsForm((p) => ({ ...p, teacherUserId: ts[0].id }))
+    } catch (e) { fail(e) }
+  }, [fail, obsForm.teacherUserId])
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [activeTab])
+
+  const showObs = activeTab === 'pulse' || activeTab === 'observations'
+  const showActions = activeTab === 'pulse' || activeTab === 'actions'
 
   return (
     <div className="space-y-4 text-xs">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className={`grid grid-cols-1 ${activeTab === 'pulse' ? 'lg:grid-cols-2' : ''} gap-4`}>
+        {showObs && (
         <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
           <h2 className="text-sm font-bold">Classroom Observations ({overview.observations?.length || 0})</h2>
           {can('PRINCIPAL_LOOPS_WRITE') && (
             <div className="flex flex-wrap gap-1.5">
-              <input value={obsForm.teacherUserId} onChange={(e) => setObsForm({ ...obsForm, teacherUserId: e.target.value })} placeholder="Teacher user UUID" className="rounded border px-2 py-1 flex-1 min-w-[140px] font-mono text-[10px]" />
+              <select value={obsForm.teacherUserId} onChange={(e) => setObsForm({ ...obsForm, teacherUserId: e.target.value })} className="rounded border bg-white px-2 py-1 flex-1 min-w-[140px]">
+                {teachers.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}
+              </select>
               <input value={obsForm.classLabel} onChange={(e) => setObsForm({ ...obsForm, classLabel: e.target.value })} placeholder="Class" className="rounded border px-2 py-1 w-24" />
               <select value={obsForm.rating} onChange={(e) => setObsForm({ ...obsForm, rating: e.target.value })} className="rounded border px-2 py-1">
                 <option>EXEMPLARY</option><option>GOOD</option><option>NEEDS_COACHING</option>
@@ -117,10 +134,12 @@ export function LiveKpiLoopsTab({ can, campusId, notify, fail }) {
             </div>
           )}
           <div className="divide-y max-h-56 overflow-y-auto">
-            {(overview.observations || []).map((o) => <div key={o.id} className="py-1.5"><strong>{o.teacherName}</strong> · {o.gradeLabel} · <span className="font-semibold text-indigo-700">{o.rating}</span><p className="text-slate-600">{o.note}</p></div>)}
+            {(overview.observations || []).length === 0 ? <p className="text-slate-400 py-2">No classroom observations logged yet.</p> : (overview.observations || []).map((o) => <div key={o.id} className="py-1.5"><strong>{o.teacherName}</strong> · {o.gradeLabel} · <span className="font-semibold text-indigo-700">{o.rating}</span><p className="text-slate-600">{o.note}</p></div>)}
           </div>
         </div>
+        )}
 
+        {showActions && (
         <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
           <h2 className="text-sm font-bold">Campus Action Items ({overview.actionItems?.length || 0})</h2>
           {can('PRINCIPAL_LOOPS_WRITE') && (
@@ -131,7 +150,7 @@ export function LiveKpiLoopsTab({ can, campusId, notify, fail }) {
             </div>
           )}
           <div className="divide-y max-h-56 overflow-y-auto">
-            {(overview.actionItems || []).map((a) => (
+            {(overview.actionItems || []).length === 0 ? <p className="text-slate-400 py-2">No campus action items yet.</p> : (overview.actionItems || []).map((a) => (
               <div key={a.id} className="py-1.5 flex items-center justify-between gap-2">
                 <span className={a.done ? 'line-through text-slate-400' : ''}><strong>{a.title}</strong> · {a.ownerName} ({a.dueDate})</span>
                 {can('PRINCIPAL_LOOPS_WRITE') && (
@@ -141,31 +160,52 @@ export function LiveKpiLoopsTab({ can, campusId, notify, fail }) {
             ))}
           </div>
         </div>
+        )}
       </div>
 
+      {showActions && (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
           <h3 className="font-bold">Academic Calendar ({overview.calendarEvents?.length || 0})</h3>
+          {can('PRINCIPAL_LOOPS_WRITE') && (
+            <div className="flex flex-wrap gap-1.5">
+              <input type="date" value={calForm.eventDate} onChange={(e) => setCalForm({ ...calForm, eventDate: e.target.value })} className="rounded border px-2 py-1" />
+              <input value={calForm.title} onChange={(e) => setCalForm({ ...calForm, title: e.target.value })} placeholder="Event title" className="rounded border px-2 py-1 flex-1 min-w-[120px]" />
+              <button onClick={async () => { try { await sprint9Api.addCalendarEvent({ ...calForm, campusId }); notify('Calendar event added!'); setCalForm({ ...calForm, title: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Add</button>
+            </div>
+          )}
           {(overview.calendarEvents || []).map((ev) => <div key={ev.id} className="flex justify-between border-b py-1"><span><strong>{ev.title}</strong> ({ev.eventType})</span><span className="text-slate-500">{ev.eventDate}</span></div>)}
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5">
           <h3 className="font-bold">PTM Slots ({overview.ptmSlots?.length || 0})</h3>
-          {(overview.ptmSlots || []).map((s) => <div key={s.id} className="flex justify-between border-b py-1"><span>{s.slotDate} {s.startTime}-{s.endTime}</span><span className="font-semibold">{s.status}</span></div>)}
+          {(overview.ptmSlots || []).length === 0 ? <p className="text-slate-400">No PTM slots scheduled yet.</p> : (overview.ptmSlots || []).map((s) => <div key={s.id} className="flex justify-between border-b py-1"><span>{s.slotDate} {s.startTime}-{s.endTime}</span><span className="font-semibold">{s.status}</span></div>)}
         </div>
       </div>
+      )}
     </div>
   )
 }
 
 export function LiveOpsTab({ activeTab = 'transport', can, campusId, notify, fail }) {
   const [data, setData] = useState({ gatePasses: [], visitors: [], routes: [], safetyAlerts: [], rteClaims: [] })
+  const [students, setStudents] = useState([])
   const [vis, setVis] = useState({ fullName: '', phone: '', purpose: '', hostName: 'Principal' })
+  const [gateForm, setGateForm] = useState({ studentId: '', pickupByName: '', reason: 'Medical appointment' })
+  const [udiseEdits, setUdiseEdits] = useState({})
   const [otpInput, setOtpInput] = useState({})
   const [rteForm, setRteForm] = useState({ fyCode: '2026-27', quarter: 'Q1', perStudentRatePaise: 1800000 })
 
   const load = useCallback(async () => {
-    try { setData(await opsApi.getOverview()) } catch (e) { fail(e) }
-  }, [fail])
+    try {
+      const [ov, st] = await Promise.all([
+        opsApi.getOverview(),
+        attendanceApi.listStudentsMini().catch(() => []),
+      ])
+      setData(ov)
+      setStudents(st || [])
+      if (!gateForm.studentId && st?.[0]?.id) setGateForm((p) => ({ ...p, studentId: st[0].id }))
+    } catch (e) { fail(e) }
+  }, [fail, gateForm.studentId])
 
   useEffect(() => { load() }, [activeTab])
 
@@ -173,8 +213,15 @@ export function LiveOpsTab({ activeTab = 'transport', can, campusId, notify, fai
     <div className="space-y-4 text-xs">
       {activeTab === 'gate' && can('OPS_GATE') && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
             <h2 className="text-sm font-bold">Early-Pickup Gate Passes ({data.gatePasses?.length || 0})</h2>
+            <div className="flex flex-wrap gap-1.5">
+              <select value={gateForm.studentId} onChange={(e) => setGateForm({ ...gateForm, studentId: e.target.value })} className="rounded border bg-white px-2 py-1 flex-1 min-w-[120px]">
+                {students.map((s) => <option key={s.id} value={s.id}>{s.fullName} ({s.admissionNo})</option>)}
+              </select>
+              <input value={gateForm.pickupByName} onChange={(e) => setGateForm({ ...gateForm, pickupByName: e.target.value })} placeholder="Picked up by" className="rounded border px-2 py-1 w-32" />
+              <button onClick={async () => { try { const r = await opsApi.issueGatePass({ ...gateForm, attachmentsJson: '[]' }); notify(`Gate Pass issued! Dev OTP: ${r.otpPreview || 'sent'}`); setGateForm({ ...gateForm, pickupByName: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Issue OTP</button>
+            </div>
             {(data.gatePasses || []).length === 0 && <p className="text-slate-500">No gate passes issued yet.</p>}
             {(data.gatePasses || []).map((g) => (
               <div key={g.id} className="border-b py-2 flex flex-wrap items-center justify-between gap-2">
@@ -218,6 +265,25 @@ export function LiveOpsTab({ activeTab = 'transport', can, campusId, notify, fai
       )}
 
       {activeTab === 'udise' && can('OPS_COMPLIANCE') && (
+        <div className="space-y-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+          <h2 className="text-sm font-bold">UDISE+ APAAR &amp; PEN Readiness ({students.length} students)</h2>
+          <div className="divide-y max-h-64 overflow-y-auto">
+            {students.map((s) => {
+              const ed = udiseEdits[s.id] || { apaarId: s.apaarId || '', penNo: s.penNo || '' }
+              return (
+                <div key={s.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold min-w-[160px]">{s.fullName} <span className="text-slate-400">({s.admissionNo})</span></span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <input value={ed.apaarId} onChange={(e) => setUdiseEdits({ ...udiseEdits, [s.id]: { ...ed, apaarId: e.target.value } })} placeholder="APAAR ID" className="w-32 rounded border px-2 py-1 font-mono text-[10px]" />
+                    <input value={ed.penNo} onChange={(e) => setUdiseEdits({ ...udiseEdits, [s.id]: { ...ed, penNo: e.target.value } })} placeholder="PEN No" className="w-28 rounded border px-2 py-1 font-mono text-[10px]" />
+                    <button onClick={async () => { try { await opsApi.updateUdise(s.id, ed.apaarId, ed.penNo); notify(`Saved UDISE+ for ${s.fullName}`); load() } catch (e) { fail(e) } }} className="rounded bg-slate-900 text-white px-2.5 py-1 font-bold">Save</button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold">RTE Sec. 12(1)(c) Claim Batches ({data.rteClaims?.length || 0})</h2>
@@ -227,6 +293,7 @@ export function LiveOpsTab({ activeTab = 'transport', can, campusId, notify, fai
             </div>
           </div>
           {(data.rteClaims || []).map((c) => <div key={c.id} className="border-b py-1.5 flex justify-between"><span><strong>{c.claimCode}</strong> ({c.fyCode} {c.quarter}) · {c.studentCount} students</span><span><strong>{fmtINR(c.amountPaise)}</strong> · {c.status}</span></div>)}
+        </div>
         </div>
       )}
     </div>
@@ -293,11 +360,25 @@ export function LiveCampusModulesTab({ can, campusId, notify, fail }) {
   const [book, setBook] = useState({ barcode: '', title: '', author: '', totalCopies: 2 })
   const [room, setRoom] = useState({ blockName: 'Block A', roomNo: '', roomType: 'DOUBLE', bedCapacity: 2, monthlyFeePaise: 750000 })
   const [vendor, setVendor] = useState({ vendorCode: '', name: '', gstin: '' })
+  const [skus, setSkus] = useState([])
+  const [poForm, setPoForm] = useState({ vendorId: '', skuId: '', qty: 10, unitCostRupees: 250 })
   const [rfid, setRfid] = useState({ deviceCode: '', label: '', deviceType: 'RFID_GATE' })
 
   const load = useCallback(async () => {
-    try { setData(await campusModulesApi.getOverview()) } catch (e) { fail(e) }
-  }, [fail])
+    try {
+      const ov = await campusModulesApi.getOverview()
+      setData(ov)
+      if (can('OPS_PROCUREMENT')) {
+        const sk = await setupApi.listStoreSkus().catch(() => [])
+        setSkus(sk || [])
+        setPoForm((p) => ({
+          ...p,
+          vendorId: p.vendorId || ov?.vendors?.[0]?.id || '',
+          skuId: p.skuId || sk?.[0]?.id || '',
+        }))
+      }
+    } catch (e) { fail(e) }
+  }, [fail, can])
 
   useEffect(() => { load() }, [])
 
@@ -361,6 +442,22 @@ export function LiveCampusModulesTab({ can, campusId, notify, fail }) {
             <input value={vendor.name} onChange={(e) => setVendor({ ...vendor, name: e.target.value })} placeholder="Vendor name" className="flex-1 rounded border px-2 py-1 min-w-[120px]" />
             <button onClick={async () => { try { await campusModulesApi.createVendor(vendor); notify('Vendor added!'); setVendor({ vendorCode: '', name: '', gstin: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Add Vendor</button>
           </div>
+          {(data.vendors?.length > 0 && skus.length > 0) && (
+            <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-100">
+              <select value={poForm.vendorId} onChange={(e) => setPoForm({ ...poForm, vendorId: e.target.value })} className="rounded border bg-white px-2 py-1 min-w-[120px]">
+                {data.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </select>
+              <select value={poForm.skuId} onChange={(e) => setPoForm({ ...poForm, skuId: e.target.value })} className="rounded border bg-white px-2 py-1 flex-1 min-w-[120px]">
+                {skus.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+              </select>
+              <input type="number" min="1" value={poForm.qty} onChange={(e) => setPoForm({ ...poForm, qty: Number(e.target.value) })} className="w-16 rounded border px-2 py-1" placeholder="Qty" />
+              <label className="inline-flex items-center gap-1 rounded border px-2 py-1 bg-white">
+                <span className="text-slate-500">₹</span>
+                <input type="number" min="1" value={poForm.unitCostRupees} onChange={(e) => setPoForm({ ...poForm, unitCostRupees: Number(e.target.value) })} className="w-16 outline-none tabular-nums" />
+              </label>
+              <button onClick={async () => { try { const r = await campusModulesApi.createPo({ campusId, vendorId: poForm.vendorId, items: [{ skuId: poForm.skuId, orderedQty: Number(poForm.qty || 1), unitCostPaise: Math.round(Number(poForm.unitCostRupees || 0) * 100) }] }); notify(`Created PO ${r.poNo} (${fmtINR(r.totalPaise)})!`); load() } catch (e) { fail(e) } }} className="rounded bg-slate-900 text-white px-3 py-1 font-bold">Create PO</button>
+            </div>
+          )}
           {(data.purchaseOrders || []).map((p) => (
             <div key={p.id} className="border-b py-1.5 flex justify-between items-center">
               <span><strong>{p.poNo}</strong> · {p.vendorName} · {fmtINR(p.totalPaise)} ({p.status})</span>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
   CheckSquare, BookOpen, FileText, CalendarDays, ArrowLeftRight, Target, UserCheck,
-  Send, Sparkles, Undo2, Wifi, ClipboardList, Lock
+  Send, Sparkles, Undo2, Wifi, WifiOff, ClipboardList, Lock, Moon, CheckCircle2, Plus
 } from 'lucide-react'
 import { attendanceApi } from '../../api/client'
 import { setupApi } from '../../api/setupApi'
@@ -9,8 +9,19 @@ import { portalApi } from '../../api/portalApi'
 import { academicsApi } from '../../api/academicsApi'
 import { sprint9Api } from '../../api/sprint9Api'
 import { enterpriseAiApi } from '../../api/enterpriseAiApi'
+import RichTextEditor, { FormattedText } from '../RichTextEditor'
+import AttachmentPicker, { AttachmentChips } from '../AttachmentPicker'
 
-function KpiHorizonCards({ data }) {
+const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
+const PERIODS = [1, 2, 3, 4, 5]
+
+const maskPhone = (p) => {
+  if (!p) return '—'
+  const d = String(p).replace(/\D/g, '')
+  return d.length >= 4 ? `+91 ••••••${d.slice(-4)}` : '••••'
+}
+
+export function KpiHorizonCards({ data }) {
   if (!data) return <p className="text-slate-400">KPI aggregation ready once attendance &amp; marks accumulate.</p>
   const cards = [
     { key: 'shortTerm', title: 'Short-Term', accent: 'border-l-emerald-600' },
@@ -55,13 +66,15 @@ function KpiHorizonCards({ data }) {
   )
 }
 
-export { KpiHorizonCards }
-
 export default function LiveAcademicsViews({ activeTab = 'attendance', user, campusId, can, notify, fail }) {
   const [classes, setClasses] = useState([])
   const [sectionId, setSectionId] = useState('')
   const [roster, setRoster] = useState([])
   const [attFilter, setAttFilter] = useState('All')
+  const [offlineMode, setOfflineMode] = useState(false)
+  const [queuedCount, setQueuedCount] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('ql_live_offline_att') || '[]').length } catch { return 0 }
+  })
   const [subjects, setSubjects] = useState([])
   const [terms, setTerms] = useState([])
   const [termId, setTermId] = useState('')
@@ -70,8 +83,11 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const [lastDraft, setLastDraft] = useState(null)
   const [diary, setDiary] = useState([])
   const [leaves, setLeaves] = useState([])
-  const [diaryForm, setDiaryForm] = useState({ subject: 'Mathematics', title: '', body: '', consentRequired: false })
+  const [diaryForm, setDiaryForm] = useState({ grade: 'All', subject: 'Mathematics', title: '', body: '', consentRequired: false })
+  const [diaryFiles, setDiaryFiles] = useState([])
   const [timetable, setTimetable] = useState([])
+  const [teachers, setTeachers] = useState([])
+  const [subQuery, setSubQuery] = useState({ date: new Date().toISOString().slice(0, 10), day: 'MON', periodNo: 1, absentTeacherId: user?.id || '' })
   const [freeSubs, setFreeSubs] = useState([])
   const [myKpi, setMyKpi] = useState(null)
   const [classKpis, setClassKpis] = useState([])
@@ -82,7 +98,6 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
     try {
       if (can('ATTENDANCE_READ')) {
         const rawCls = (await attendanceApi.listClasses()) || []
-        // Sort Grade 7A first (matching Demo default)
         const cls = [...rawCls].sort((a, b) => (b.label?.includes('7A') ? 1 : 0) - (a.label?.includes('7A') ? 1 : 0))
         setClasses(cls)
         const sid = sectionId || cls[0]?.id || ''
@@ -103,22 +118,28 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
         if (!subjectId && subList?.[0]?.id) setSubjectId(subList[0].id)
         if (!termId && tList?.[0]?.id) setTermId(tList[0].id)
       }
+      if (can('LEAVE_DECIDE')) {
+        portalApi.listLeaves().then((l) => setLeaves(l || [])).catch(() => {})
+      }
+      if (can('TIMETABLE_READ')) {
+        sprint9Api.listTeachers().then((t) => {
+          setTeachers(t || [])
+          if (!subQuery.absentTeacherId && t?.[0]?.id) setSubQuery((p) => ({ ...p, absentTeacherId: t[0].id }))
+        }).catch(() => {})
+      }
     } catch (err) { fail(err) }
   }, [can, fail, sectionId, subjectId, termId])
 
   useEffect(() => { loadBase() }, [])
 
   useEffect(() => {
-    if (activeTab === 'diary') {
-      if (can('DIARY_READ')) portalApi.listDiary().then((d) => setDiary(d || [])).catch(() => {})
-      if (can('LEAVE_DECIDE')) portalApi.listLeaves().then((l) => setLeaves(l || [])).catch(() => {})
-    }
+    if (activeTab === 'diary' && can('DIARY_READ')) portalApi.listDiary().then((d) => setDiary(d || [])).catch(() => {})
     if (activeTab === 'timetable' && sectionId && can('TIMETABLE_READ')) {
       sprint9Api.listSectionTimetable(sectionId).then((r) => setTimetable(r || [])).catch(() => {})
     }
-    if (activeTab === 'subs' && can('TIMETABLE_READ')) {
-      const today = new Date().toISOString().slice(0, 10)
-      sprint9Api.findFreeSubstitutes(today, 'MON', 1, user?.id || '').then((r) => setFreeSubs(r || [])).catch(() => setFreeSubs([]))
+    if (activeTab === 'subs' && can('TIMETABLE_READ') && subQuery.absentTeacherId) {
+      sprint9Api.findFreeSubstitutes(subQuery.date, subQuery.day, subQuery.periodNo, subQuery.absentTeacherId)
+        .then((r) => setFreeSubs(r || [])).catch(() => setFreeSubs([]))
     }
     if (activeTab === 'my-kpi' && user?.id && can('KPI_READ')) {
       sprint9Api.getTeacherKpi(user.id).then(setMyKpi).catch(() => setMyKpi(null))
@@ -131,6 +152,8 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const presentCount = roster.filter((s) => (s.status || 'P') === 'P').length
   const absentCount = roster.filter((s) => s.status === 'A').length
   const leaveCount = roster.filter((s) => s.status === 'L').length
+  const absentStudents = roster.filter((s) => s.status === 'A')
+  const pendingLeaves = leaves.filter((l) => l.status === 'PENDING')
   const livePct = roster.length ? Math.round(((presentCount + leaveCount) / roster.length) * 100) : 0
   const shownRoster = roster.filter((s) => attFilter === 'All' || (s.status || 'P') === attFilter)
   const selectedTermObj = terms.find((t) => t.id === termId)
@@ -146,6 +169,25 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
     'class-kpi': ['My Classes Student KPIs', UserCheck],
   }
   const [title, Icon] = headerMap[activeTab] || headerMap.attendance
+
+  const handleSubmitAtt = async () => {
+    const today = new Date().toISOString().slice(0, 10)
+    const items = roster.map((s) => ({ studentId: s.id, status: s.status || 'P' }))
+    if (offlineMode) {
+      try {
+        const q = JSON.parse(localStorage.getItem('ql_live_offline_att') || '[]')
+        q.push({ sectionId, today, items })
+        localStorage.setItem('ql_live_offline_att', JSON.stringify(q))
+        setQueuedCount(q.length)
+        notify(`Saved offline (${q.length} batch waiting). Turn off Offline Sim to sync!`)
+      } catch (e) { fail(e) }
+      return
+    }
+    try {
+      const res = await attendanceApi.submitRollCall(sectionId, today, items)
+      notify(`Saved live: ${res.present} Present, ${res.absent} Absent, ${res.onLeave} Leave`)
+    } catch (e) { fail(e) }
+  }
 
   return (
     <div className="space-y-4">
@@ -176,9 +218,24 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                   </button>
                 )}
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800">
-                <Wifi className="h-3.5 w-3.5" /> Live PG16
-              </span>
+              <button
+                onClick={async () => {
+                  const next = !offlineMode
+                  setOfflineMode(next)
+                  if (!next && queuedCount > 0) {
+                    try {
+                      const q = JSON.parse(localStorage.getItem('ql_live_offline_att') || '[]')
+                      for (const batch of q) await attendanceApi.submitRollCall(batch.sectionId, batch.today, batch.items)
+                      localStorage.removeItem('ql_live_offline_att')
+                      setQueuedCount(0)
+                      notify(`Synced ${q.length} queued offline roll-call batch(es)!`)
+                    } catch (e) { fail(e) }
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${offlineMode ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}
+              >
+                {offlineMode ? <><WifiOff className="h-3.5 w-3.5" /> Offline Sim ON{queuedCount ? ` (${queuedCount})` : ''}</> : <><Wifi className="h-3.5 w-3.5" /> Online · PG16</>}
+              </button>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5 border-b border-slate-100 bg-white text-[11px]">
@@ -192,9 +249,14 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                 const st = s.status || 'P'
                 return (
                   <div key={s.id} className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 transition ${st === 'A' ? 'border-rose-200 bg-rose-50/40' : st === 'L' ? 'border-amber-200 bg-amber-50/40' : 'border-slate-200 bg-white hover:border-indigo-200'}`}>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 truncate">{s.fullName}</p>
-                      <p className="text-[11px] text-slate-500 truncate">{s.admissionNo}{s.guardianPhone ? ` · ${s.guardianPhone}` : ''}</p>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="h-8 w-8 shrink-0 rounded-full bg-indigo-100 text-indigo-800 flex items-center justify-center text-[11px] font-bold">
+                        {(s.fullName || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 truncate">{s.fullName}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{s.admissionNo}{s.guardianPhone ? ` · ${maskPhone(s.guardianPhone)}` : ''}</p>
+                      </div>
                     </div>
                     <div className="flex gap-1.5 shrink-0">
                       {[['P', 'bg-emerald-600 text-white border-emerald-600'], ['A', 'bg-rose-600 text-white border-rose-600'], ['L', 'bg-amber-500 text-white border-amber-500']].map(([code, cls]) => (
@@ -211,25 +273,14 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                   </div>
                 )
               })}
-              {shownRoster.length === 0 && (
-                <p className="col-span-2 py-6 text-center text-xs text-slate-400">No students in this filter right now.</p>
-              )}
+              {shownRoster.length === 0 && <p className="col-span-2 py-6 text-center text-xs text-slate-400">No students in this filter right now.</p>}
             </div>
 
             <div className="border-t border-slate-200 bg-slate-50 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-slate-600"><strong className="text-rose-700">{absentCount} Absent</strong> · <strong className="text-amber-700">{leaveCount} On Leave</strong> · Live DB Outbox</p>
               {can('ATTENDANCE_WRITE') && (
-                <button
-                  onClick={async () => {
-                    try {
-                      const today = new Date().toISOString().slice(0, 10)
-                      const res = await attendanceApi.submitRollCall(sectionId, today, roster.map((s) => ({ studentId: s.id, status: s.status || 'P' })))
-                      notify(`Saved live: ${res.present} Present, ${res.absent} Absent, ${res.onLeave} Leave`)
-                    } catch (e) { fail(e) }
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-800 shadow-xs"
-                >
-                  <Send className="h-3.5 w-3.5" /> Submit &amp; Alert Parents
+                <button onClick={handleSubmitAtt} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-800 shadow-xs">
+                  <Send className="h-3.5 w-3.5" /> {offlineMode ? 'Save Offline' : 'Submit & Alert Parents'}
                 </button>
               )}
             </div>
@@ -245,39 +296,92 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                 <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3"><p className="text-2xl font-extrabold tabular-nums text-indigo-800">{roster.length ? `${livePct}%` : '—'}</p><p className="text-[10px] font-bold uppercase text-indigo-900">Accounted</p></div>
               </div>
             </div>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2 shadow-xs text-xs">
+              <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">WhatsApp Absent Alerts Queue</h3>
+              {absentStudents.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/50 p-3 text-center text-emerald-800 font-medium">
+                  <CheckCircle2 className="h-4 w-4 mx-auto mb-1 text-emerald-600" />
+                  Zero absentees marked — no alerts queued!
+                </div>
+              ) : absentStudents.map((s) => (
+                <div key={s.id} className="flex justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50/50 px-3 py-1.5">
+                  <span className="font-semibold text-rose-900">{s.fullName}</span>
+                  <span className="font-mono text-[10px] text-rose-700">{s.guardianPhone ? maskPhone(s.guardianPhone) : 'WA Outbox Ready'}</span>
+                </div>
+              ))}
+            </div>
+
+            {can('LEAVE_DECIDE') && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2 shadow-xs text-xs">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Leave Requests Pending ({pendingLeaves.length})</h3>
+                {pendingLeaves.length === 0 ? (
+                  <p className="text-slate-500">No pending parent leave requests for today.</p>
+                ) : pendingLeaves.map((lv) => (
+                  <div key={lv.id} className="rounded-lg border border-amber-200 bg-amber-50/50 p-2.5 space-y-1.5">
+                    <p className="font-semibold text-slate-900">{lv.studentName} · {lv.fromDate}</p>
+                    <p className="text-[11px] text-slate-600">{lv.reason}</p>
+                    <div className="flex gap-1.5">
+                      <button onClick={async () => { try { await portalApi.decideLeave(lv.id, true); notify('Approved & synced as L!'); setLeaves(await portalApi.listLeaves()) } catch (e) { fail(e) } }} className="flex-1 rounded bg-emerald-600 py-1 text-[10px] font-bold text-white">Approve (L)</button>
+                      <button onClick={async () => { try { await portalApi.decideLeave(lv.id, false); notify('Declined.'); setLeaves(await portalApi.listLeaves()) } catch (e) { fail(e) } }} className="flex-1 rounded border bg-white py-1 text-[10px] font-semibold">Decline</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* 2. DIARY & LEAVE APPROVALS */}
+      {/* 2. DIARY & LEAVE APPROVALS (with RichTextEditor + AttachmentPicker + Quiet Hours!) */}
       {activeTab === 'diary' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
-          <div className="lg:col-span-7 space-y-4">
+          <div className="lg:col-span-7 space-y-3">
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-100 px-3.5 py-2 text-slate-700">
+              <Moon className="h-4 w-4 text-indigo-600 shrink-0" />
+              <span><strong>Teacher Quiet Hours Active (6:00 PM – 8:00 AM):</strong> Personal number hidden; parent replies queued till morning.</span>
+            </div>
             {can('DIARY_WRITE') && (
-              <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
-                <h2 className="text-sm font-bold">Post Homework / Class Diary</h2>
+              <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold flex items-center gap-2"><BookOpen className="h-4 w-4 text-indigo-600" /> Post Homework / Class Diary</h2>
+                  <span className="text-[10px] font-semibold text-slate-400">Rich Formatting + 10 MB Attachments</span>
+                </div>
                 <div className="flex flex-wrap gap-2">
-                  <select value={diaryForm.subject} onChange={(e) => setDiaryForm({ ...diaryForm, subject: e.target.value })} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold">
+                  <select value={diaryForm.grade} onChange={(e) => setDiaryForm({ ...diaryForm, grade: e.target.value })} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
+                    <option value="All">All My Classes</option>
+                    {classes.map((c) => <option key={c.id} value={c.label}>{c.label}</option>)}
+                  </select>
+                  <select value={diaryForm.subject} onChange={(e) => setDiaryForm({ ...diaryForm, subject: e.target.value })} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
                     {['Mathematics', 'Science', 'English', 'Social Studies', 'Hindi', 'Notice'].map((s) => <option key={s}>{s}</option>)}
                   </select>
-                  <input value={diaryForm.title} onChange={(e) => setDiaryForm({ ...diaryForm, title: e.target.value })} placeholder="Title" className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 min-w-[160px]" />
+                  <input value={diaryForm.title} onChange={(e) => setDiaryForm({ ...diaryForm, title: e.target.value })} placeholder="Title (e.g. Ch.5 Worksheet)" className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 min-w-[160px]" />
                 </div>
-                <textarea rows={3} value={diaryForm.body} onChange={(e) => setDiaryForm({ ...diaryForm, body: e.target.value })} placeholder="Detailed homework instructions (supports up to 5,000 chars)..." className="w-full rounded-lg border border-slate-300 p-2.5" />
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <RichTextEditor value={diaryForm.body} onChange={(v) => setDiaryForm({ ...diaryForm, body: v })} rows={4} placeholder={'## Instructions\n- Solve **Q1 to Q5** in your fair notebook'} />
+                <AttachmentPicker files={diaryFiles} onChange={setDiaryFiles} label="Attach Worksheet / Notes" sampleLabel="worksheet.pdf" />
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
                   <label className="inline-flex items-center gap-1.5 text-slate-600"><input type="checkbox" checked={diaryForm.consentRequired} onChange={(e) => setDiaryForm({ ...diaryForm, consentRequired: e.target.checked })} /> Require parent acknowledgement</label>
                   <button
                     onClick={async () => {
                       if (!diaryForm.title.trim()) return fail(new Error('Diary title is required.'))
                       try {
-                        await portalApi.createDiary({ campusId: classes[0]?.campusId || campusId, audience: 'ALL_PARENTS', ...diaryForm, attachmentsJson: '[]' })
-                        setDiaryForm({ ...diaryForm, title: '', body: '' })
+                        await portalApi.createDiary({
+                          campusId: classes[0]?.campusId || campusId,
+                          audience: 'ALL_PARENTS',
+                          subject: diaryForm.subject,
+                          title: diaryForm.title.trim(),
+                          body: diaryForm.body,
+                          attachmentsJson: JSON.stringify(diaryFiles.map((f) => ({ name: f.name, size: f.size, type: f.type }))),
+                          consentRequired: diaryForm.consentRequired,
+                        })
+                        setDiaryForm({ ...diaryForm, title: '', body: '' }); setDiaryFiles([])
                         notify('Diary published live!')
                         setDiary((await portalApi.listDiary()) || [])
                       } catch (e) { fail(e) }
                     }}
-                    className="rounded-lg bg-indigo-700 text-white px-4 py-1.5 font-bold"
+                    className="rounded-lg bg-indigo-700 text-white px-4 py-1.5 font-bold inline-flex items-center gap-1.5"
                   >
-                    Publish Diary
+                    <Send className="h-3.5 w-3.5" /> Publish Diary
                   </button>
                 </div>
               </div>
@@ -285,7 +389,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
               <h3 className="font-bold">Recent Diary Entries ({diary.length})</h3>
               {diary.length === 0 ? <p className="text-slate-400">No diary entries posted yet.</p> : (
-                <div className="divide-y">{diary.map((d) => <div key={d.id} className="py-2"><strong>{d.title}</strong> <span className="text-slate-400">· {d.subject}</span><p className="text-slate-600">{d.body}</p></div>)}</div>
+                <div className="divide-y">{diary.map((d) => <div key={d.id} className="py-2 space-y-1"><strong>{d.title}</strong> <span className="text-slate-400">· {d.subject}</span><FormattedText text={d.body || ''} /></div>)}</div>
               )}
             </div>
           </div>
@@ -309,7 +413,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
         </div>
       )}
 
-      {/* 3. MARKS GRID, AI DRAFT/UNDO & PAPER BLUEPRINT (MOCK-011) */}
+      {/* 3. MARKS GRID, AI DRAFT/UNDO & PAPER BLUEPRINT */}
       {activeTab === 'marks' && (
         <div className="space-y-4 text-xs">
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
@@ -389,43 +493,108 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
         </div>
       )}
 
-      {/* 4. TIMETABLE */}
+      {/* 4. TIMETABLE (Full Mon–Sat × P1–P5 Weekly Matrix!) */}
       {activeTab === 'timetable' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 text-xs">
-          <div className="flex items-center justify-between">
-            <p className="font-bold">Weekly Period Slots ({timetable.length})</p>
-            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded border px-2.5 py-1 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden text-xs">
+          <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">Weekly Period Grid (Mon–Sat)</h2>
+              <p className="text-[11px] text-slate-500">Zero teacher clashes enforced in PostgreSQL</p>
+            </div>
+            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
           </div>
-          {timetable.length === 0 ? <p className="text-slate-400">No clash-free timetable slots assigned yet for this class.</p> : (
-            <div className="divide-y">{timetable.map((s, i) => <div key={s.id || i} className="py-1.5 flex justify-between"><span><strong>{s.dayOfWeek} P{s.periodNo}</strong> · {s.subjectName || s.subjectCode}</span><span className="text-slate-500">{s.teacherName || ''}</span></div>)}</div>
-          )}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead className="bg-slate-50 text-[10.5px] font-semibold uppercase text-slate-500 border-b">
+                <tr><th className="px-3 py-2">Period</th>{DAYS.map((d) => <th key={d} className="px-3 py-2">{d}</th>)}</tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {PERIODS.map((p) => (
+                  <tr key={p}>
+                    <td className="px-3 py-2.5 font-bold text-slate-700 whitespace-nowrap">P{p}</td>
+                    {DAYS.map((d) => {
+                      const slot = timetable.find((s) => s.dayOfWeek === d && Number(s.periodNo) === p)
+                      return (
+                        <td key={d} className="px-3 py-2.5">
+                          {slot ? (
+                            <div className="rounded bg-indigo-50 border border-indigo-100 px-2 py-1">
+                              <p className="font-semibold text-indigo-900">{slot.subjectName || slot.subjectCode}</p>
+                              <p className="text-[10px] text-indigo-700">{slot.teacherName || ''}</p>
+                            </div>
+                          ) : <span className="text-slate-300">—</span>}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
-      {/* 5. AUTO-SUBSTITUTION */}
+      {/* 5. AUTO-SUBSTITUTION (Log Absence & Find Free Substitutes!) */}
       {activeTab === 'subs' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2 text-xs">
-          <p className="font-bold">Available Free Substitutes Today ({freeSubs.length})</p>
-          {freeSubs.length === 0 ? <p className="text-slate-400">No substitution conflicts pending for Period 1 today.</p> : (
-            <div className="divide-y">{freeSubs.map((t, i) => <div key={t.id || i} className="py-1.5">{t.fullName || t.name}</div>)}</div>
-          )}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+          <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 space-y-3 h-fit">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><Plus className="h-4 w-4 text-indigo-600" /> Find Free Substitutes</h2>
+            <select value={subQuery.absentTeacherId} onChange={(e) => setSubQuery({ ...subQuery, absentTeacherId: e.target.value })} className="w-full rounded-lg border px-2.5 py-2 bg-white">
+              {teachers.map((t) => <option key={t.id} value={t.id}>{t.fullName} ({t.role})</option>)}
+            </select>
+            <div className="grid grid-cols-3 gap-2">
+              <input type="date" value={subQuery.date} onChange={(e) => setSubQuery({ ...subQuery, date: e.target.value })} className="rounded border px-2 py-1.5" />
+              <select value={subQuery.day} onChange={(e) => setSubQuery({ ...subQuery, day: e.target.value })} className="rounded border px-2 py-1.5 bg-white">{DAYS.map((d) => <option key={d}>{d}</option>)}</select>
+              <select value={subQuery.periodNo} onChange={(e) => setSubQuery({ ...subQuery, periodNo: Number(e.target.value) })} className="rounded border px-2 py-1.5 bg-white">{PERIODS.map((p) => <option key={p} value={p}>Period {p}</option>)}</select>
+            </div>
+            <button
+              onClick={async () => {
+                try {
+                  const res = await sprint9Api.findFreeSubstitutes(subQuery.date, subQuery.day, subQuery.periodNo, subQuery.absentTeacherId)
+                  setFreeSubs(res || [])
+                  notify(`Found ${res?.length || 0} free substitute(s)!`)
+                } catch (e) { fail(e) }
+              }}
+              className="w-full rounded-lg bg-indigo-700 text-white py-2 font-bold"
+            >
+              Search Available Teachers
+            </button>
+          </div>
+          <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+            <h2 className="text-sm font-bold">Available Free Substitutes ({freeSubs.length})</h2>
+            {freeSubs.length === 0 ? <p className="text-slate-400">No free substitutes loaded yet — click Search Available Teachers.</p> : (
+              <div className="divide-y">{freeSubs.map((t, i) => (
+                <div key={t.teacherId || t.id || i} className="py-2 flex items-center justify-between">
+                  <span className="font-semibold text-slate-900">{t.fullName || t.name}</span>
+                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">Free · P{subQuery.periodNo}</span>
+                </div>
+              ))}</div>
+            )}
+          </div>
         </div>
       )}
 
-      {/* 6. MY KPIs (Visual 3-Horizon Cards — zero raw JSON!) */}
-      {activeTab === 'my-kpi' && (
-        <KpiHorizonCards data={myKpi} />
-      )}
+      {/* 6. MY KPIs */}
+      {activeTab === 'my-kpi' && <KpiHorizonCards data={myKpi} />}
 
-      {/* 7. CLASS STUDENT KPIs */}
+      {/* 7. CLASS STUDENT KPIs (Visual Cards!) */}
       {activeTab === 'class-kpi' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs space-y-2">
+        <div className="space-y-3 text-xs">
           <div className="flex items-center justify-between">
-            <p className="font-bold">Class Student KPIs ({classKpis.length})</p>
-            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded border px-2.5 py-1 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+            <p className="font-bold text-slate-700">Class Student KPIs ({classKpis.length})</p>
+            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold bg-white">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
           </div>
-          {classKpis.length === 0 ? <p className="text-slate-400">No class KPI records yet.</p> : (
-            <div className="divide-y">{classKpis.map((k, i) => <div key={k.studentId || i} className="py-1.5 flex justify-between"><strong>{k.studentName}</strong><span>Att {k.attendancePct ?? '—'}% · Avg {k.avgScorePct ?? '—'}%</span></div>)}</div>
+          {classKpis.length === 0 ? <div className="rounded-xl border bg-white p-6 text-center text-slate-400">No class KPI records yet.</div> : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {classKpis.map((k, i) => (
+                <div key={k.studentId || i} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                  <p className="font-bold text-slate-900">{k.studentName}</p>
+                  <div className="grid grid-cols-2 gap-2 text-center">
+                    <div className="rounded-lg bg-slate-50 border p-2"><p className="text-[10px] text-slate-500">Attendance</p><p className="text-base font-bold text-emerald-700 tabular-nums">{k.attendancePct ?? k.shortTermAttPct ?? '—'}%</p></div>
+                    <div className="rounded-lg bg-slate-50 border p-2"><p className="text-[10px] text-slate-500">Marks Avg</p><p className="text-base font-bold text-indigo-700 tabular-nums">{k.avgScorePct ?? k.mediumTermScorePct ?? '—'}%</p></div>
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}

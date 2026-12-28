@@ -89,7 +89,9 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
       {can('CRM_WRITE') && activeTab !== 'lost' && (
         <form onSubmit={createLead} className="rounded-xl border border-slate-200 bg-white p-4 flex flex-wrap gap-2 items-center">
           <input value={form.childName} onChange={(e) => setForm({ ...form, childName: e.target.value })} placeholder="Child name" className="rounded-lg border border-slate-300 px-3 py-1.5" />
-          <input value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} placeholder="Grade" className="w-24 rounded-lg border border-slate-300 px-2.5 py-1.5" />
+          <select value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
+            {['Nursery', 'LKG', 'UKG', ...Array.from({ length: 12 }, (_, i) => `Grade ${i + 1}`)].map((g) => <option key={g} value={g}>{g}</option>)}
+          </select>
           <input value={form.parentName} onChange={(e) => setForm({ ...form, parentName: e.target.value })} placeholder="Parent name" className="rounded-lg border border-slate-300 px-3 py-1.5" />
           <input value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} placeholder="+91 Mobile" className="w-36 rounded-lg border border-slate-300 px-3 py-1.5" />
           <select value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">

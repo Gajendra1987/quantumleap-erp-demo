@@ -16,8 +16,9 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
   const [terms, setTerms] = useState([])
   const [users, setUsers] = useState([])
   const [subjForm, setSubjForm] = useState({ board: 'CBSE', code: '', name: '', category: 'CORE', maxMarks: 100 })
-  const [feeForm, setFeeForm] = useState({ code: '', name: '', payoutEntity: 'TRUST', sacHsn: '999293', frequency: 'QUARTERLY', amountPaise: 500000, gstPct: 0 })
-  const [skuForm, setSkuForm] = useState({ skuCode: '', name: '', hsnCode: '4901', gstPct: 0, unitPricePaise: 50000, stockQty: 20, reorderThreshold: 10 })
+  const [feeForm, setFeeForm] = useState({ code: '', name: '', payoutEntity: 'TRUST', sacHsn: '999293', frequency: 'QUARTERLY', amountRupees: 5000, gstPct: 0 })
+  const [skuForm, setSkuForm] = useState({ skuCode: '', name: '', hsnCode: '4901', gstPct: 0, unitPriceRupees: 500, stockQty: 20, reorderThreshold: 10 })
+  const [staffForm, setStaffForm] = useState({ employeeCode: '', fullName: '', designation: 'Teacher', department: 'Academics', taxRegime: 'NEW', basicRupees: 45000, hraRupees: 15000 })
   const [routeForm, setRouteForm] = useState({ routeCode: '', vehiclePlate: '', driverName: '', driverPhone: '+919822000000', fcExpiry: '2027-06-30', seatCap: 40 })
 
   const loadTab = useCallback(async (tab) => {
@@ -92,8 +93,11 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
               <div className="flex flex-wrap gap-2">
                 <input value={feeForm.code} onChange={(e) => setFeeForm({ ...feeForm, code: e.target.value.toUpperCase() })} placeholder="Code" className="w-24 rounded-lg border px-2 py-1.5" />
                 <input value={feeForm.name} onChange={(e) => setFeeForm({ ...feeForm, name: e.target.value })} placeholder="Fee head name" className="flex-1 rounded-lg border px-3 py-1.5 min-w-[140px]" />
-                <input type="number" value={feeForm.amountPaise} onChange={(e) => setFeeForm({ ...feeForm, amountPaise: Number(e.target.value) })} placeholder="Paise" className="w-28 rounded-lg border px-2 py-1.5" />
-                <button onClick={async () => { try { await setupApi.createFeeHead(feeForm); notify('Fee head created!'); setFeeForm({ ...feeForm, code: '', name: '' }); loadTab('fees') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Add Head</button>
+                <label className="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 bg-white">
+                  <span className="text-slate-500">₹</span>
+                  <input type="number" min="0" value={feeForm.amountRupees} onChange={(e) => setFeeForm({ ...feeForm, amountRupees: Number(e.target.value) })} placeholder="Amount (₹)" className="w-24 outline-none tabular-nums" />
+                </label>
+                <button onClick={async () => { try { await setupApi.createFeeHead({ code: feeForm.code, name: feeForm.name, payoutEntity: feeForm.payoutEntity, sacHsn: feeForm.sacHsn, frequency: feeForm.frequency, amountPaise: Math.round(Number(feeForm.amountRupees || 0) * 100), gstPct: feeForm.gstPct }); notify('Fee head created!'); setFeeForm({ ...feeForm, code: '', name: '' }); loadTab('fees') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Add Head</button>
               </div>
             )}
             <div className="divide-y">{feeHeads.map((f) => <div key={f.id} className="py-2 flex justify-between"><span><strong>{f.name}</strong> ({f.payoutEntity} · SAC {f.sacHsn})</span><strong className="tabular-nums">{fmtINR(f.amountPaise)}</strong></div>)}</div>
@@ -120,7 +124,19 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
       )}
 
       {activeTab === 'staff' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+          {(can('SETUP_STAFF_WRITE') || can('SETUP_ADMIN')) && (
+            <div className="flex flex-wrap gap-2">
+              <input value={staffForm.employeeCode} onChange={(e) => setStaffForm({ ...staffForm, employeeCode: e.target.value.toUpperCase() })} placeholder="EMP-101" className="w-24 rounded-lg border px-2 py-1.5" />
+              <input value={staffForm.fullName} onChange={(e) => setStaffForm({ ...staffForm, fullName: e.target.value })} placeholder="Full name" className="flex-1 rounded-lg border px-2.5 py-1.5 min-w-[140px]" />
+              <input value={staffForm.designation} onChange={(e) => setStaffForm({ ...staffForm, designation: e.target.value })} placeholder="Designation" className="w-28 rounded-lg border px-2 py-1.5" />
+              <label className="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 bg-white">
+                <span className="text-slate-500">Basic ₹</span>
+                <input type="number" min="0" value={staffForm.basicRupees} onChange={(e) => setStaffForm({ ...staffForm, basicRupees: Number(e.target.value) })} className="w-20 outline-none tabular-nums" />
+              </label>
+              <button onClick={async () => { try { await setupApi.createStaff({ campusId, employeeCode: staffForm.employeeCode, fullName: staffForm.fullName, designation: staffForm.designation, department: staffForm.department, panNo: 'ABCDE1234F', bankAcEnc: 'ENC-DEMO', ifscCode: 'HDFC0001234', taxRegime: staffForm.taxRegime, basicPaise: Math.round(Number(staffForm.basicRupees || 0) * 100), hraPaise: Math.round(Number(staffForm.hraRupees || 0) * 100) }); notify('Staff profile created!'); setStaffForm({ ...staffForm, employeeCode: '', fullName: '' }); loadTab('staff') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Add Staff</button>
+            </div>
+          )}
           {staff.length === 0 ? <p className="text-slate-400">No staff profiles created yet.</p> : (
             <div className="divide-y">{staff.map((s) => <div key={s.id} className="py-2 flex justify-between"><span><strong>{s.fullName}</strong> ({s.employeeCode} · {s.designation})</span><span>{s.department} · {s.taxRegime}</span></div>)}</div>
           )}
@@ -134,8 +150,12 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
               <input value={skuForm.skuCode} onChange={(e) => setSkuForm({ ...skuForm, skuCode: e.target.value.toUpperCase() })} placeholder="SKU" className="w-24 rounded-lg border px-2 py-1.5" />
               <input value={skuForm.name} onChange={(e) => setSkuForm({ ...skuForm, name: e.target.value })} placeholder="Item name" className="flex-1 rounded-lg border px-3 py-1.5 min-w-[140px]" />
               <input value={skuForm.hsnCode} onChange={(e) => setSkuForm({ ...skuForm, hsnCode: e.target.value })} placeholder="HSN" className="w-20 rounded-lg border px-2 py-1.5" />
+              <label className="inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 bg-white">
+                <span className="text-slate-500">₹</span>
+                <input type="number" min="0" value={skuForm.unitPriceRupees} onChange={(e) => setSkuForm({ ...skuForm, unitPriceRupees: Number(e.target.value) })} className="w-20 outline-none tabular-nums" />
+              </label>
               <select value={skuForm.gstPct} onChange={(e) => setSkuForm({ ...skuForm, gstPct: Number(e.target.value) })} className="rounded-lg border bg-white px-2 py-1.5"><option value={0}>0%</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option></select>
-              <button onClick={async () => { try { await setupApi.createStoreSku(skuForm); notify('SKU created!'); setSkuForm({ ...skuForm, skuCode: '', name: '' }); loadTab('store') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Add SKU</button>
+              <button onClick={async () => { try { await setupApi.createStoreSku({ skuCode: skuForm.skuCode, name: skuForm.name, hsnCode: skuForm.hsnCode, gstPct: skuForm.gstPct, unitPricePaise: Math.round(Number(skuForm.unitPriceRupees || 0) * 100), stockQty: skuForm.stockQty, reorderThreshold: skuForm.reorderThreshold }); notify('SKU created!'); setSkuForm({ ...skuForm, skuCode: '', name: '' }); loadTab('store') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Add SKU</button>
             </div>
           )}
           <div className="divide-y">{storeSkus.map((k) => <div key={k.id} className="py-2 flex justify-between"><span><strong>{k.name}</strong> (HSN {k.hsnCode} · {k.gstPct}% GST)</span><span className="tabular-nums"><strong>{fmtINR(k.unitPricePaise)}</strong> · {k.stockQty} in stock</span></div>)}</div>
