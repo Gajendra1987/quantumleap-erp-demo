@@ -483,7 +483,7 @@ export default function App() {
       {showTour && (
         <div className="no-print border-b border-indigo-200 bg-indigo-50/80 px-4 py-2 text-xs text-indigo-950">
           <div className="mx-auto max-w-[1440px] flex items-center justify-between gap-2">
-            <span><strong>Verified Release v7.2:</strong> Full `canWrite` SoD across all 8 Setup tabs · Itemized Store HSN GST (0%/5%/12%) · Real Advance Fee Liability · Unified Tally Ledgers &amp; Waiver Credit Notes · FY 25-26/26-27 Statutory Payroll &amp; NEFT IFSC · Role-scoped WA Outbox count!</span>
+            <span><strong>Verified Release v7.7:</strong> Full `canWrite` SoD across all 8 Setup tabs · Itemized Store HSN GST (0%/5%/12%) · Real Advance Fee Liability · Unified Tally Ledgers &amp; Waiver Credit Notes · FY 25-26/26-27 Statutory Payroll &amp; NEFT IFSC · Role-scoped WA Outbox count · Demo/Live parity!</span>
             <button aria-label="Close tips" onClick={() => setShowTour(false)} className="rounded p-0.5 hover:bg-indigo-100"><X className="h-3.5 w-3.5" /></button>
           </div>
         </div>
@@ -896,7 +896,7 @@ export default function App() {
       </div>
 
       <footer className="no-print border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-400">
-        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v7.2 Verified OS · Synthetic data stored locally; production enforces Postgres RLS, WORM audit &amp; DPDP Act 2023 · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
+        {brand.schoolName} ({brand.affiliation}) · Powered by QuantumLeap v7.7 Verified OS · Synthetic data stored locally; production enforces Postgres RLS, WORM audit &amp; DPDP Act 2023 · <button onClick={() => setShowRoadmap(true)} className="text-indigo-700 font-semibold hover:underline">Phase 2–3 Roadmap</button>
       </footer>
 
       {showDateModal && (

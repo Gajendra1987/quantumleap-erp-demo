@@ -1,0 +1,174 @@
+import React, { useState, useEffect, useCallback } from 'react'
+import { Building2, Layers, Tags, Bus, Users, ShoppingBag, Award, UserCog, Lock, Unlock, Plus } from 'lucide-react'
+import { setupApi } from '../../api/setupApi'
+import { academicsApi } from '../../api/academicsApi'
+
+const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+
+export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, notify, fail }) {
+  const [campuses, setCampuses] = useState([])
+  const [subjects, setSubjects] = useState([])
+  const [feeHeads, setFeeHeads] = useState([])
+  const [busZones, setBusZones] = useState([])
+  const [routes, setRoutes] = useState([])
+  const [staff, setStaff] = useState([])
+  const [storeSkus, setStoreSkus] = useState([])
+  const [terms, setTerms] = useState([])
+  const [users, setUsers] = useState([])
+  const [subjForm, setSubjForm] = useState({ board: 'CBSE', code: '', name: '', category: 'CORE', maxMarks: 100 })
+  const [feeForm, setFeeForm] = useState({ code: '', name: '', payoutEntity: 'TRUST', sacHsn: '999293', frequency: 'QUARTERLY', amountPaise: 500000, gstPct: 0 })
+  const [skuForm, setSkuForm] = useState({ skuCode: '', name: '', hsnCode: '4901', gstPct: 0, unitPricePaise: 50000, stockQty: 20, reorderThreshold: 10 })
+  const [routeForm, setRouteForm] = useState({ routeCode: '', vehiclePlate: '', driverName: '', driverPhone: '+919822000000', fcExpiry: '2027-06-30', seatCap: 40 })
+
+  const loadTab = useCallback(async (tab) => {
+    try {
+      if (tab === 'campuses' && (can('SETUP_CAMPUSES_WRITE') || can('FINANCE_READ') || can('SETUP_ADMIN') || can('TRUST_COMMAND'))) setCampuses(await setupApi.listCampuses())
+      if (tab === 'classes' && (can('SETUP_CLASSES_WRITE') || can('MARKS_READ') || can('SETUP_ADMIN'))) setSubjects(await setupApi.listSubjects())
+      if (tab === 'fees' && (can('SETUP_FEES_WRITE') || can('FINANCE_READ') || can('SETUP_ADMIN'))) {
+        const [f, z] = await Promise.all([setupApi.listFeeHeads(), setupApi.listBusZones()])
+        setFeeHeads(f || []); setBusZones(z || [])
+      }
+      if (tab === 'transport' && (can('SETUP_TRANSPORT_WRITE') || can('OPS_TRANSPORT') || can('SETUP_ADMIN'))) setRoutes(await setupApi.listRoutes())
+      if (tab === 'staff' && can('SETUP_READ')) setStaff(await setupApi.listStaff())
+      if (tab === 'store' && (can('SETUP_STORE_WRITE') || can('FINANCE_READ') || can('SETUP_ADMIN'))) setStoreSkus(await setupApi.listStoreSkus())
+      if (tab === 'exams' && (can('SETUP_EXAMS_WRITE') || can('MARKS_READ') || can('SETUP_ADMIN'))) {
+        const t = await setupApi.listExamTerms()
+        setTerms(Array.isArray(t) ? t : (t?.terms || []))
+      }
+      if (tab === 'rbac' && (can('SETUP_USERS_WRITE') || can('SETUP_ADMIN'))) setUsers(await setupApi.listUsers())
+    } catch (err) { fail(err) }
+  }, [can, fail])
+
+  useEffect(() => { loadTab(activeTab) }, [activeTab])
+
+  const meta = {
+    campuses: ['Campuses & Banks', Building2, 'Trust vs Store segregated bank accounts & branch capacity'],
+    classes: ['Classes & Subjects', Layers, 'Dynamic CBSE/ICSE/IB subject master synced to Marks Grid & HPC'],
+    fees: ['Fee Heads & Zones', Tags, 'SAC/HSN tax slabs, payout entity split & transport zone tariffs'],
+    transport: ['Bus Routes & Fleet', Bus, 'Active vehicle plates, drivers, seat caps & FC expiry tracking'],
+    staff: ['Staff & HR Master', Users, 'Employee codes, departments, tax regimes & payroll bank linkage'],
+    store: ['Store SKUs & HSN', ShoppingBag, '0% Textbooks (HSN 4901), 5%/12% uniforms & stationery inventory'],
+    exams: ['Exam Terms & Scales', Award, 'Term weightages & server-enforced Marks Grid locks'],
+    rbac: ['Users & Permissions', UserCog, 'Need-to-Know RBAC directory & instant account activation/deactivation'],
+  }
+  const [title, Icon, desc] = meta[activeTab] || meta.campuses
+
+  return (
+    <div className="space-y-4 text-xs">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><Icon className="h-5 w-5 text-indigo-700" /> {title}</h1>
+        <p className="text-xs text-slate-500">{desc} · Live PostgreSQL 16 + Segregation of Duties</p>
+      </div>
+
+      {activeTab === 'campuses' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {campuses.map((c) => (
+            <div key={c.id} className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5">
+              <div className="flex justify-between"><strong>{c.name}</strong><span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-800">{c.board}</span></div>
+              <p className="text-slate-500">Code: {c.code} · Seats: {c.enrolled}/{c.seatCap}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {activeTab === 'classes' && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+          {can('SETUP_CLASSES_WRITE') && (
+            <div className="flex flex-wrap gap-2">
+              <input value={subjForm.code} onChange={(e) => setSubjForm({ ...subjForm, code: e.target.value.toUpperCase() })} placeholder="Code (PHY)" className="w-24 rounded-lg border px-2.5 py-1.5" />
+              <input value={subjForm.name} onChange={(e) => setSubjForm({ ...subjForm, name: e.target.value })} placeholder="Subject name" className="flex-1 rounded-lg border px-3 py-1.5 min-w-[140px]" />
+              <input type="number" value={subjForm.maxMarks} onChange={(e) => setSubjForm({ ...subjForm, maxMarks: Number(e.target.value) })} className="w-20 rounded-lg border px-2 py-1.5" />
+              <button onClick={async () => { try { await setupApi.createSubject(subjForm); notify('Subject added!'); setSubjForm({ ...subjForm, code: '', name: '' }); loadTab('classes') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold inline-flex items-center gap-1"><Plus className="h-3.5 w-3.5" /> Add</button>
+            </div>
+          )}
+          <div className="divide-y">{subjects.map((s) => <div key={s.id} className="py-2 flex justify-between"><span><strong>{s.name}</strong> ({s.code} · {s.board})</span><span>Max {s.maxMarks} · {s.category}</span></div>)}</div>
+        </div>
+      )}
+
+      {activeTab === 'fees' && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+            {can('SETUP_FEES_WRITE') && (
+              <div className="flex flex-wrap gap-2">
+                <input value={feeForm.code} onChange={(e) => setFeeForm({ ...feeForm, code: e.target.value.toUpperCase() })} placeholder="Code" className="w-24 rounded-lg border px-2 py-1.5" />
+                <input value={feeForm.name} onChange={(e) => setFeeForm({ ...feeForm, name: e.target.value })} placeholder="Fee head name" className="flex-1 rounded-lg border px-3 py-1.5 min-w-[140px]" />
+                <input type="number" value={feeForm.amountPaise} onChange={(e) => setFeeForm({ ...feeForm, amountPaise: Number(e.target.value) })} placeholder="Paise" className="w-28 rounded-lg border px-2 py-1.5" />
+                <button onClick={async () => { try { await setupApi.createFeeHead(feeForm); notify('Fee head created!'); setFeeForm({ ...feeForm, code: '', name: '' }); loadTab('fees') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Add Head</button>
+              </div>
+            )}
+            <div className="divide-y">{feeHeads.map((f) => <div key={f.id} className="py-2 flex justify-between"><span><strong>{f.name}</strong> ({f.payoutEntity} · SAC {f.sacHsn})</span><strong className="tabular-nums">{fmtINR(f.amountPaise)}</strong></div>)}</div>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5">
+            <h3 className="font-bold">Bus Zones ({busZones.length})</h3>
+            {busZones.map((z) => <div key={z.id} className="border-b py-1.5 flex justify-between"><span>{z.name} ({z.code})</span><strong>{fmtINR(z.quarterlyFeePaise)}/qtr</strong></div>)}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'transport' && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+          {can('SETUP_TRANSPORT_WRITE') && (
+            <div className="flex flex-wrap gap-2">
+              <input value={routeForm.routeCode} onChange={(e) => setRouteForm({ ...routeForm, routeCode: e.target.value.toUpperCase() })} placeholder="R-05" className="w-20 rounded-lg border px-2 py-1.5" />
+              <input value={routeForm.vehiclePlate} onChange={(e) => setRouteForm({ ...routeForm, vehiclePlate: e.target.value.toUpperCase() })} placeholder="Plate" className="w-28 rounded-lg border px-2 py-1.5" />
+              <input value={routeForm.driverName} onChange={(e) => setRouteForm({ ...routeForm, driverName: e.target.value })} placeholder="Driver" className="flex-1 rounded-lg border px-2.5 py-1.5 min-w-[120px]" />
+              <button onClick={async () => { try { await setupApi.createRoute({ ...routeForm, campusId }); notify('Route created!'); setRouteForm({ ...routeForm, routeCode: '', vehiclePlate: '', driverName: '' }); loadTab('transport') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Add Route</button>
+            </div>
+          )}
+          <div className="divide-y">{routes.map((r) => <div key={r.id} className="py-2 flex justify-between"><span><strong>{r.routeCode}</strong> · {r.vehiclePlate} · {r.driverName}</span><span>FC {r.fcExpiry} · {r.seatCap} seats</span></div>)}</div>
+        </div>
+      )}
+
+      {activeTab === 'staff' && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          {staff.length === 0 ? <p className="text-slate-400">No staff profiles created yet.</p> : (
+            <div className="divide-y">{staff.map((s) => <div key={s.id} className="py-2 flex justify-between"><span><strong>{s.fullName}</strong> ({s.employeeCode} · {s.designation})</span><span>{s.department} · {s.taxRegime}</span></div>)}</div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'store' && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+          {can('SETUP_STORE_WRITE') && (
+            <div className="flex flex-wrap gap-2">
+              <input value={skuForm.skuCode} onChange={(e) => setSkuForm({ ...skuForm, skuCode: e.target.value.toUpperCase() })} placeholder="SKU" className="w-24 rounded-lg border px-2 py-1.5" />
+              <input value={skuForm.name} onChange={(e) => setSkuForm({ ...skuForm, name: e.target.value })} placeholder="Item name" className="flex-1 rounded-lg border px-3 py-1.5 min-w-[140px]" />
+              <input value={skuForm.hsnCode} onChange={(e) => setSkuForm({ ...skuForm, hsnCode: e.target.value })} placeholder="HSN" className="w-20 rounded-lg border px-2 py-1.5" />
+              <select value={skuForm.gstPct} onChange={(e) => setSkuForm({ ...skuForm, gstPct: Number(e.target.value) })} className="rounded-lg border bg-white px-2 py-1.5"><option value={0}>0%</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option></select>
+              <button onClick={async () => { try { await setupApi.createStoreSku(skuForm); notify('SKU created!'); setSkuForm({ ...skuForm, skuCode: '', name: '' }); loadTab('store') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Add SKU</button>
+            </div>
+          )}
+          <div className="divide-y">{storeSkus.map((k) => <div key={k.id} className="py-2 flex justify-between"><span><strong>{k.name}</strong> (HSN {k.hsnCode} · {k.gstPct}% GST)</span><span className="tabular-nums"><strong>{fmtINR(k.unitPricePaise)}</strong> · {k.stockQty} in stock</span></div>)}</div>
+        </div>
+      )}
+
+      {activeTab === 'exams' && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 divide-y">
+          {terms.map((t) => (
+            <div key={t.id} className="py-2.5 flex items-center justify-between gap-2">
+              <span><strong>{t.name}</strong> ({t.board} · {t.weightagePct}%) · <span className={t.locked ? 'text-rose-700 font-bold' : 'text-emerald-700 font-semibold'}>{t.locked ? 'LOCKED' : 'OPEN'}</span></span>
+              {can('MARKS_LOCK') && (
+                <button onClick={async () => { try { t.locked ? await academicsApi.unlockTerm(t.id, 'Setup audit unlock') : await academicsApi.lockTerm(t.id); notify(`Updated lock for ${t.name}`); loadTab('exams') } catch (e) { fail(e) } }} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1 hover:bg-slate-50">
+                  {t.locked ? <><Unlock className="h-3 w-3" /> Unlock</> : <><Lock className="h-3 w-3" /> Lock</>}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {activeTab === 'rbac' && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 divide-y">
+          {users.map((u) => (
+            <div key={u.id} className="py-2 flex items-center justify-between gap-2">
+              <div><strong>{u.fullName}</strong> <span className="text-slate-500">· {u.email || u.phone || ''} ({u.roleCode})</span></div>
+              {can('SETUP_USERS_WRITE') && (
+                <button onClick={async () => { try { await setupApi.setUserActive(u.id, !u.active); notify(`Updated ${u.fullName}`); loadTab('rbac') } catch (e) { fail(e) } }} className={`rounded border px-2.5 py-1 font-bold ${u.active ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>{u.active ? 'Active' : 'Disabled'}</button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

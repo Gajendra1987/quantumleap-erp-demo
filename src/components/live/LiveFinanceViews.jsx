@@ -1,0 +1,418 @@
+import React, { useState, useEffect, useCallback } from 'react'
+import {
+  IndianRupee, Users, Landmark, Receipt, FileSpreadsheet, Settings2,
+  Download, RotateCcw, AlertTriangle, Calculator, Plus, CheckCircle2, Ban
+} from 'lucide-react'
+import { apiDownloadFile } from '../../api/client'
+import { feesApi } from '../../api/feesApi'
+import { setupApi } from '../../api/setupApi'
+import { enterpriseAiApi } from '../../api/enterpriseAiApi'
+import { opsApi } from '../../api/opsApi'
+
+const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+
+export default function LiveFinanceViews({ activeTab = 'counter', can, notify, fail }) {
+  const [ov, setOv] = useState({ students: [], receipts: [], waivers: [] })
+  const [tb, setTb] = useState(null)
+  const [feeHeads, setFeeHeads] = useState([])
+  const [storeSkus, setStoreSkus] = useState([])
+  const [busZones, setBusZones] = useState([])
+  const [rteClaims, setRteClaims] = useState([])
+  const [search, setSearch] = useState('')
+  const [selectedId, setSelectedId] = useState('')
+  const [ledger, setLedger] = useState(null)
+  const [payAmt, setPayAmt] = useState('5000')
+  const [payMode, setPayMode] = useState('UPI')
+  const [payRef, setPayRef] = useState('')
+  const [waiverAmt, setWaiverAmt] = useState('200')
+  const [waiverReason, setWaiverReason] = useState('')
+  const [revModal, setRevModal] = useState(null)
+  const [revReason, setRevReason] = useState('')
+  const [storeSkuId, setStoreSkuId] = useState('')
+  const [storeQty, setStoreQty] = useState(1)
+  const [emiQuote, setEmiQuote] = useState(null)
+  const [emiTenure, setEmiTenure] = useState(6)
+
+  const load = useCallback(async () => {
+    try {
+      const [fOv, trial] = await Promise.all([
+        feesApi.getOverview(),
+        can('FINANCE_READ') ? feesApi.getTrialBalance().catch(() => null) : Promise.resolve(null),
+      ])
+      setOv(fOv || { students: [], receipts: [], waivers: [] })
+      setTb(trial)
+      if (!selectedId && fOv?.students?.[0]?.id) setSelectedId(fOv.students[0].id)
+      if (can('FINANCE_READ')) {
+        const [fh, sk, bz] = await Promise.all([
+          setupApi.listFeeHeads().catch(() => []),
+          setupApi.listStoreSkus().catch(() => []),
+          setupApi.listBusZones().catch(() => []),
+        ])
+        setFeeHeads(fh || [])
+        setStoreSkus(sk || [])
+        setBusZones(bz || [])
+        if (!storeSkuId && sk?.[0]?.id) setStoreSkuId(sk[0].id)
+      }
+      if (can('OPS_COMPLIANCE')) {
+        const ops = await opsApi.getOverview().catch(() => null)
+        setRteClaims(ops?.rteClaims || [])
+      }
+    } catch (err) { fail(err) }
+  }, [can, fail, selectedId, storeSkuId])
+
+  useEffect(() => { load() }, [activeTab])
+
+  useEffect(() => {
+    if (selectedId && can('FINANCE_READ')) {
+      feesApi.getStudentLedger(selectedId).then(setLedger).catch(() => setLedger(null))
+    }
+  }, [selectedId, can])
+
+  const students = ov.students || []
+  const filtered = students.filter((s) =>
+    `${s.fullName} ${s.admissionNo} ${s.classLabel}`.toLowerCase().includes(search.toLowerCase()))
+  const selected = students.find((s) => s.id === selectedId) || filtered[0] || null
+  const pendingWaivers = (ov.waivers || []).filter((w) => w.status === 'PENDING')
+  const totalDue = students.reduce((a, s) => a + Number(s.feePendingPaise || 0), 0)
+  const totalAdv = students.reduce((a, s) => a + Number(s.advanceBalancePaise || 0), 0)
+
+  const headerMap = {
+    counter: ['Fee Counter (F8)', IndianRupee, 'Collect exempt school fees, taxable store SKUs, print A4/thermal receipts & request waivers'],
+    students: ['Student Master', Users, 'Unified PostgreSQL student sub-ledger snapshots, RTE flags, dues & advance liability'],
+    dues: ['Dues & RTE Claims', Landmark, 'Overdue balance tracker, Maker-Checker waivers & RTE Sec. 12(1)(c) claim batches'],
+    daybook: ['Daybook (F9)', Receipt, 'Immutable posted receipts, GST splits, receipt cancel (REV-) & cheque bounce (BNC-) reversals'],
+    tally: ['Tally XML', FileSpreadsheet, 'Balanced double-entry trial balance (Dr == Cr), Tally Prime XML & CWE-1236 safe CSV exports'],
+    config: ['Fee Rules', Settings2, 'Fee heads, SAC/HSN tax slabs, bus zones & embedded NBFC Fee-EMI calculator (MOCK-010)'],
+  }
+  const [title, Icon, desc] = headerMap[activeTab] || headerMap.counter
+
+  const handleCollect = async (e) => {
+    e.preventDefault()
+    if (!selected) return
+    const paise = Math.round(Number(payAmt || 0) * 100)
+    if (paise <= 0) return fail(new Error('Enter an amount greater than ₹0'))
+    try {
+      const res = await feesApi.collectExemptFee({
+        studentId: selected.id, amountPaise: paise,
+        paymentMode: payMode, refNo: payRef || undefined,
+        receiptDate: new Date().toISOString().slice(0, 10),
+      })
+      notify(`Posted receipt ${res.receiptNo || ''} (${fmtINR(paise)} via ${payMode})!`)
+      setPayRef('')
+      load()
+      feesApi.getStudentLedger(selected.id).then(setLedger).catch(() => {})
+    } catch (err) { fail(err) }
+  }
+
+  const handleStoreSale = async () => {
+    if (!selected || !storeSkuId) return
+    try {
+      const res = await feesApi.collectStoreCart({
+        studentId: selected.id, paymentMode: payMode,
+        receiptDate: new Date().toISOString().slice(0, 10),
+        items: [{ skuId: storeSkuId, qty: Number(storeQty || 1) }],
+      })
+      notify(`Store GST Invoice posted (${res.receiptNo || ''})!`)
+      load()
+    } catch (err) { fail(err) }
+  }
+
+  const handleRequestWaiver = async () => {
+    if (!selected || !waiverReason.trim()) return fail(new Error('Provide a waiver justification'))
+    try {
+      await feesApi.requestWaiver(selected.id, Math.round(Number(waiverAmt || 0) * 100), waiverReason.trim())
+      notify('Waiver request submitted for Maker-Checker approval!')
+      setWaiverReason('')
+      load()
+    } catch (err) { fail(err) }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><Icon className="h-5 w-5 text-indigo-700" /> {title}</h1>
+          <p className="text-xs text-slate-500">{desc}</p>
+        </div>
+        {tb && (
+          <div className={`rounded-lg border px-3 py-1.5 text-[11px] font-bold ${tb.variancePaise === 0 ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-300 bg-rose-50 text-rose-800'}`}>
+            Trial Balance Variance: {fmtINR(tb.variancePaise)}
+          </div>
+        )}
+      </div>
+
+      {/* COUNTER (F8) */}
+      {activeTab === 'counter' && (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 text-xs">
+          <div className="xl:col-span-4 rounded-xl border border-slate-200 bg-white overflow-hidden">
+            <div className="p-3 border-b bg-slate-50">
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search student name / ADM no..." className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs" />
+            </div>
+            <div className="divide-y max-h-[520px] overflow-y-auto">
+              {filtered.map((s) => (
+                <button key={s.id} onClick={() => setSelectedId(s.id)} className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 transition ${selected?.id === s.id ? 'bg-indigo-50 border-l-4 border-l-indigo-700' : 'hover:bg-slate-50'}`}>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 truncate">{s.fullName}</p>
+                    <p className="text-[10px] text-slate-500">{s.admissionNo} · {s.classLabel}{s.rteQuota ? ' · RTE' : ''}</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className={`font-bold tabular-nums ${s.feePendingPaise > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{fmtINR(s.feePendingPaise)}</p>
+                    {s.advanceBalancePaise > 0 && <p className="text-[10px] text-indigo-700">Adv {fmtINR(s.advanceBalancePaise)}</p>}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="xl:col-span-8 space-y-4">
+            {selected ? (
+              <>
+                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">{selected.fullName} <span className="text-xs font-normal text-slate-500">({selected.admissionNo} · {selected.classLabel})</span></h2>
+                      <p className="text-[11px] text-slate-500">Bus Zone: {selected.busZone} · Paid Total: {fmtINR(selected.paidTotalPaise)}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] uppercase font-bold text-slate-400">Net Pending</p>
+                      <p className="text-2xl font-extrabold tabular-nums text-indigo-800">{fmtINR(selected.feePendingPaise)}</p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+                    <div className="rounded-lg bg-slate-50 border p-2.5"><p className="text-[10px] text-slate-500">Tuition</p><p className="font-bold tabular-nums">{fmtINR(selected.tuitionDuePaise)}</p></div>
+                    <div className="rounded-lg bg-slate-50 border p-2.5"><p className="text-[10px] text-slate-500">Transport</p><p className="font-bold tabular-nums">{fmtINR(selected.busDuePaise)}</p></div>
+                    <div className="rounded-lg bg-slate-50 border p-2.5"><p className="text-[10px] text-slate-500">Fine / Bounce</p><p className="font-bold tabular-nums">{fmtINR(Number(selected.fineDuePaise || 0) + Number(selected.bounceFeeDuePaise || 0))}</p></div>
+                    <div className="rounded-lg bg-indigo-50 border border-indigo-200 p-2.5"><p className="text-[10px] text-indigo-700">Advance Liab.</p><p className="font-bold tabular-nums text-indigo-800">{fmtINR(selected.advanceBalancePaise)}</p></div>
+                  </div>
+
+                  {can('FINANCE_WRITE') && (
+                    <form onSubmit={handleCollect} className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2">
+                      <input type="number" min="1" step="0.01" value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="Amount (₹)" className="rounded-lg border border-slate-300 px-3 py-2 font-bold tabular-nums" />
+                      <select value={payMode} onChange={(e) => setPayMode(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold">
+                        <option>UPI</option><option>CASH</option><option>NEFT</option><option>CHEQUE</option><option>CARD</option>
+                      </select>
+                      <input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="UTR / Cheque No" className="rounded-lg border border-slate-300 px-3 py-2" />
+                      <button type="submit" className="rounded-lg bg-indigo-700 text-white font-bold px-4 py-2 hover:bg-indigo-800">Collect Exempt Fee</button>
+                    </form>
+                  )}
+                </div>
+
+                {can('FINANCE_WRITE') && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+                      <h3 className="font-bold text-slate-900">Store HSN GST Invoice (0% / 5% / 12%)</h3>
+                      <div className="flex flex-wrap gap-2">
+                        <select value={storeSkuId} onChange={(e) => setStoreSkuId(e.target.value)} className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 min-w-[140px]">
+                          {storeSkus.map((k) => <option key={k.id} value={k.id}>{k.name} · {fmtINR(k.unitPricePaise)} ({k.gstPct}% GST)</option>)}
+                        </select>
+                        <input type="number" min="1" value={storeQty} onChange={(e) => setStoreQty(e.target.value)} className="w-16 rounded-lg border border-slate-300 px-2 py-1.5" />
+                        <button type="button" onClick={handleStoreSale} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-bold hover:bg-slate-800">Sell</button>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+                      <h3 className="font-bold text-slate-900">Request Waiver (Maker-Checker)</h3>
+                      <div className="flex flex-wrap gap-2">
+                        <input type="number" min="1" value={waiverAmt} onChange={(e) => setWaiverAmt(e.target.value)} placeholder="₹" className="w-24 rounded-lg border border-slate-300 px-2 py-1.5" />
+                        <input value={waiverReason} onChange={(e) => setWaiverReason(e.target.value)} placeholder="Justification..." className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 min-w-[120px]" />
+                        <button type="button" onClick={handleRequestWaiver} className="rounded-lg border border-amber-300 bg-amber-50 text-amber-900 px-3 py-1.5 font-bold hover:bg-amber-100">Submit</button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {ledger && (
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                    <h3 className="font-bold text-slate-900">Live Sub-Ledger Receipts ({ledger.receipts?.length || 0})</h3>
+                    {(ledger.receipts || []).length === 0 ? <p className="text-slate-400">No receipts posted yet for {selected.fullName}.</p> : (
+                      <div className="divide-y">{ledger.receipts.map((r) => (
+                        <div key={r.receiptNo || r.id} className="py-1.5 flex items-center justify-between gap-2">
+                          <span><strong>{r.receiptNo}</strong> · {r.paymentMode} · {r.status}</span>
+                          <span className="font-bold tabular-nums">{fmtINR(r.amountPaise)}</span>
+                        </div>
+                      ))}</div>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : <div className="rounded-xl border bg-white p-8 text-center text-slate-400">Select a student to collect fees.</div>}
+          </div>
+        </div>
+      )}
+
+      {/* STUDENT MASTER */}
+      {activeTab === 'students' && (
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden text-xs">
+          <div className="p-3 border-b bg-slate-50 flex flex-wrap justify-between gap-2">
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter students..." className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 w-64" />
+            <span className="text-slate-500 self-center">Showing <strong>{filtered.length}</strong> students · Total Due <strong>{fmtINR(totalDue)}</strong> · Advance <strong>{fmtINR(totalAdv)}</strong></span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead className="bg-slate-50 border-b text-[10.5px] uppercase text-slate-500">
+                <tr><th className="p-2.5">Adm No</th><th className="p-2.5">Student</th><th className="p-2.5">Class</th><th className="p-2.5">Bus Zone</th><th className="p-2.5">RTE</th><th className="p-2.5 text-right">Due</th><th className="p-2.5 text-right">Advance</th><th className="p-2.5 text-right">Paid</th></tr>
+              </thead>
+              <tbody className="divide-y">
+                {filtered.map((s) => (
+                  <tr key={s.id} className="hover:bg-slate-50">
+                    <td className="p-2.5 font-mono">{s.admissionNo}</td>
+                    <td className="p-2.5 font-semibold">{s.fullName}</td>
+                    <td className="p-2.5">{s.classLabel}</td>
+                    <td className="p-2.5">{s.busZone}</td>
+                    <td className="p-2.5">{s.rteQuota ? <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">RTE</span> : '—'}</td>
+                    <td className="p-2.5 text-right font-bold tabular-nums text-rose-700">{fmtINR(s.feePendingPaise)}</td>
+                    <td className="p-2.5 text-right tabular-nums text-indigo-700">{fmtINR(s.advanceBalancePaise)}</td>
+                    <td className="p-2.5 text-right tabular-nums text-emerald-700">{fmtINR(s.paidTotalPaise)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* DUES & RTE CLAIMS */}
+      {activeTab === 'dues' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+            <h2 className="text-sm font-bold text-slate-900">Pending Waivers ({pendingWaivers.length})</h2>
+            {(ov.waivers || []).length === 0 && <p className="text-slate-400">No waiver requests recorded yet.</p>}
+            {(ov.waivers || []).map((w) => (
+              <div key={w.id} className="border-b py-2 flex flex-wrap items-center justify-between gap-2">
+                <div><strong>{w.waiverNo} · {w.studentName}</strong> ({fmtINR(w.amountPaise)})<p className="text-[11px] text-slate-500">{w.reason} · <strong>{w.status}</strong></p></div>
+                {can('WAIVER_DECIDE') && w.status === 'PENDING' && (
+                  <div className="flex gap-1.5">
+                    <button onClick={async () => { try { await feesApi.decideWaiver(w.id, true, 'Approved live'); notify(`Approved ${w.waiverNo}`); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold">Approve</button>
+                    <button onClick={async () => { try { await feesApi.decideWaiver(w.id, false, 'Rejected live'); notify(`Rejected ${w.waiverNo}`); load() } catch (e) { fail(e) } }} className="rounded border border-slate-300 px-2.5 py-1 font-semibold">Reject</button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+            <h2 className="text-sm font-bold text-slate-900">Overdue Balances &amp; RTE Claims ({rteClaims.length})</h2>
+            {students.filter((s) => s.feePendingPaise > 0).map((s) => (
+              <div key={s.id} className="border-b py-1.5 flex justify-between"><span><strong>{s.fullName}</strong> ({s.classLabel})</span><strong className="text-rose-700 tabular-nums">{fmtINR(s.feePendingPaise)}</strong></div>
+            ))}
+            {rteClaims.map((c) => (
+              <div key={c.id} className="border-b py-1.5 flex justify-between"><span><strong>{c.claimCode}</strong> ({c.fyCode} {c.quarter})</span><span className="font-bold text-emerald-700">{fmtINR(c.amountPaise)} · {c.status}</span></div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* DAYBOOK (F9) */}
+      {activeTab === 'daybook' && (
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden text-xs">
+          <div className="p-3 border-b bg-slate-50 flex items-center justify-between">
+            <h2 className="font-bold text-slate-900">Posted Receipts &amp; Reversals ({ov.receipts?.length || 0})</h2>
+            <span className="text-slate-500">Zero hard deletes — reversals emit REV- / BNC- entries</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead className="bg-slate-50 border-b text-[10.5px] uppercase text-slate-500">
+                <tr><th className="p-2.5">Receipt</th><th className="p-2.5">Date</th><th className="p-2.5">Student</th><th className="p-2.5">Mode</th><th className="p-2.5">Type</th><th className="p-2.5 text-right">Amount</th><th className="p-2.5">Status</th><th className="p-2.5 text-right">Actions</th></tr>
+              </thead>
+              <tbody className="divide-y">
+                {(ov.receipts || []).map((r) => (
+                  <tr key={r.id}>
+                    <td className="p-2.5 font-mono font-semibold">{r.receiptNo}</td>
+                    <td className="p-2.5">{r.receiptDate}</td>
+                    <td className="p-2.5">{r.studentName || 'Walk-in'}</td>
+                    <td className="p-2.5">{r.paymentMode}</td>
+                    <td className="p-2.5">{r.gstClass === 'TAXABLE_STORE' ? `GST ${fmtINR(Number(r.cgstPaise || 0) + Number(r.sgstPaise || 0))}` : 'Exempt 999293'}</td>
+                    <td className="p-2.5 text-right font-bold tabular-nums">{fmtINR(r.amountPaise)}</td>
+                    <td className="p-2.5"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${r.status === 'POSTED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>{r.status}</span></td>
+                    <td className="p-2.5 text-right space-x-1">
+                      {can('FINANCE_WRITE') && r.status === 'POSTED' && (
+                        <>
+                          <button onClick={() => { setRevModal({ type: 'cancel', receiptNo: r.receiptNo }); setRevReason('') }} className="rounded border px-2 py-0.5 hover:bg-slate-100"><Ban className="inline h-3 w-3 mr-0.5" />Cancel</button>
+                          <button onClick={() => { setRevModal({ type: 'bounce', receiptNo: r.receiptNo }); setRevReason('') }} className="rounded border border-rose-200 text-rose-700 px-2 py-0.5 hover:bg-rose-50"><RotateCcw className="inline h-3 w-3 mr-0.5" />Bounce</button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TALLY XML */}
+      {activeTab === 'tally' && (
+        <div className="space-y-4 text-xs">
+          {tb && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-xl border bg-white p-4"><p className="text-slate-500">Total Debits</p><p className="text-2xl font-bold tabular-nums">{fmtINR(tb.totalDebitPaise)}</p></div>
+              <div className="rounded-xl border bg-white p-4"><p className="text-slate-500">Total Credits</p><p className="text-2xl font-bold tabular-nums">{fmtINR(tb.totalCreditPaise)}</p></div>
+              <div className={`rounded-xl border p-4 ${tb.variancePaise === 0 ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'}`}><p className="text-slate-600">Double-Entry Variance</p><p className="text-2xl font-bold tabular-nums">{fmtINR(tb.variancePaise)}</p></div>
+            </div>
+          )}
+          <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+            <h2 className="text-sm font-bold text-slate-900">Export Balanced Accounting Batches</h2>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => apiDownloadFile(feesApi.getTallyXmlPath('2026-04-01', '2027-03-31'), 'tally-prime.xml').then(() => notify('Downloaded balanced Tally Prime XML!')).catch(fail)} className="rounded-lg bg-indigo-700 text-white px-4 py-2 font-bold inline-flex items-center gap-1.5"><Download className="h-3.5 w-3.5" /> Tally Prime XML</button>
+              <button onClick={() => apiDownloadFile(feesApi.getReceiptsCsvPath('2026-04-01', '2027-03-31'), 'receipts.csv').then(() => notify('Downloaded CWE-1236 safe Receipts CSV!')).catch(fail)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50"><Download className="h-3.5 w-3.5" /> Receipts CSV</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FEE RULES + NBFC EMI (MOCK-010) */}
+      {activeTab === 'config' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+            <h2 className="text-sm font-bold">Configured Fee Heads ({feeHeads.length})</h2>
+            {feeHeads.map((f) => (
+              <div key={f.id} className="border-b py-1.5 flex justify-between"><span><strong>{f.name}</strong> ({f.payoutEntity} · SAC {f.sacHsn})</span><strong className="tabular-nums">{fmtINR(f.amountPaise)}</strong></div>
+            ))}
+            <h3 className="font-bold pt-2">Bus Zones ({busZones.length})</h3>
+            {busZones.map((z) => (
+              <div key={z.id} className="border-b py-1 flex justify-between"><span>{z.name}</span><strong className="tabular-nums">{fmtINR(z.quarterlyFeePaise)}/qtr</strong></div>
+            ))}
+          </div>
+
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
+            <h2 className="text-sm font-bold flex items-center gap-1.5"><Calculator className="h-4 w-4 text-indigo-700" /> Embedded NBFC Fee-EMI Quote (MOCK-010)</h2>
+            <div className="flex flex-wrap gap-2">
+              <select value={emiTenure} onChange={(e) => setEmiTenure(Number(e.target.value))} className="rounded-lg border bg-white px-3 py-1.5 font-semibold">
+                {[3, 6, 9, 12].map((m) => <option key={m} value={m}>{m} months</option>)}
+              </select>
+              <button onClick={async () => { try { const q = await enterpriseAiApi.quoteEmi(2500000, emiTenure, 1200); setEmiQuote(q); notify(`EMI quoted via ${q.provider}`) } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-4 py-1.5 font-bold">Quote ₹25,000 @ 12%</button>
+            </div>
+            {emiQuote && (
+              <div className="rounded-lg border bg-white p-3 space-y-1">
+                <p>Monthly EMI: <strong className="text-lg text-indigo-800 tabular-nums">{fmtINR(emiQuote.monthlyEmiPaise)}</strong></p>
+                <p className="text-slate-600">Total Payable: {fmtINR(emiQuote.totalPayablePaise)} · Interest: {fmtINR(emiQuote.totalInterestPaise)}</p>
+                <p className="text-[10px] text-amber-700 font-semibold">Stub: {emiQuote.provider} (DPDP consent enforced on apply)</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Reversal Modal */}
+      {revModal && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setRevModal(null)}>
+          <div className="w-full max-w-sm rounded-xl bg-white border p-5 space-y-3 text-xs shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-sm font-bold flex items-center gap-1.5"><AlertTriangle className="h-4 w-4 text-rose-600" /> {revModal.type === 'cancel' ? 'Cancel Receipt' : 'Mark Cheque Bounced'}: {revModal.receiptNo}</h3>
+            <input value={revReason} onChange={(e) => setRevReason(e.target.value)} placeholder="Audit reason (mandatory)" className="w-full rounded-lg border px-3 py-2" />
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setRevModal(null)} className="rounded border px-3 py-1.5">Close</button>
+              <button onClick={async () => {
+                try {
+                  if (revModal.type === 'cancel') await feesApi.cancelReceipt(revModal.receiptNo, revReason || 'Counter correction')
+                  else await feesApi.bounceCheque(revModal.receiptNo, revReason || 'Insufficient funds', 50000)
+                  notify(`${revModal.type === 'cancel' ? 'Cancelled' : 'Bounced'} ${revModal.receiptNo} — reversal entry posted!`)
+                  setRevModal(null); load()
+                } catch (e) { fail(e) }
+              }} className="rounded bg-rose-700 text-white px-3 py-1.5 font-bold">Confirm</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

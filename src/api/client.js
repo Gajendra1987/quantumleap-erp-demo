@@ -103,5 +103,6 @@ export const attendanceApi = {
     apiRequest(`/api/v1/attendance/classes/${sectionId}/roster${date ? `?date=${encodeURIComponent(date)}` : ''}`),
   submitRollCall: (sectionId, date, items) =>
     apiRequest(`/api/v1/attendance/classes/${sectionId}/roll-call`, { method: 'PUT', body: { date, items } }),
+  listStudentsMini: () => apiRequest('/api/v1/attendance/students-mini'),
   myChildren: () => apiRequest('/api/v1/attendance/parent/my-children'),
 }

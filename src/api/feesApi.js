@@ -4,6 +4,7 @@ import { apiRequest } from './client'
  * Contract-first client for Sprint 4 Double-Entry Fee Engine, HSN GST Store Cart & Waiver Maker-Checker.
  */
 export const feesApi = {
+  getOverview: () => apiRequest('/api/v1/fees/overview'),
   billStudent: (payload) => apiRequest('/api/v1/fees/bill', { method: 'POST', body: payload }),
   collectExemptFee: (payload) => apiRequest('/api/v1/fees/collect', { method: 'POST', body: payload }),
   collectStoreCart: (payload) => apiRequest('/api/v1/fees/store/sale', { method: 'POST', body: payload }),

@@ -9,6 +9,7 @@ export const portalApi = {
   createDiary: (payload) => apiRequest('/api/v1/diary', { method: 'POST', body: payload }),
   ackDiary: (id, studentId) => apiRequest(`/api/v1/diary/${id}/ack`, { method: 'POST', body: { studentId } }),
 
+  listLeaves: () => apiRequest('/api/v1/leaves'),
   submitLeave: (payload) => apiRequest('/api/v1/leaves', { method: 'POST', body: payload }),
   decideLeave: (id, approve) => apiRequest(`/api/v1/leaves/${id}/decision`, { method: 'POST', body: { approve } }),
 

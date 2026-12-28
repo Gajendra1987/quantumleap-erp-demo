@@ -166,7 +166,7 @@ export default function PrincipalView({
                 {classStats.map((c) => (
                   <div key={c.cls} className="rounded-lg border border-slate-200 p-3 text-xs space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <div><strong className="text-slate-900">Grade {c.cls}</strong><p className="text-[11px] text-slate-500">{c.teacher} · {c.absent} absent today{c.isAvg30 ? ' · showing 30d avg' : ''}</p></div>
+                      <div><strong className="text-slate-900">Grade {c.cls}</strong><p className="text-[11px] text-slate-500">{c.teacher} · {c.absent} absent today</p></div>
                       <span className={`shrink-0 whitespace-nowrap tabular-nums font-bold px-2 py-0.5 rounded-full border ${c.pct < 85 ? 'bg-rose-50 text-rose-700 border-rose-200' : c.pct < 90 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>{c.pct}%{c.isAvg30 ? ' (30d avg)' : ''}</span>
                     </div>
                     <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">

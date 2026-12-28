@@ -191,6 +191,8 @@ export default function SidebarNav({
   mobileOpen,
   crmOnlyMode,
   showAllModules = false,
+  isLiveMode = false,
+  navTreeOverride = null,
   onToggleShowAll,
   onToggleCollapse,
   onCloseMobile,
@@ -206,15 +208,18 @@ export default function SidebarNav({
     setClosedGroups((prev) => (prev[activeModule] ? { ...prev, [activeModule]: false } : prev))
   }, [activeModule])
 
-  const allowedIds = crmOnlyMode
-    ? ['crm']
-    : showAllModules
-      ? NAV_TREE.map((n) => n.id)
-      : (ROLE_MODULES[personaId] || [])
+  const tree = navTreeOverride || NAV_TREE
+  const allowedIds = navTreeOverride
+    ? navTreeOverride.map((n) => n.id)
+    : crmOnlyMode
+      ? ['crm']
+      : showAllModules
+        ? tree.map((n) => n.id)
+        : (ROLE_MODULES[personaId] || [])
 
-  const visible = NAV_TREE
+  const visible = tree
     .filter((n) => allowedIds.includes(n.id))
-    .map((n) => ({ ...n, children: getAllowedTabs(personaId, n.id, n.children, showAllModules) }))
+    .map((n) => ({ ...n, children: navTreeOverride ? n.children : getAllowedTabs(personaId, n.id, n.children, showAllModules) }))
     .filter((n) => n.children.length > 0)
   const singleRoleMenu = visible.length === 1 && !collapsed
 
@@ -358,10 +363,10 @@ export default function SidebarNav({
         {/* Footer Info */}
         <div className={`border-t border-slate-100 p-2.5 text-[10px] text-slate-400 ${narrow ? 'text-center' : 'space-y-1.5'}`}>
           {narrow ? (
-            <button onClick={onOpenRoadmap} title="QuantumLeap v7.2 · Roadmap" className="mx-auto block font-bold text-indigo-700">v7.2</button>
+            <button onClick={onOpenRoadmap} title="QuantumLeap v7.7 · Roadmap" className="mx-auto block font-bold text-indigo-700">v7.7</button>
           ) : (
             <>
-              {!crmOnlyMode && onToggleShowAll && (
+              {!crmOnlyMode && !isLiveMode && onToggleShowAll && (
                 <button
                   onClick={onToggleShowAll}
                   className={`w-full rounded-md border px-2 py-1 text-[10px] font-semibold text-center transition ${
@@ -373,11 +378,13 @@ export default function SidebarNav({
                   {showAllModules ? '⚠ Exit Demo Override (RBAC)' : 'Demo Override: Show All'}
                 </button>
               )}
-              <p className="font-semibold text-slate-600">QuantumLeap v7.2 · Verified</p>
+              <p className="font-semibold text-slate-600">{isLiveMode ? 'QuantumLeap v7.7 · Live PG16' : 'QuantumLeap v7.7 · Verified'}</p>
               <div className="flex items-center justify-between gap-2">
-                <button onClick={onOpenRoadmap} className="font-semibold text-indigo-700 hover:underline text-left">
-                  Roadmap →
-                </button>
+                {onOpenRoadmap ? (
+                  <button onClick={onOpenRoadmap} className="font-semibold text-indigo-700 hover:underline text-left">
+                    Roadmap →
+                  </button>
+                ) : <span />}
                 {onOpenLogin && (
                   <button onClick={onOpenLogin} className="font-semibold text-slate-500 hover:text-indigo-700 hover:underline text-right">
                     Sign Out
