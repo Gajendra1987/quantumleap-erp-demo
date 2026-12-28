@@ -4,6 +4,7 @@ import { apiRequest } from './client'
  * Contract-first client for Sprint 3 SIS & Admissions CRM + Wedge Flag.
  */
 export const crmApi = {
+  listSections: () => apiRequest('/api/v1/crm/sections'),
   listLeads: (stage) => apiRequest(`/api/v1/crm/leads${stage ? `?stage=${encodeURIComponent(stage)}` : ''}`),
   createLead: (payload) => apiRequest('/api/v1/crm/leads', { method: 'POST', body: payload }),
   updateKyc: (id, kycStatusJson, siblingVerified) =>

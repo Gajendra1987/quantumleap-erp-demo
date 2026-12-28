@@ -157,7 +157,7 @@ export function LiveKpiLoopsTab({ can, campusId, notify, fail }) {
   )
 }
 
-export function LiveOpsTab({ can, campusId, notify, fail }) {
+export function LiveOpsTab({ activeTab = 'transport', can, campusId, notify, fail }) {
   const [data, setData] = useState({ gatePasses: [], visitors: [], routes: [], safetyAlerts: [], rteClaims: [] })
   const [vis, setVis] = useState({ fullName: '', phone: '', purpose: '', hostName: 'Principal' })
   const [otpInput, setOtpInput] = useState({})
@@ -167,11 +167,11 @@ export function LiveOpsTab({ can, campusId, notify, fail }) {
     try { setData(await opsApi.getOverview()) } catch (e) { fail(e) }
   }, [fail])
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [activeTab])
 
   return (
     <div className="space-y-4 text-xs">
-      {can('OPS_GATE') && (
+      {activeTab === 'gate' && can('OPS_GATE') && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
             <h2 className="text-sm font-bold">Early-Pickup Gate Passes ({data.gatePasses?.length || 0})</h2>
@@ -207,7 +207,7 @@ export function LiveOpsTab({ can, campusId, notify, fail }) {
         </div>
       )}
 
-      {can('OPS_TRANSPORT') && (
+      {activeTab === 'transport' && can('OPS_TRANSPORT') && (
         <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold">Transport Fleet &amp; Safety Alerts (Routes: {data.routes?.length || 0} · Alerts: {data.safetyAlerts?.length || 0})</h2>
@@ -217,7 +217,7 @@ export function LiveOpsTab({ can, campusId, notify, fail }) {
         </div>
       )}
 
-      {can('OPS_COMPLIANCE') && (
+      {activeTab === 'udise' && can('OPS_COMPLIANCE') && (
         <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold">RTE Sec. 12(1)(c) Claim Batches ({data.rteClaims?.length || 0})</h2>
@@ -301,16 +301,30 @@ export function LiveCampusModulesTab({ can, campusId, notify, fail }) {
 
   useEffect(() => { load() }, [])
 
+  const bookCount = data.books?.length || 0
+  const heading = can('OPS_LIBRARY') && can('OPS_HOSTEL') && can('OPS_PROCUREMENT')
+    ? 'Library, Hostel & PO'
+    : can('OPS_PROCUREMENT') && !can('OPS_LIBRARY')
+      ? 'Store Vendors & POs'
+      : 'Library Catalog & Loans'
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+    <div className="space-y-4 text-xs">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900">{heading}</h1>
+        <p className="text-xs text-slate-500">Live PostgreSQL 16 + RLS campus operations module</p>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {can('OPS_LIBRARY') && (
         <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
-          <h2 className="text-sm font-bold">Library Catalog &amp; Loans ({data.books?.length || 0} books · {data.activeLoans?.length || 0} loans)</h2>
+          <h2 className="text-sm font-bold">Library Catalog &amp; Loans ({bookCount} {bookCount === 1 ? 'book' : 'books'} · {data.activeLoans?.length || 0} {data.activeLoans?.length === 1 ? 'loan' : 'loans'})</h2>
+          {(can('SETUP_ADMIN') || can('PRINCIPAL_LOOPS_WRITE')) && (
           <div className="flex flex-wrap gap-1.5">
             <input value={book.barcode} onChange={(e) => setBook({ ...book, barcode: e.target.value })} placeholder="Barcode" className="w-24 rounded border px-2 py-1" />
             <input value={book.title} onChange={(e) => setBook({ ...book, title: e.target.value })} placeholder="Book title" className="flex-1 rounded border px-2 py-1 min-w-[120px]" />
             <button onClick={async () => { try { await campusModulesApi.addBook({ campusId, ...book, category: 'GENERAL' }); notify('Book added!'); setBook({ ...book, barcode: '', title: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Add</button>
           </div>
+          )}
           {(data.books || []).map((b) => <div key={b.id} className="border-b py-1 flex justify-between"><span><strong>{b.title}</strong> ({b.barcode})</span><span>{b.availableCopies}/{b.totalCopies} avail</span></div>)}
           {(data.activeLoans || []).filter((l) => l.status === 'ISSUED').map((l) => (
             <div key={l.id} className="border-b py-1 flex justify-between items-center">
@@ -367,6 +381,7 @@ export function LiveCampusModulesTab({ can, campusId, notify, fail }) {
           {(data.rfidDevices || []).map((d) => <div key={d.id} className="border-b py-1 flex justify-between"><span><strong>{d.deviceCode}</strong> · {d.label}</span><span className="text-slate-500">{d.deviceType}</span></div>)}
         </div>
       )}
+      </div>
     </div>
   )
 }

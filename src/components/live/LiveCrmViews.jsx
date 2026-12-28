@@ -1,35 +1,46 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Kanban, Table2, Archive, Plus, CheckCircle2, Calendar, UserPlus } from 'lucide-react'
 import { crmApi } from '../../api/crmApi'
-import { attendanceApi } from '../../api/client'
 
 const STAGES = ['NEW', 'CONTACTED', 'TOUR', 'KYC', 'ENROLLED']
+
+const maskPhone = (p) => {
+  if (!p) return '—'
+  const d = String(p).replace(/\D/g, '')
+  return d.length >= 4 ? `+91 ••••••${d.slice(-4)}` : '••••'
+}
 
 export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, notify, fail }) {
   const [leads, setLeads] = useState([])
   const [funnel, setFunnel] = useState(null)
   const [classes, setClasses] = useState([])
+  const [search, setSearch] = useState('')
   const [form, setForm] = useState({ childName: '', grade: 'Grade 1', parentName: '', parentPhone: '', source: 'WEBSITE' })
-  const [tourDate, setTourDate] = useState('')
   const [sectionId, setSectionId] = useState('')
 
   const load = useCallback(async () => {
     try {
-      const [l, fn] = await Promise.all([crmApi.listLeads(), crmApi.getFunnel()])
+      const [l, fn, secs] = await Promise.all([
+        crmApi.listLeads(),
+        crmApi.getFunnel(),
+        crmApi.listSections().catch(() => []),
+      ])
       setLeads(l || [])
       setFunnel(fn)
-      if (can('ATTENDANCE_READ')) {
-        const cls = await attendanceApi.listClasses().catch(() => [])
-        setClasses(cls || [])
-        if (!sectionId && cls?.[0]?.id) setSectionId(cls[0].id)
-      }
+      setClasses(secs || [])
+      if (!sectionId && secs?.[0]?.id) setSectionId(secs[0].id)
     } catch (err) { fail(err) }
-  }, [can, fail, sectionId])
+  }, [fail, sectionId])
 
   useEffect(() => { load() }, [activeTab])
 
-  const activeLeads = leads.filter((l) => l.stage !== 'LOST')
-  const lostLeads = leads.filter((l) => l.stage === 'LOST')
+  const filtered = leads.filter((l) =>
+    `${l.childName} ${l.parentName || ''} ${l.leadCode} ${l.grade}`.toLowerCase().includes(search.toLowerCase()))
+  const activeLeads = filtered.filter((l) => l.stage !== 'LOST')
+  const lostLeads = filtered.filter((l) => l.stage === 'LOST')
+  const activePipelineCount = funnel?.stageCounts
+    ? Object.entries(funnel.stageCounts).filter(([k]) => k !== 'LOST' && k !== 'ENROLLED').reduce((s, [, v]) => s + Number(v || 0), 0)
+    : activeLeads.filter((l) => l.stage !== 'ENROLLED').length
 
   const createLead = async (e) => {
     e.preventDefault()
@@ -56,12 +67,24 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
 
       {funnel && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="rounded-xl border border-l-4 border-l-indigo-600 bg-white p-3.5"><p className="text-[11px] text-slate-500">Total Leads</p><p className="text-2xl font-bold tabular-nums">{funnel.totalLeads}</p></div>
-          <div className="rounded-xl border border-l-4 border-l-sky-500 bg-white p-3.5"><p className="text-[11px] text-slate-500">Active Pipeline</p><p className="text-2xl font-bold tabular-nums">{funnel.activeLeads}</p></div>
-          <div className="rounded-xl border border-l-4 border-l-emerald-600 bg-white p-3.5"><p className="text-[11px] text-slate-500">Enrolled</p><p className="text-2xl font-bold tabular-nums text-emerald-700">{funnel.enrolledCount}</p></div>
-          <div className="rounded-xl border border-l-4 border-l-rose-600 bg-white p-3.5"><p className="text-[11px] text-slate-500">Overdue SLAs</p><p className="text-2xl font-bold tabular-nums text-rose-700">{funnel.overdueSlaCount}</p></div>
+          <div className="rounded-xl border border-slate-200 border-l-4 border-l-indigo-600 bg-white p-3.5"><p className="text-[11px] text-slate-500">Total Leads</p><p className="text-2xl font-bold tabular-nums">{funnel.totalLeads ?? 0}</p></div>
+          <div className="rounded-xl border border-slate-200 border-l-4 border-l-sky-500 bg-white p-3.5"><p className="text-[11px] text-slate-500">Active Pipeline</p><p className="text-2xl font-bold tabular-nums">{activePipelineCount}</p></div>
+          <div className="rounded-xl border border-slate-200 border-l-4 border-l-emerald-600 bg-white p-3.5"><p className="text-[11px] text-slate-500">Enrolled</p><p className="text-2xl font-bold tabular-nums text-emerald-700">{funnel.enrolled ?? 0}</p></div>
+          <div className="rounded-xl border border-slate-200 border-l-4 border-l-rose-600 bg-white p-3.5"><p className="text-[11px] text-slate-500">Overdue SLAs</p><p className="text-2xl font-bold tabular-nums text-rose-700">{funnel.slaOverdue ?? 0}</p></div>
         </div>
       )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search child, parent, lead code..." className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 w-64" />
+        {can('CRM_WRITE') && classes.length > 0 && (
+          <label className="inline-flex items-center gap-1.5 text-slate-600">
+            <span>Enrol into:</span>
+            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
+              {classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
 
       {can('CRM_WRITE') && activeTab !== 'lost' && (
         <form onSubmit={createLead} className="rounded-xl border border-slate-200 bg-white p-4 flex flex-wrap gap-2 items-center">
@@ -119,18 +142,20 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead className="bg-slate-50 border-b text-[10.5px] uppercase text-slate-500">
-                <tr><th className="p-2.5">Code</th><th className="p-2.5">Child</th><th className="p-2.5">Grade</th><th className="p-2.5">Source</th><th className="p-2.5">Stage</th><th className="p-2.5">Sibling</th><th className="p-2.5 text-right">Actions</th></tr>
+                <tr><th className="p-2.5">Code</th><th className="p-2.5">Child</th><th className="p-2.5">Grade</th><th className="p-2.5">Parent</th><th className="p-2.5">Phone</th><th className="p-2.5">Stage</th><th className="p-2.5">SLA</th><th className="p-2.5">Sibling</th><th className="p-2.5 text-right">Actions</th></tr>
               </thead>
               <tbody className="divide-y">
                 {(activeTab === 'lost' ? lostLeads : activeLeads).length === 0 ? (
-                  <tr><td colSpan="7" className="p-6 text-center text-slate-400">{activeTab === 'lost' ? 'No archived lost leads.' : 'No active leads.'}</td></tr>
+                  <tr><td colSpan="9" className="p-6 text-center text-slate-400">{activeTab === 'lost' ? 'No archived lost leads.' : 'No active leads.'}</td></tr>
                 ) : (activeTab === 'lost' ? lostLeads : activeLeads).map((l) => (
                   <tr key={l.id} className="hover:bg-slate-50">
                     <td className="p-2.5 font-mono">{l.leadCode}</td>
                     <td className="p-2.5 font-semibold">{l.childName}</td>
                     <td className="p-2.5">{l.grade}</td>
-                    <td className="p-2.5">{l.source}</td>
+                    <td className="p-2.5">{l.parentName || '—'}</td>
+                    <td className="p-2.5 font-mono text-[11px] text-slate-500">{maskPhone(l.parentPhone)}</td>
                     <td className="p-2.5"><span className="rounded-full border px-2 py-0.5 text-[10px] font-bold">{l.stage}</span></td>
+                    <td className="p-2.5">{l.slaOverdue ? <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">Overdue</span> : <span className="text-emerald-700 text-[10px] font-semibold">OK</span>}</td>
                     <td className="p-2.5">{l.siblingVerified ? 'Verified' : l.siblingMatchFlag ? 'Match pending' : '—'}</td>
                     <td className="p-2.5 text-right space-x-1">
                       {can('CRM_WRITE') && l.stage !== 'ENROLLED' && l.stage !== 'LOST' && (

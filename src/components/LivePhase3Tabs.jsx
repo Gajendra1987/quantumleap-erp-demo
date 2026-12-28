@@ -18,6 +18,10 @@ export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
 
   return (
     <div className="space-y-4 text-xs">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><ShieldAlert className="h-5 w-5 text-indigo-700" /> DPDP Privacy &amp; Rights</h1>
+        <p className="text-xs text-slate-500">DPDP Act 2023 · DPO registry, Sec. 11/12 DSAR &amp; grievance tracking{can('DPDP_ADMIN') ? ', 72-hr breach SLA' : ''}</p>
+      </div>
       {cc && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -103,6 +107,10 @@ export function LiveDpdpTab({ can, notify, fail }) {
 
   return (
     <div className="space-y-4 text-xs">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><ShieldAlert className="h-5 w-5 text-indigo-700" /> DPDP Privacy &amp; Rights</h1>
+        <p className="text-xs text-slate-500">DPDP Act 2023 · DPO registry, Sec. 11/12 DSAR &amp; grievance tracking{can('DPDP_ADMIN') ? ', 72-hr breach SLA' : ''}</p>
+      </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="rounded-xl border bg-white p-4 space-y-2.5">
           <h2 className="text-sm font-bold flex items-center gap-1.5"><ShieldAlert className="h-4 w-4 text-indigo-700" /> DPO Registry (DPDP Sec. 10/13)</h2>
@@ -134,6 +142,7 @@ export function LiveDpdpTab({ can, notify, fail }) {
 
       <div className="rounded-xl border bg-white p-4 space-y-2">
         <h3 className="font-bold">DSAR &amp; Grievance Queue ({data.dsarRequests?.length || 0})</h3>
+        {(data.dsarRequests || []).length === 0 && <p className="text-slate-400">No DPDP requests submitted yet.</p>}
         {(data.dsarRequests || []).map((r) => (
           <div key={r.id} className="border-b py-1.5 flex flex-wrap justify-between items-center gap-2">
             <div><strong>{r.requestCode}</strong> · {r.requestType} · <span className="font-semibold">{r.status}</span><p className="text-[11px] text-slate-600">{r.description}</p></div>

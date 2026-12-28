@@ -24,11 +24,12 @@ export default function LiveEnterpriseView({ can, notify, fail }) {
 
   useEffect(() => { load() }, [])
 
+  const showAdmin = can('ENTERPRISE_ADMIN')
   return (
     <div className="space-y-4 text-xs">
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><KeyRound className="h-5 w-5 text-indigo-700" /> Enterprise SSO, Silo DB &amp; AI Early-Warning</h1>
-        <p className="text-xs text-slate-500">Sprint 15 Live APIs (V18 + FORCE RLS) · Zero plaintext secrets · DPDP automated-profiling opt-out enforced</p>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><KeyRound className="h-5 w-5 text-indigo-700" /> {showAdmin ? 'Enterprise SSO, Silo DB & AI Early-Warning' : 'Academic Early-Warning (Attendance & Marks)'}</h1>
+        <p className="text-xs text-slate-500">{showAdmin ? 'Sprint 15 Live APIs (V18 + FORCE RLS) · Zero plaintext secrets · DPDP automated-profiling opt-out enforced' : 'Need-to-Know scoped view — attendance & marks signals only (zero fee or financial data)'}</p>
       </div>
 
       {can('ENTERPRISE_ADMIN') && (

@@ -375,13 +375,15 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label htmlFor="ql-mfa-code" className="font-bold text-slate-700">6-Digit Authenticator Code</label>
-                      <button
-                        type="button"
-                        onClick={() => { setMfaCode(DEMO_OTP); setMfaErr('') }}
-                        className="text-[11px] font-bold text-indigo-700 hover:underline cursor-pointer"
-                      >
-                        Fill demo code ({DEMO_OTP})
-                      </button>
+                      {IS_DEMO_MODE && (
+                        <button
+                          type="button"
+                          onClick={() => { setMfaCode(DEMO_OTP); setMfaErr('') }}
+                          className="text-[11px] font-bold text-indigo-700 hover:underline cursor-pointer"
+                        >
+                          Fill demo code ({DEMO_OTP})
+                        </button>
+                      )}
                     </div>
                     <input
                       id="ql-mfa-code"
@@ -491,13 +493,15 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
                       <p className="font-bold text-emerald-950">OTP sent via {otpSentVia} to +91 {cleanDigits.slice(0, 2)}•••••{cleanDigits.slice(-3)}</p>
                       <p className="text-[11px] text-emerald-800 mt-0.5">Expires in <strong className="tabular-nums">{mm}:{ss}</strong> · {attemptsLeft} attempt{attemptsLeft === 1 ? '' : 's'} left</p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => { setOtp(DEMO_OTP); setOtpErr('') }}
-                      className="shrink-0 rounded-lg bg-white border border-emerald-300 px-2.5 py-1 text-[10px] font-bold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
-                    >
-                      Fill ({DEMO_OTP})
-                    </button>
+                    {IS_DEMO_MODE && (
+                      <button
+                        type="button"
+                        onClick={() => { setOtp(DEMO_OTP); setOtpErr('') }}
+                        className="shrink-0 rounded-lg bg-white border border-emerald-300 px-2.5 py-1 text-[10px] font-bold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
+                      >
+                        Fill ({DEMO_OTP})
+                      </button>
+                    )}
                   </div>
 
                   <input

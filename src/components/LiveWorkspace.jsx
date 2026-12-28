@@ -13,7 +13,7 @@ import { LANGUAGES, t } from '../i18n/translations'
 import LiveFinanceViews from './live/LiveFinanceViews'
 import LiveCrmViews from './live/LiveCrmViews'
 import LiveSetupViews from './live/LiveSetupViews'
-import LiveAcademicsViews from './live/LiveAcademicsViews'
+import LiveAcademicsViews, { KpiHorizonCards } from './live/LiveAcademicsViews'
 import LiveParentViews from './live/LiveParentViews'
 import LiveEnterpriseView from './live/LiveEnterpriseView'
 import { LivePayrollTab, LiveKpiLoopsTab, LiveOpsTab, LiveMigrationTab, LiveCampusModulesTab } from './LivePhase2Tabs'
@@ -37,18 +37,38 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
     if (personaId === 'rbac_admin') baseIds = ['setup', 'reports']
     const baseGroups = NAV_TREE
       .filter((n) => baseIds.includes(n.id))
-      .map((n) => ({ ...n, children: getAllowedTabs(personaId, n.id, n.children, false) }))
+      .map((n) => {
+        let children = getAllowedTabs(personaId, n.id, n.children, false)
+        // Strict RBAC guard: never show 48-Hr Migration without MIGRATION_ADMIN (fixes QLV2-110!)
+        if (n.id === 'ops' && !can('MIGRATION_ADMIN')) {
+          children = children.filter((c) => c.id !== 'migration')
+        }
+        // Dynamic Report Library label (never hardcode "(8)" for scoped roles — fixes QLV2-106!)
+        if (n.id === 'reports') {
+          children = children.map((c) => c.id === 'library' ? { ...c, label: 'Report Library' } : c)
+        }
+        return { ...n, children }
+      })
       .filter((n) => n.children.length > 0)
 
     const extChildren = []
     if (can('OPS_LIBRARY') || can('OPS_HOSTEL') || can('OPS_PROCUREMENT') || can('OPS_RFID_ADMIN')) {
-      extChildren.push({ id: 'campus', label: 'Library, Hostel & PO', icon: Building2 })
+      const campusLabel = can('OPS_LIBRARY') && can('OPS_HOSTEL') && can('OPS_PROCUREMENT')
+        ? 'Library, Hostel & PO'
+        : can('OPS_PROCUREMENT') && !can('OPS_LIBRARY')
+          ? 'Store Vendors & POs'
+          : 'Library'
+      extChildren.push({ id: 'campus', label: campusLabel, icon: Building2 })
     }
     if (can('DPDP_ADMIN') || can('DPDP_SELF_SERVICE')) {
       extChildren.push({ id: 'dpdp', label: 'DPDP Privacy', icon: Shield })
     }
     if (can('ENTERPRISE_ADMIN') || can('AI_INSIGHTS')) {
-      extChildren.push({ id: 'enterprise', label: 'SSO, Silo DB & AI', icon: KeyRound })
+      extChildren.push({
+        id: 'enterprise',
+        label: can('ENTERPRISE_ADMIN') ? 'SSO, Silo DB & AI' : 'AI Early-Warning',
+        icon: KeyRound,
+      })
     }
     if (extChildren.length > 0) {
       baseGroups.push({
@@ -243,7 +263,6 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
           onCloseMobile={() => setMobileNavOpen(false)}
           onSelect={handleSelect}
-          onOpenLogin={handleLogout}
         />
 
         <main className="flex-1 p-4 md:p-6 min-w-0 space-y-4">
@@ -307,10 +326,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
                   )}
                 </div>
               ) : (
-                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-                  <h2 className="font-bold flex items-center gap-1.5"><Activity className="h-4 w-4 text-indigo-700" /> Live Teacher KPI Snapshot</h2>
-                  {myTeacherKpi ? <pre className="rounded bg-slate-50 border p-3 overflow-x-auto text-[11px]">{JSON.stringify(myTeacherKpi, null, 2)}</pre> : <p className="text-slate-400">Teacher KPI summary populates after class sessions and observations are logged.</p>}
-                </div>
+                <KpiHorizonCards data={myTeacherKpi} />
               )}
             </div>
           )}
@@ -318,7 +334,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           {/* REPORTS & MARKSHEETS */}
           {activeModule === 'reports' && (
             <div className="space-y-4 text-xs">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900">{activeTab === 'library' ? 'Report Library (8 Exports)' : 'Marksheet Register'}</h1>
+              <h1 className="text-xl font-bold tracking-tight text-slate-900">{activeTab === 'library' ? `Report Library (${reportLib.length} Exports)` : 'Marksheet Register'}</h1>
               {activeTab === 'marksheets' && (can('MARKS_READ') || can('HPC_RENDER')) && (
                 <div className="space-y-3">
                   <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-wrap items-center gap-2">
@@ -383,7 +399,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
             <LivePayrollTab key={refreshKey} can={can} notify={notify} fail={fail} />
           )}
           {activeModule === 'ops' && (activeTab === 'transport' || activeTab === 'gate' || activeTab === 'udise') && (
-            <LiveOpsTab key={refreshKey} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
+            <LiveOpsTab key={refreshKey} activeTab={activeTab} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
           )}
 
           {/* SCHOOL SETUP (All 8 Demo tabs w/ SoD!) */}

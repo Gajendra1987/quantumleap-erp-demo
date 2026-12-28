@@ -161,7 +161,7 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
         <div className="rounded-xl border border-slate-200 bg-white p-4 divide-y">
           {users.map((u) => (
             <div key={u.id} className="py-2 flex items-center justify-between gap-2">
-              <div><strong>{u.fullName}</strong> <span className="text-slate-500">· {u.email || u.phone || ''} ({u.roleCode})</span></div>
+              <div><strong>{u.fullName}</strong> <span className="text-slate-500">· {u.email || u.phone || ''} ({u.role || u.roleCode || '—'})</span></div>
               {can('SETUP_USERS_WRITE') && (
                 <button onClick={async () => { try { await setupApi.setUserActive(u.id, !u.active); notify(`Updated ${u.fullName}`); loadTab('rbac') } catch (e) { fail(e) } }} className={`rounded border px-2.5 py-1 font-bold ${u.active ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>{u.active ? 'Active' : 'Disabled'}</button>
               )}

@@ -185,14 +185,19 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                     <div className="rounded-lg bg-indigo-50 border border-indigo-200 p-2.5"><p className="text-[10px] text-indigo-700">Advance Liab.</p><p className="font-bold tabular-nums text-indigo-800">{fmtINR(selected.advanceBalancePaise)}</p></div>
                   </div>
 
+                  {can('FINANCE_WRITE') && selected.rteQuota && (
+                    <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-900">
+                      RTE Sec. 12(1)(c) Quota Student — Exempt tuition/bus fee collection is blocked; claim via State RTE Reimbursement batch.
+                    </div>
+                  )}
                   {can('FINANCE_WRITE') && (
                     <form onSubmit={handleCollect} className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2">
-                      <input type="number" min="1" step="0.01" value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="Amount (₹)" className="rounded-lg border border-slate-300 px-3 py-2 font-bold tabular-nums" />
-                      <select value={payMode} onChange={(e) => setPayMode(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold">
+                      <input type="number" min="1" step="0.01" disabled={!!selected.rteQuota} value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="Amount (₹)" className="rounded-lg border border-slate-300 px-3 py-2 font-bold tabular-nums disabled:bg-slate-100" />
+                      <select disabled={!!selected.rteQuota} value={payMode} onChange={(e) => setPayMode(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold disabled:bg-slate-100">
                         <option>UPI</option><option>CASH</option><option>NEFT</option><option>CHEQUE</option><option>CARD</option>
                       </select>
-                      <input value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="UTR / Cheque No" className="rounded-lg border border-slate-300 px-3 py-2" />
-                      <button type="submit" className="rounded-lg bg-indigo-700 text-white font-bold px-4 py-2 hover:bg-indigo-800">Collect Exempt Fee</button>
+                      <input disabled={!!selected.rteQuota} value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="UTR / Cheque No" className="rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-100" />
+                      <button type="submit" disabled={!!selected.rteQuota} className="rounded-lg bg-indigo-700 text-white font-bold px-4 py-2 hover:bg-indigo-800 disabled:bg-slate-300 disabled:cursor-not-allowed">Collect Exempt Fee</button>
                     </form>
                   )}
                 </div>
@@ -202,7 +207,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                     <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
                       <h3 className="font-bold text-slate-900">Store HSN GST Invoice (0% / 5% / 12%)</h3>
                       <div className="flex flex-wrap gap-2">
-                        <select value={storeSkuId} onChange={(e) => setStoreSkuId(e.target.value)} className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 min-w-[140px]">
+                        <select value={storeSkuId} onChange={(e) => setStoreSkuId(e.target.value)} className="w-full sm:flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 min-w-0 truncate">
                           {storeSkus.map((k) => <option key={k.id} value={k.id}>{k.name} · {fmtINR(k.unitPricePaise)} ({k.gstPct}% GST)</option>)}
                         </select>
                         <input type="number" min="1" value={storeQty} onChange={(e) => setStoreQty(e.target.value)} className="w-16 rounded-lg border border-slate-300 px-2 py-1.5" />

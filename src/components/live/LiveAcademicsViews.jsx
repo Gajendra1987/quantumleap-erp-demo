@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
   CheckSquare, BookOpen, FileText, CalendarDays, ArrowLeftRight, Target, UserCheck,
-  Send, Sparkles, Undo2, CheckCircle2, Wifi, ClipboardList
+  Send, Sparkles, Undo2, Wifi, ClipboardList, Lock
 } from 'lucide-react'
 import { attendanceApi } from '../../api/client'
 import { setupApi } from '../../api/setupApi'
@@ -10,10 +10,58 @@ import { academicsApi } from '../../api/academicsApi'
 import { sprint9Api } from '../../api/sprint9Api'
 import { enterpriseAiApi } from '../../api/enterpriseAiApi'
 
+function KpiHorizonCards({ data }) {
+  if (!data) return <p className="text-slate-400">KPI aggregation ready once attendance &amp; marks accumulate.</p>
+  const cards = [
+    { key: 'shortTerm', title: 'Short-Term', accent: 'border-l-emerald-600' },
+    { key: 'mediumTerm', title: 'Medium-Term', accent: 'border-l-indigo-600' },
+    { key: 'longTerm', title: 'Long-Term', accent: 'border-l-amber-500' },
+  ]
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-bold text-slate-900">{data.teacherName || 'Faculty Member'}</p>
+        <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800">
+          {data.assignedSections ?? 0} assigned section{data.assignedSections === 1 ? '' : 's'}
+        </span>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {cards.map(({ key, title, accent }) => {
+          const item = data[key] || {}
+          const score = Number(item.score ?? 0)
+          return (
+            <div key={key} className={`rounded-xl border border-slate-200 border-l-4 ${accent} bg-white p-4 space-y-2`}>
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</p>
+                <span className="text-xl font-extrabold tabular-nums text-slate-900">{score}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div className="h-full rounded-full bg-indigo-600" style={{ width: `${Math.min(100, Math.max(0, score))}%` }} />
+              </div>
+              <p className="text-[11px] text-slate-600">{item.label || item.summary || 'Live database metric'}</p>
+            </div>
+          )
+        })}
+      </div>
+      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+        <p className="font-bold text-slate-900">Coaching Goals ({data.goals?.length || 0})</p>
+        {!data.goals?.length ? (
+          <p className="text-slate-400">No coaching goals assigned yet.</p>
+        ) : (
+          <div className="divide-y">{data.goals.map((g, i) => <div key={g.id || i} className="py-1.5 flex justify-between"><span>{g.title}</span><span className="font-semibold text-indigo-700">{g.status || (g.completed ? 'Done' : 'Active')}</span></div>)}</div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export { KpiHorizonCards }
+
 export default function LiveAcademicsViews({ activeTab = 'attendance', user, campusId, can, notify, fail }) {
   const [classes, setClasses] = useState([])
   const [sectionId, setSectionId] = useState('')
   const [roster, setRoster] = useState([])
+  const [attFilter, setAttFilter] = useState('All')
   const [subjects, setSubjects] = useState([])
   const [terms, setTerms] = useState([])
   const [termId, setTermId] = useState('')
@@ -33,9 +81,11 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const loadBase = useCallback(async () => {
     try {
       if (can('ATTENDANCE_READ')) {
-        const cls = await attendanceApi.listClasses()
-        setClasses(cls || [])
-        const sid = sectionId || cls?.[0]?.id || ''
+        const rawCls = (await attendanceApi.listClasses()) || []
+        // Sort Grade 7A first (matching Demo default)
+        const cls = [...rawCls].sort((a, b) => (b.label?.includes('7A') ? 1 : 0) - (a.label?.includes('7A') ? 1 : 0))
+        setClasses(cls)
+        const sid = sectionId || cls[0]?.id || ''
         if (sid && !sectionId) setSectionId(sid)
         if (sid) {
           const r = await attendanceApi.getRoster(sid)
@@ -81,7 +131,10 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const presentCount = roster.filter((s) => (s.status || 'P') === 'P').length
   const absentCount = roster.filter((s) => s.status === 'A').length
   const leaveCount = roster.filter((s) => s.status === 'L').length
-  const livePct = roster.length ? Math.round(((presentCount + leaveCount) / roster.length) * 100) : 100
+  const livePct = roster.length ? Math.round(((presentCount + leaveCount) / roster.length) * 100) : 0
+  const shownRoster = roster.filter((s) => attFilter === 'All' || (s.status || 'P') === attFilter)
+  const selectedTermObj = terms.find((t) => t.id === termId)
+  const isTermLocked = !!selectedTermObj?.locked
 
   const headerMap = {
     attendance: ['10-Sec Attendance', CheckSquare],
@@ -101,7 +154,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
         <p className="text-xs text-slate-500">Academics · Live PostgreSQL 16 + RLS · Switch sub-views from the collapsible left navigation</p>
       </div>
 
-      {/* 1. ATTENDANCE — Matches Demo Full-Width 2-Column Cockpit! */}
+      {/* 1. ATTENDANCE */}
       {activeTab === 'attendance' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           <div className="xl:col-span-8 rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
@@ -128,14 +181,20 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
               </span>
             </div>
 
+            <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5 border-b border-slate-100 bg-white text-[11px]">
+              {[['All', `All (${roster.length})`], ['P', `Present (${presentCount})`], ['A', `Absent (${absentCount})`], ['L', `On Leave (${leaveCount})`]].map(([k, lbl]) => (
+                <button key={k} onClick={() => setAttFilter(k)} className={`rounded-full px-3 py-1 font-semibold border transition ${attFilter === k ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}`}>{lbl}</button>
+              ))}
+            </div>
+
             <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-              {roster.map((s) => {
+              {shownRoster.map((s) => {
                 const st = s.status || 'P'
                 return (
                   <div key={s.id} className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 transition ${st === 'A' ? 'border-rose-200 bg-rose-50/40' : st === 'L' ? 'border-amber-200 bg-amber-50/40' : 'border-slate-200 bg-white hover:border-indigo-200'}`}>
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-slate-900 truncate">{s.fullName}</p>
-                      <p className="text-[11px] text-slate-500 truncate">{s.admissionNo} · {s.guardianPhone}</p>
+                      <p className="text-[11px] text-slate-500 truncate">{s.admissionNo}{s.guardianPhone ? ` · ${s.guardianPhone}` : ''}</p>
                     </div>
                     <div className="flex gap-1.5 shrink-0">
                       {[['P', 'bg-emerald-600 text-white border-emerald-600'], ['A', 'bg-rose-600 text-white border-rose-600'], ['L', 'bg-amber-500 text-white border-amber-500']].map(([code, cls]) => (
@@ -152,6 +211,9 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                   </div>
                 )
               })}
+              {shownRoster.length === 0 && (
+                <p className="col-span-2 py-6 text-center text-xs text-slate-400">No students in this filter right now.</p>
+              )}
             </div>
 
             <div className="border-t border-slate-200 bg-slate-50 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -180,7 +242,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3"><p className="text-2xl font-extrabold tabular-nums text-emerald-700">{presentCount}</p><p className="text-[10px] font-bold uppercase text-emerald-800">Present</p></div>
                 <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3"><p className="text-2xl font-extrabold tabular-nums text-rose-700">{absentCount}</p><p className="text-[10px] font-bold uppercase text-rose-800">Absent</p></div>
                 <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3"><p className="text-2xl font-extrabold tabular-nums text-amber-700">{leaveCount}</p><p className="text-[10px] font-bold uppercase text-amber-800">On Leave</p></div>
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3"><p className="text-2xl font-extrabold tabular-nums text-indigo-800">{livePct}%</p><p className="text-[10px] font-bold uppercase text-indigo-900">Accounted</p></div>
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3"><p className="text-2xl font-extrabold tabular-nums text-indigo-800">{roster.length ? `${livePct}%` : '—'}</p><p className="text-[10px] font-bold uppercase text-indigo-900">Accounted</p></div>
               </div>
             </div>
           </div>
@@ -195,7 +257,9 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
               <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
                 <h2 className="text-sm font-bold">Post Homework / Class Diary</h2>
                 <div className="flex flex-wrap gap-2">
-                  <input value={diaryForm.subject} onChange={(e) => setDiaryForm({ ...diaryForm, subject: e.target.value })} placeholder="Subject" className="w-36 rounded-lg border border-slate-300 px-3 py-1.5" />
+                  <select value={diaryForm.subject} onChange={(e) => setDiaryForm({ ...diaryForm, subject: e.target.value })} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold">
+                    {['Mathematics', 'Science', 'English', 'Social Studies', 'Hindi', 'Notice'].map((s) => <option key={s}>{s}</option>)}
+                  </select>
                   <input value={diaryForm.title} onChange={(e) => setDiaryForm({ ...diaryForm, title: e.target.value })} placeholder="Title" className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 min-w-[160px]" />
                 </div>
                 <textarea rows={3} value={diaryForm.body} onChange={(e) => setDiaryForm({ ...diaryForm, body: e.target.value })} placeholder="Detailed homework instructions (supports up to 5,000 chars)..." className="w-full rounded-lg border border-slate-300 p-2.5" />
@@ -203,6 +267,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                   <label className="inline-flex items-center gap-1.5 text-slate-600"><input type="checkbox" checked={diaryForm.consentRequired} onChange={(e) => setDiaryForm({ ...diaryForm, consentRequired: e.target.checked })} /> Require parent acknowledgement</label>
                   <button
                     onClick={async () => {
+                      if (!diaryForm.title.trim()) return fail(new Error('Diary title is required.'))
                       try {
                         await portalApi.createDiary({ campusId: classes[0]?.campusId || campusId, audience: 'ALL_PARENTS', ...diaryForm, attachmentsJson: '[]' })
                         setDiaryForm({ ...diaryForm, title: '', body: '' })
@@ -219,7 +284,9 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
             )}
             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
               <h3 className="font-bold">Recent Diary Entries ({diary.length})</h3>
-              <div className="divide-y">{diary.map((d) => <div key={d.id} className="py-2"><strong>{d.title}</strong> <span className="text-slate-400">· {d.subject}</span><p className="text-slate-600">{d.body}</p></div>)}</div>
+              {diary.length === 0 ? <p className="text-slate-400">No diary entries posted yet.</p> : (
+                <div className="divide-y">{diary.map((d) => <div key={d.id} className="py-2"><strong>{d.title}</strong> <span className="text-slate-400">· {d.subject}</span><p className="text-slate-600">{d.body}</p></div>)}</div>
+              )}
             </div>
           </div>
 
@@ -249,11 +316,14 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">
                 <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
-                <select value={termId} onChange={(e) => setTermId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold">{terms.map((t) => <option key={t.id} value={t.id}>{t.name}{t.locked ? ' (LOCKED)' : ''}</option>)}</select>
-                <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold">{subjects.map((s) => <option key={s.id} value={s.id}>{s.name} (/{s.maxMarks})</option>)}</select>
-                <button onClick={async () => { try { setMarksGrid(await academicsApi.getMarksGrid(termId, subjectId, sectionId)) } catch (e) { fail(e) } }} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-bold">Load Grid</button>
-                {can('MARKS_WRITE') && marksGrid && (
+                <select value={termId} onChange={(e) => { setTermId(e.target.value); setMarksGrid(null) }} className="rounded-lg border px-2.5 py-1.5 font-semibold">{terms.map((t) => <option key={t.id} value={t.id}>{t.name}{t.locked ? ' (LOCKED)' : ''}</option>)}</select>
+                <select value={subjectId} onChange={(e) => { setSubjectId(e.target.value); setMarksGrid(null) }} className="rounded-lg border px-2.5 py-1.5 font-semibold">{subjects.map((s) => <option key={s.id} value={s.id}>{s.name} (/{s.maxMarks})</option>)}</select>
+                <button disabled={!termId || !subjectId || !sectionId} onClick={async () => { try { setMarksGrid(await academicsApi.getMarksGrid(termId, subjectId, sectionId)) } catch (e) { fail(e) } }} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-bold disabled:bg-slate-300 disabled:cursor-not-allowed">Load Grid</button>
+                {can('MARKS_WRITE') && marksGrid && !isTermLocked && (
                   <button onClick={async () => { try { const r = await academicsApi.upsertMarks({ examTermId: termId, subjectId, entries: marksGrid.rows.map((x) => ({ studentId: x.studentId, score: Number(x.score ?? 0), remark: x.remark || '', attachmentsJson: '[]' })) }); notify(`Saved ${r.savedCount} mark(s)!`); setMarksGrid(await academicsApi.getMarksGrid(termId, subjectId, sectionId)) } catch (e) { fail(e) } }} className="rounded-lg bg-emerald-700 text-white px-3 py-1.5 font-bold">Save Marks</button>
+                )}
+                {isTermLocked && (
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 font-bold text-amber-900"><Lock className="h-3.5 w-3.5" /> {selectedTermObj?.name} Locked</span>
                 )}
               </div>
             </div>
@@ -273,10 +343,10 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                   {marksGrid.rows.map((r) => (
                     <tr key={r.studentId}>
                       <td className="p-2 font-semibold">{r.studentName}</td>
-                      <td className="p-2"><input type="number" value={r.score ?? ''} onChange={(e) => setMarksGrid((g) => ({ ...g, rows: g.rows.map((x) => x.studentId === r.studentId ? { ...x, score: e.target.value } : x) }))} className="w-20 rounded border px-2 py-1" /></td>
+                      <td className="p-2"><input type="number" disabled={isTermLocked || !can('MARKS_WRITE')} value={r.score ?? ''} onChange={(e) => setMarksGrid((g) => ({ ...g, rows: g.rows.map((x) => x.studentId === r.studentId ? { ...x, score: e.target.value } : x) }))} className="w-20 rounded border px-2 py-1 disabled:bg-slate-100 disabled:text-slate-500" /></td>
                       <td className="p-2 font-bold text-indigo-700">{r.grade || '—'}</td>
-                      <td className="p-2"><input value={r.remark || ''} onChange={(e) => setMarksGrid((g) => ({ ...g, rows: g.rows.map((x) => x.studentId === r.studentId ? { ...x, remark: e.target.value } : x) }))} className="w-full rounded border px-2 py-1" /></td>
-                      <td className="p-2">{can('AI_REMARK_DRAFT') && <button onClick={async () => { try { setLastDraft(await academicsApi.draftAiRemark({ examTermId: termId, subjectId, studentId: r.studentId })); notify('Zero-PII draft ready!') } catch (e) { fail(e) } }} className="rounded bg-indigo-50 border border-indigo-200 px-2 py-1 font-bold text-indigo-800 inline-flex items-center gap-1"><Sparkles className="h-3 w-3" /> Draft</button>}</td>
+                      <td className="p-2"><input disabled={isTermLocked || !can('MARKS_WRITE')} value={r.remark || ''} onChange={(e) => setMarksGrid((g) => ({ ...g, rows: g.rows.map((x) => x.studentId === r.studentId ? { ...x, remark: e.target.value } : x) }))} className="w-full rounded border px-2 py-1 disabled:bg-slate-100 disabled:text-slate-500" /></td>
+                      <td className="p-2">{can('AI_REMARK_DRAFT') && !isTermLocked && <button onClick={async () => { try { setLastDraft(await academicsApi.draftAiRemark({ examTermId: termId, subjectId, studentId: r.studentId })); notify('Zero-PII draft ready!') } catch (e) { fail(e) } }} className="rounded bg-indigo-50 border border-indigo-200 px-2 py-1 font-bold text-indigo-800 inline-flex items-center gap-1"><Sparkles className="h-3 w-3" /> Draft</button>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -290,14 +360,28 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                 <h2 className="text-sm font-bold flex items-center gap-1.5"><ClipboardList className="h-4 w-4 text-indigo-700" /> AI Question-Paper Blueprint (MOCK-011)</h2>
                 <div className="flex gap-2">
                   <input type="number" min="20" max="100" value={bpMarks} onChange={(e) => setBpMarks(Number(e.target.value))} className="w-20 rounded border bg-white px-2 py-1" />
-                  <button onClick={async () => { try { setBlueprint(await enterpriseAiApi.generateQuestionPaper({ board: 'CBSE', grade: '7', subject: 'Mathematics', totalMarks: bpMarks })) } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Generate Blueprint</button>
+                  <button
+                    onClick={async () => {
+                      try {
+                        const res = await enterpriseAiApi.generateQuestionPaper({ board: 'CBSE', grade: '7', subject: 'Mathematics', totalMarks: bpMarks })
+                        setBlueprint(res)
+                        notify(`Generated ${res.totalMarks}-mark blueprint (${res.provider})`)
+                      } catch (e) { fail(e) }
+                    }}
+                    className="rounded bg-indigo-700 text-white px-3 py-1 font-bold"
+                  >
+                    Generate Blueprint
+                  </button>
                 </div>
               </div>
-              {blueprint && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                  {blueprint.sections.map((sec) => (
-                    <div key={sec.title} className="rounded-lg border bg-white p-2.5"><p className="font-bold text-slate-900">{sec.title}</p><p className="text-lg font-extrabold text-indigo-700 tabular-nums">{sec.marks} marks</p><p className="text-[10px] text-slate-500">{sec.bloomFocus}</p></div>
-                  ))}
+              {blueprint && Array.isArray(blueprint.sections) && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold text-indigo-900">{blueprint.board} · Grade {blueprint.grade} · {blueprint.subject} · Total <strong>{blueprint.totalMarks} marks</strong></p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                    {blueprint.sections.map((sec) => (
+                      <div key={sec.title} className="rounded-lg border bg-white p-2.5"><p className="font-bold text-slate-900">{sec.title}</p><p className="text-lg font-extrabold text-indigo-700 tabular-nums">{sec.marks} marks</p><p className="text-[10px] text-slate-500">{sec.bloomFocus}</p></div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -307,8 +391,11 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
 
       {/* 4. TIMETABLE */}
       {activeTab === 'timetable' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2 text-xs">
-          <p className="font-bold">Weekly Period Slots ({timetable.length})</p>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 text-xs">
+          <div className="flex items-center justify-between">
+            <p className="font-bold">Weekly Period Slots ({timetable.length})</p>
+            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded border px-2.5 py-1 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+          </div>
           {timetable.length === 0 ? <p className="text-slate-400">No clash-free timetable slots assigned yet for this class.</p> : (
             <div className="divide-y">{timetable.map((s, i) => <div key={s.id || i} className="py-1.5 flex justify-between"><span><strong>{s.dayOfWeek} P{s.periodNo}</strong> · {s.subjectName || s.subjectCode}</span><span className="text-slate-500">{s.teacherName || ''}</span></div>)}</div>
           )}
@@ -325,18 +412,18 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
         </div>
       )}
 
-      {/* 6. MY KPIs */}
+      {/* 6. MY KPIs (Visual 3-Horizon Cards — zero raw JSON!) */}
       {activeTab === 'my-kpi' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs space-y-2">
-          <p className="font-bold">3-Horizon Personal KPI Summary</p>
-          {myKpi ? <pre className="rounded bg-slate-50 border p-3 overflow-x-auto text-[11px]">{JSON.stringify(myKpi, null, 2)}</pre> : <p className="text-slate-400">KPI aggregation ready once attendance &amp; marks accumulate.</p>}
-        </div>
+        <KpiHorizonCards data={myKpi} />
       )}
 
       {/* 7. CLASS STUDENT KPIs */}
       {activeTab === 'class-kpi' && (
         <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs space-y-2">
-          <p className="font-bold">Class Student KPIs ({classKpis.length})</p>
+          <div className="flex items-center justify-between">
+            <p className="font-bold">Class Student KPIs ({classKpis.length})</p>
+            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded border px-2.5 py-1 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+          </div>
           {classKpis.length === 0 ? <p className="text-slate-400">No class KPI records yet.</p> : (
             <div className="divide-y">{classKpis.map((k, i) => <div key={k.studentId || i} className="py-1.5 flex justify-between"><strong>{k.studentName}</strong><span>Att {k.attendancePct ?? '—'}% · Avg {k.avgScorePct ?? '—'}%</span></div>)}</div>
           )}

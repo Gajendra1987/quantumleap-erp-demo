@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { Home, BookOpen, Bus, CheckCircle2, Bell, ShieldCheck, Calculator } from 'lucide-react'
+import { Home, BookOpen, Bus, CheckCircle2, Bell, ShieldCheck, Calculator, FileText } from 'lucide-react'
 import { attendanceApi } from '../../api/client'
 import { portalApi } from '../../api/portalApi'
 import { i18nPushApi } from '../../api/i18nPushApi'
 import { enterpriseAiApi } from '../../api/enterpriseAiApi'
+import { academicsApi } from '../../api/academicsApi'
 
 const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
@@ -15,6 +16,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
   const [leaveForm, setLeaveForm] = useState({ studentId: '', fromDate: new Date().toISOString().slice(0, 10), toDate: new Date().toISOString().slice(0, 10), reason: '' })
   const [emiQuote, setEmiQuote] = useState(null)
   const [devices, setDevices] = useState([])
+  const [marksheet, setMarksheet] = useState(null)
 
   const load = useCallback(async () => {
     try {
@@ -36,6 +38,10 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
 
   useEffect(() => { load() }, [activeTab])
 
+  // Prefer authoritative summary DTO (totalDuePaise / children[].duePaise)
+  const totalDuePaise = Number(summary?.totalDuePaise ?? summary?.totalFeePendingPaise ?? 0)
+  const dueByChild = Object.fromEntries((summary?.children || []).map((c) => [c.studentId || c.id, c]))
+
   const inner = (
     <div className="space-y-4 text-xs">
       {activeTab === 'home' && (
@@ -43,23 +49,64 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
           <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">Total Family Pending Fees</p>
-              <p className="text-2xl font-extrabold tabular-nums text-indigo-900">{fmtINR(summary?.totalFeePendingPaise || 0)}</p>
+              <p className="text-2xl font-extrabold tabular-nums text-indigo-900">{fmtINR(totalDuePaise)}</p>
             </div>
-            <button onClick={async () => { try { setEmiQuote(await enterpriseAiApi.quoteEmi(Math.max(100000, Number(summary?.totalFeePendingPaise || 2500000)), 6, 1200)); notify('NBFC EMI quoted (MOCK-010)!') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold inline-flex items-center gap-1"><Calculator className="h-3.5 w-3.5" /> View EMI Plan</button>
+            {totalDuePaise > 0 ? (
+              <button
+                onClick={async () => {
+                  try {
+                    setEmiQuote(await enterpriseAiApi.quoteEmi(totalDuePaise, 6, 1200))
+                    notify('NBFC EMI quoted (MOCK-010)!')
+                  } catch (e) { fail(e) }
+                }}
+                className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold inline-flex items-center gap-1 hover:bg-indigo-800"
+              >
+                <Calculator className="h-3.5 w-3.5" /> View EMI Plan
+              </button>
+            ) : (
+              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">All Fees Paid</span>
+            )}
           </div>
           {emiQuote && (
             <div className="rounded-xl border bg-white p-3 space-y-1">
-              <p><strong>6-Month EMI (MOCK-010):</strong> {fmtINR(emiQuote.monthlyEmiPaise)}/month · Total {fmtINR(emiQuote.totalPayablePaise)}</p>
-              {children[0] && <button onClick={async () => { try { await enterpriseAiApi.applyEmi({ studentId: children[0].id, principalPaise: emiQuote.principalPaise, tenureMonths: 6, annualRateBps: 1200, dpdpConsentConfirmed: true }); notify('EMI application submitted with DPDP consent!') } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-3 py-1 font-bold">Apply with DPDP Consent</button>}
+              <p><strong>6-Month EMI (MOCK-010):</strong> {fmtINR(emiQuote.monthlyEmiPaise)}/month · Total {fmtINR(emiQuote.totalPayablePaise)} (Interest {fmtINR(emiQuote.totalInterestPaise)})</p>
+              {children[0] && (
+                <button
+                  onClick={async () => {
+                    try {
+                      await enterpriseAiApi.applyEmi({ studentId: children[0].id, principalPaise: emiQuote.principalPaise, tenureMonths: 6, annualRateBps: 1200, dpdpConsentConfirmed: true })
+                      notify('EMI application submitted with DPDP consent!')
+                    } catch (e) { fail(e) }
+                  }}
+                  className="rounded bg-emerald-700 text-white px-3 py-1 font-bold"
+                >
+                  Apply with DPDP Consent
+                </button>
+              )}
             </div>
           )}
           <div className="space-y-2.5">
-            {children.map((c) => (
-              <div key={c.id} className="rounded-xl border border-slate-200 bg-white p-3.5 flex items-center justify-between">
-                <div><p className="font-bold text-slate-900">{c.fullName}</p><p className="text-[10px] text-slate-500">{c.admissionNo}</p></div>
-                <span className="font-bold text-indigo-800 tabular-nums">{fmtINR(c.feePendingPaise)}</span>
-              </div>
-            ))}
+            {children.map((c) => {
+              const info = dueByChild[c.id] || {}
+              const childDue = Number(info.duePaise ?? c.feePendingPaise ?? 0)
+              const today = info.todayStatus || c.todayStatus
+              return (
+                <div key={c.id} className="rounded-xl border border-slate-200 bg-white p-3.5 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-slate-900 flex items-center gap-2">
+                      {c.fullName}
+                      {today && (
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${today === 'A' ? 'bg-rose-50 text-rose-700 border-rose-200' : today === 'L' ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
+                          Today: {today === 'A' ? 'Absent' : today === 'L' ? 'On Leave' : 'Present'}
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-[10px] text-slate-500">{c.admissionNo}{info.classLabel ? ` · ${info.classLabel}` : ''}</p>
+                  </div>
+                  <span className={`font-bold tabular-nums ${childDue > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{fmtINR(childDue)}</span>
+                </div>
+              )
+            })}
           </div>
         </>
       )}
@@ -68,33 +115,67 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
         <>
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
             <h2 className="font-bold flex items-center gap-1.5"><BookOpen className="h-4 w-4 text-indigo-700" /> Diary &amp; Circulars ({diary.length})</h2>
-            <div className="divide-y">{diary.map((d) => (
-              <div key={d.id} className="py-2 space-y-1">
-                <p className="font-bold text-slate-900">{d.title}</p>
-                <p className="text-slate-600">{d.body}</p>
-                {children[0] && <button onClick={async () => { try { await portalApi.ackDiary(d.id, children[0].id); notify('Acknowledged!') } catch (e) { fail(e) } }} className="rounded border border-emerald-200 bg-emerald-50 text-emerald-800 px-2.5 py-0.5 text-[10px] font-bold inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> Acknowledge</button>}
-              </div>
-            ))}</div>
+            {diary.length === 0 ? (
+              <p className="text-slate-400">No homework or school circulars posted for your children yet.</p>
+            ) : (
+              <div className="divide-y">{diary.map((d) => (
+                <div key={d.id} className="py-2 space-y-1">
+                  <p className="font-bold text-slate-900">{d.title}</p>
+                  <p className="text-slate-600">{d.body}</p>
+                  {children[0] && <button onClick={async () => { try { await portalApi.ackDiary(d.id, children[0].id); notify('Acknowledged!') } catch (e) { fail(e) } }} className="rounded border border-emerald-200 bg-emerald-50 text-emerald-800 px-2.5 py-0.5 text-[10px] font-bold inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> Acknowledge</button>}
+                </div>
+              ))}</div>
+            )}
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
             <h2 className="font-bold">Apply Student Leave</h2>
-            <select value={leaveForm.studentId} onChange={(e) => setLeaveForm({ ...leaveForm, studentId: e.target.value })} className="w-full rounded border px-2 py-1.5">
+            <select value={leaveForm.studentId} onChange={(e) => setLeaveForm({ ...leaveForm, studentId: e.target.value })} className="w-full rounded border border-slate-300 px-2 py-1.5">
               {children.map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
             </select>
             <div className="grid grid-cols-2 gap-2">
-              <input type="date" value={leaveForm.fromDate} onChange={(e) => setLeaveForm({ ...leaveForm, fromDate: e.target.value })} className="rounded border px-2 py-1" />
-              <input type="date" value={leaveForm.toDate} onChange={(e) => setLeaveForm({ ...leaveForm, toDate: e.target.value })} className="rounded border px-2 py-1" />
+              <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">From Date</span><input type="date" value={leaveForm.fromDate} onChange={(e) => setLeaveForm({ ...leaveForm, fromDate: e.target.value })} className="w-full rounded border border-slate-300 px-2 py-1" /></label>
+              <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">To Date</span><input type="date" value={leaveForm.toDate} onChange={(e) => setLeaveForm({ ...leaveForm, toDate: e.target.value })} className="w-full rounded border border-slate-300 px-2 py-1" /></label>
             </div>
-            <input value={leaveForm.reason} onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })} placeholder="Reason..." className="w-full rounded border px-2.5 py-1.5" />
+            <input value={leaveForm.reason} onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })} placeholder="Reason for leave..." className="w-full rounded border border-slate-300 px-2.5 py-1.5" />
             <button onClick={async () => { try { await portalApi.submitLeave({ ...leaveForm, attachmentsJson: '[]' }); notify('Leave submitted!'); setLeaveForm({ ...leaveForm, reason: '' }); load() } catch (e) { fail(e) } }} className="w-full rounded-lg bg-indigo-700 text-white py-1.5 font-bold">Submit Leave Request</button>
-            <div className="divide-y pt-1">{leaves.map((lv) => <div key={lv.id} className="py-1 flex justify-between"><span>{lv.studentName} · {lv.fromDate}</span><strong>{lv.status}</strong></div>)}</div>
+            <div className="pt-2 border-t">
+              <p className="font-semibold text-slate-700 mb-1">Submitted Leaves ({leaves.length})</p>
+              {leaves.length === 0 ? <p className="text-slate-400">No leave requests submitted yet.</p> : (
+                <div className="divide-y">{leaves.map((lv) => <div key={lv.id} className="py-1 flex justify-between"><span>{lv.studentName} · {lv.fromDate} → {lv.toDate}</span><strong>{lv.status}</strong></div>)}</div>
+              )}
+            </div>
           </div>
         </>
       )}
 
       {activeTab === 'reports' && (
         <>
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+            <h2 className="font-bold flex items-center gap-1.5"><FileText className="h-4 w-4 text-indigo-700" /> Published Marksheets &amp; HPC</h2>
+            <p className="text-slate-500 text-[11px]">Check published term marksheets for your linked children.</p>
+            {children.map((c) => (
+              <div key={c.id} className="flex items-center justify-between border-b py-1.5">
+                <span className="font-semibold">{c.fullName}</span>
+                <button
+                  onClick={async () => {
+                    try {
+                      const ms = await academicsApi.getParentChildMarksheet(c.id, '')
+                      setMarksheet({ name: c.fullName, data: ms })
+                    } catch (e) { fail(e) }
+                  }}
+                  className="rounded border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
+                >
+                  Check Latest
+                </button>
+              </div>
+            ))}
+            {marksheet && (
+              <div className="rounded-lg bg-slate-50 border p-2.5 text-[11px]">
+                <strong>{marksheet.name}:</strong> {marksheet.data?.subjects?.length ? `${marksheet.data.subjects.length} subjects loaded.` : 'No published marksheet yet.'}
+              </div>
+            )}
+          </div>
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
             <h2 className="font-bold flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-indigo-700" /> AI Profiling Opt-Out (DPDP Act)</h2>
             {children.map((c) => (
@@ -105,7 +186,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
             ))}
           </div>
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
-            <h2 className="font-bold flex items-center gap-1.5"><Bell className="h-4 w-4 text-indigo-700" /> Push Alerts ({devices.length} devices · MOCK-009)</h2>
+            <h2 className="font-bold flex items-center gap-1.5"><Bell className="h-4 w-4 text-indigo-700" /> Push Alerts ({devices.length} {devices.length === 1 ? 'device' : 'devices'} · MOCK-009)</h2>
             <button onClick={async () => { try { await i18nPushApi.registerDevice({ platform: 'WEB_PUSH', rawToken: `web_token_${Date.now()}`, deviceLabel: 'Browser PWA' }); notify('Device registered for push alerts!'); load() } catch (e) { fail(e) } }} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-bold">Enable Push on This Device</button>
             <div className="divide-y">{devices.map((dv) => <div key={dv.id} className="py-1 flex justify-between"><span>{dv.deviceLabel} ({dv.platform})</span><span className="font-mono text-[10px] text-slate-500">{dv.maskedToken}</span></div>)}</div>
           </div>
@@ -119,7 +200,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
       <div>
         <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
           {activeTab === 'home' ? <Home className="h-5 w-5 text-indigo-700" /> : activeTab === 'diary' ? <BookOpen className="h-5 w-5 text-indigo-700" /> : <Bus className="h-5 w-5 text-indigo-700" />}
-          {{ home: 'Parent Home & Fees', diary: 'Diary & Leave Requests', reports: 'Privacy, Alerts & Bus GPS' }[activeTab]}
+          {{ home: 'Parent Home & Fees', diary: 'Diary & Leave Requests', reports: 'Marks & Bus GPS' }[activeTab]}
         </h1>
         <p className="text-xs text-slate-500">Live PostgreSQL 16 · Strictly linked children only</p>
       </div>
