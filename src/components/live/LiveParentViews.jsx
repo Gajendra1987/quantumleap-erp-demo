@@ -5,8 +5,7 @@ import { portalApi } from '../../api/portalApi'
 import { i18nPushApi } from '../../api/i18nPushApi'
 import { enterpriseAiApi } from '../../api/enterpriseAiApi'
 import { academicsApi } from '../../api/academicsApi'
-
-const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+import { fmtINR } from '../../utils/formatters'
 
 export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
   const [children, setChildren] = useState([])

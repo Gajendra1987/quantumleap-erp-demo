@@ -12,15 +12,10 @@ import { sprint9Api } from '../../api/sprint9Api'
 import { enterpriseAiApi } from '../../api/enterpriseAiApi'
 import RichTextEditor, { FormattedText } from '../RichTextEditor'
 import AttachmentPicker, { AttachmentChips } from '../AttachmentPicker'
+import { maskPhone } from '../../utils/formatters'
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 const PERIODS = [1, 2, 3, 4, 5]
-
-const maskPhone = (p) => {
-  if (!p) return '—'
-  const d = String(p).replace(/\D/g, '')
-  return d.length >= 4 ? `+91 ••••••${d.slice(-4)}` : '••••'
-}
 
 export function KpiHorizonCards({ data }) {
   if (!data) return <p className="text-slate-400">KPI aggregation ready once attendance &amp; marks accumulate.</p>

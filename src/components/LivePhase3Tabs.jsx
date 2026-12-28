@@ -3,8 +3,8 @@ import { CheckCircle2, ShieldAlert, TrendingUp, Send, AlertTriangle, Landmark, D
 import { attendanceApi } from '../api/client'
 import { phase3Api } from '../api/phase3Api'
 import { useMutationAction } from '../hooks/useMutationAction'
-
-const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+import { fmtINR } from '../utils/formatters'
+import { downloadBlob } from '../utils/download'
 
 export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
   const [cc, setCc] = useState(null)
@@ -125,12 +125,7 @@ export function LiveDpdpTab({ can, notify, fail }) {
       const summary = await phase3Api.getStudentDataSummary(exportStudentId)
       setExportSummary(summary)
       const blob = new Blob([JSON.stringify(summary, null, 2)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `dpdp-data-summary-${summary.admissionNo || 'student'}.json`
-      a.click()
-      URL.revokeObjectURL(url)
+      downloadBlob(blob, `dpdp-data-summary-${summary.admissionNo || 'student'}.json`)
       notify(`Exported DPDP Sec. 11 data summary for ${summary.fullName || 'student'}!`)
     } catch (e) { fail(e) }
   }

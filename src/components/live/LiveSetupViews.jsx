@@ -2,8 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { Building2, Layers, Tags, Bus, Users, ShoppingBag, Award, UserCog, Lock, Unlock, Plus } from 'lucide-react'
 import { setupApi } from '../../api/setupApi'
 import { academicsApi } from '../../api/academicsApi'
-
-const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+import { fmtINR } from '../../utils/formatters'
 
 export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, notify, fail }) {
   const [campuses, setCampuses] = useState([])

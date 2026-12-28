@@ -1,0 +1,31 @@
+/**
+ * Shared Indian K-12 formatting & fiscal-year utilities (QLV2-131).
+ */
+export function fmtINR(paise) {
+  return `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`
+}
+
+export function maskPhone(phone) {
+  if (!phone) return '—'
+  const d = String(phone).replace(/\D/g, '')
+  return d.length >= 4 ? `+91 ••••••${d.slice(-4)}` : '••••'
+}
+
+/**
+ * Returns the active Indian Financial Year (April 1 – March 31) dynamically for a given date.
+ */
+export function getCurrentIndianFY(date = new Date()) {
+  const year = date.getFullYear()
+  const month = date.getMonth() + 1 // 1..12
+  const startYear = month >= 4 ? year : year - 1
+  const endYearShort = String(startYear + 1).slice(-2)
+  return {
+    fyCode: `${startYear}-${endYearShort}`,
+    fromDate: `${startYear}-04-01`,
+    toDate: `${startYear + 1}-03-31`,
+    currentMonth: `${year}-${String(month).padStart(2, '0')}`,
+  }
+}

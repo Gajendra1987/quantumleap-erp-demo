@@ -27,6 +27,10 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Lint source (ESLint)
+        run: npm run lint
+      - name: Run unit tests (Vitest)
+        run: npm test
       - name: Build static bundle
         env:
           VITE_DEMO_MODE: "true"

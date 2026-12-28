@@ -9,8 +9,7 @@ import { setupApi } from '../../api/setupApi'
 import { enterpriseAiApi } from '../../api/enterpriseAiApi'
 import { opsApi } from '../../api/opsApi'
 import { useMutationAction, newIdempotencyKey } from '../../hooks/useMutationAction'
-
-const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+import { fmtINR, getCurrentIndianFY } from '../../utils/formatters'
 
 export default function LiveFinanceViews({ activeTab = 'counter', can, notify, fail }) {
   const [ov, setOv] = useState({ students: [], receipts: [], waivers: [] })
@@ -34,6 +33,14 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
   const [emiQuote, setEmiQuote] = useState(null)
   const [emiTenure, setEmiTenure] = useState(6)
   const { run: runMut, isBusy } = useMutationAction()
+  const activeFy = getCurrentIndianFY()
+
+  useEffect(() => {
+    if (!revModal) return undefined
+    const onKey = (e) => { if (e.key === 'Escape') setRevModal(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [revModal])
 
   const load = useCallback(async () => {
     try {
@@ -373,8 +380,8 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
           <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
             <h2 className="text-sm font-bold text-slate-900">Export Balanced Accounting Batches</h2>
             <div className="flex flex-wrap gap-2">
-              <button onClick={() => apiDownloadFile(feesApi.getTallyXmlPath('2026-04-01', '2027-03-31'), 'tally-prime.xml').then(() => notify('Downloaded balanced Tally Prime XML!')).catch(fail)} className="rounded-lg bg-indigo-700 text-white px-4 py-2 font-bold inline-flex items-center gap-1.5"><Download className="h-3.5 w-3.5" /> Tally Prime XML</button>
-              <button onClick={() => apiDownloadFile(feesApi.getReceiptsCsvPath('2026-04-01', '2027-03-31'), 'receipts.csv').then(() => notify('Downloaded CWE-1236 safe Receipts CSV!')).catch(fail)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50"><Download className="h-3.5 w-3.5" /> Receipts CSV</button>
+              <button onClick={() => apiDownloadFile(feesApi.getTallyXmlPath(activeFy.fromDate, activeFy.toDate), 'tally-prime.xml').then(() => notify('Downloaded balanced Tally Prime XML!')).catch(fail)} className="rounded-lg bg-indigo-700 text-white px-4 py-2 font-bold inline-flex items-center gap-1.5"><Download className="h-3.5 w-3.5" /> Tally Prime XML</button>
+              <button onClick={() => apiDownloadFile(feesApi.getReceiptsCsvPath(activeFy.fromDate, activeFy.toDate), 'receipts.csv').then(() => notify('Downloaded CWE-1236 safe Receipts CSV!')).catch(fail)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50"><Download className="h-3.5 w-3.5" /> Receipts CSV</button>
             </div>
           </div>
         </div>
@@ -415,7 +422,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
 
       {/* Reversal Modal */}
       {revModal && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setRevModal(null)}>
+        <div role="dialog" aria-modal="true" aria-label={revModal.type === 'cancel' ? `Cancel Receipt ${revModal.receiptNo}` : `Mark Cheque Bounced ${revModal.receiptNo}`} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setRevModal(null)}>
           <div className="w-full max-w-sm rounded-xl bg-white border p-5 space-y-3 text-xs shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-bold flex items-center gap-1.5"><AlertTriangle className="h-4 w-4 text-rose-600" /> {revModal.type === 'cancel' ? 'Cancel Receipt' : 'Mark Cheque Bounced'}: {revModal.receiptNo}</h3>
             <input value={revReason} onChange={(e) => setRevReason(e.target.value)} placeholder="Audit reason (mandatory)" className="w-full rounded-lg border px-3 py-2" />

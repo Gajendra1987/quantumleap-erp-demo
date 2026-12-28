@@ -1,14 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Kanban, Table2, Archive, Plus, CheckCircle2, Calendar, UserPlus } from 'lucide-react'
 import { crmApi } from '../../api/crmApi'
+import { maskPhone } from '../../utils/formatters'
 
 const STAGES = ['NEW', 'CONTACTED', 'TOUR', 'KYC', 'ENROLLED']
-
-const maskPhone = (p) => {
-  if (!p) return '—'
-  const d = String(p).replace(/\D/g, '')
-  return d.length >= 4 ? `+91 ••••••${d.slice(-4)}` : '••••'
-}
 
 export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, notify, fail }) {
   const [leads, setLeads] = useState([])

@@ -7,15 +7,15 @@ import { migrationApi } from '../api/migrationApi'
 import { campusModulesApi } from '../api/campusModulesApi'
 import { setupApi } from '../api/setupApi'
 import { useMutationAction } from '../hooks/useMutationAction'
-
-const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+import { fmtINR, getCurrentIndianFY } from '../utils/formatters'
 
 export function LivePayrollTab({ can, notify, fail }) {
   const [runs, setRuns] = useState([])
   const [lines, setLines] = useState([])
   const [selectedRun, setSelectedRun] = useState(null)
-  const [fyCode, setFyCode] = useState('2026-27')
-  const [monthYear, setMonthYear] = useState('2026-12')
+  const activeFy = getCurrentIndianFY()
+  const [fyCode, setFyCode] = useState(activeFy.fyCode)
+  const [monthYear, setMonthYear] = useState(activeFy.currentMonth)
   const { run: runMut, isBusy } = useMutationAction()
 
   const refresh = useCallback(async () => {
@@ -195,7 +195,7 @@ export function LiveOpsTab({ activeTab = 'transport', can, campusId, notify, fai
   const [gateForm, setGateForm] = useState({ studentId: '', pickupByName: '', reason: 'Medical appointment' })
   const [udiseEdits, setUdiseEdits] = useState({})
   const [otpInput, setOtpInput] = useState({})
-  const [rteForm, setRteForm] = useState({ fyCode: '2026-27', quarter: 'Q1', perStudentRatePaise: 1800000 })
+  const [rteForm, setRteForm] = useState(() => ({ fyCode: getCurrentIndianFY().fyCode, quarter: 'Q1', perStudentRatePaise: 1800000 }))
 
   const load = useCallback(async () => {
     try {
