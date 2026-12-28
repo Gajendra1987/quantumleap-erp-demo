@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import {
   LogOut, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, Download,
   BookOpen, Settings, Users, IndianRupee, FileSpreadsheet, Baby, Lock, Unlock, Sparkles, Undo2, Send,
-  Wallet, Activity, ShieldAlert, UploadCloud, Building2
+  Wallet, Activity, ShieldAlert, UploadCloud, Building2, Landmark, Shield
 } from 'lucide-react'
 import { authApi, attendanceApi, apiDownloadFile } from '../api/client'
 import { setupApi } from '../api/setupApi'
@@ -11,6 +11,7 @@ import { feesApi } from '../api/feesApi'
 import { portalApi } from '../api/portalApi'
 import { academicsApi } from '../api/academicsApi'
 import { LivePayrollTab, LiveKpiLoopsTab, LiveOpsTab, LiveMigrationTab, LiveCampusModulesTab } from './LivePhase2Tabs'
+import { LiveTrustCommandTab, LiveDpdpTab } from './LivePhase3Tabs'
 
 const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
@@ -38,6 +39,8 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
     ...(can('MIGRATION_ADMIN') ? [{ id: 'migration', label: 'CSV Migration', icon: UploadCloud }] : []),
     ...(can('OPS_LIBRARY') || can('OPS_HOSTEL') || can('OPS_PROCUREMENT') || can('OPS_RFID_ADMIN')
       ? [{ id: 'campus', label: 'Library, Hostel & PO', icon: Building2 }] : []),
+    ...(can('TRUST_COMMAND') ? [{ id: 'trust', label: 'Trust Command', icon: Landmark }] : []),
+    ...(can('DPDP_ADMIN') || can('DPDP_SELF_SERVICE') ? [{ id: 'dpdp', label: 'DPDP Privacy', icon: Shield }] : []),
   ]
 
   const [tab, setTab] = useState(navItems[0]?.id || 'academics')
@@ -446,6 +449,8 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           {tab === 'ops' && <LiveOpsTab key={refreshKey} can={can} campusId={defaultCampusId || user?.campusIds?.[0]} notify={notify} fail={fail} />}
           {tab === 'migration' && <LiveMigrationTab key={refreshKey} campusId={defaultCampusId || user?.campusIds?.[0]} notify={notify} fail={fail} />}
           {tab === 'campus' && <LiveCampusModulesTab key={refreshKey} can={can} campusId={defaultCampusId || user?.campusIds?.[0]} notify={notify} fail={fail} />}
+          {tab === 'trust' && <LiveTrustCommandTab key={refreshKey} can={can} campusId={defaultCampusId || user?.campusIds?.[0]} notify={notify} fail={fail} />}
+          {tab === 'dpdp' && <LiveDpdpTab key={refreshKey} can={can} notify={notify} fail={fail} />}
         </main>
       </div>
 
