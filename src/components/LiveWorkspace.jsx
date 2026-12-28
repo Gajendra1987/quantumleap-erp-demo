@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import {
   LogOut, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, Download,
   BookOpen, Settings, Users, IndianRupee, FileSpreadsheet, Baby, Lock, Unlock, Sparkles, Undo2, Send,
-  Wallet, Activity, ShieldAlert, UploadCloud, Building2, Landmark, Shield
+  Wallet, Activity, ShieldAlert, UploadCloud, Building2, Landmark, Shield, Globe
 } from 'lucide-react'
 import { authApi, attendanceApi, apiDownloadFile } from '../api/client'
 import { setupApi } from '../api/setupApi'
@@ -10,6 +10,8 @@ import { crmApi } from '../api/crmApi'
 import { feesApi } from '../api/feesApi'
 import { portalApi } from '../api/portalApi'
 import { academicsApi } from '../api/academicsApi'
+import { i18nPushApi } from '../api/i18nPushApi'
+import { LANGUAGES, t } from '../i18n/translations'
 import { LivePayrollTab, LiveKpiLoopsTab, LiveOpsTab, LiveMigrationTab, LiveCampusModulesTab } from './LivePhase2Tabs'
 import { LiveTrustCommandTab, LiveDpdpTab } from './LivePhase3Tabs'
 
@@ -44,6 +46,9 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
   ]
 
   const [tab, setTab] = useState(navItems[0]?.id || 'academics')
+  const [lang, setLang] = useState(() => {
+    try { return localStorage.getItem('ql_lang') || 'en' } catch { return 'en' }
+  })
   const [refreshKey, setRefreshKey] = useState(0)
   const [defaultCampusId, setDefaultCampusId] = useState(user?.campusIds?.[0] || '')
   const [toast, setToast] = useState(null)
@@ -147,6 +152,15 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
   }, [sectionId, subjectId, termId, fail])
 
   useEffect(() => {
+    i18nPushApi.getPreference().then((r) => {
+      if (r?.langCode) {
+        setLang(r.langCode)
+        try { localStorage.setItem('ql_lang', r.langCode) } catch {}
+      }
+    }).catch(() => {})
+  }, [])
+
+  useEffect(() => {
     if (!defaultCampusId && can('SETUP_READ')) {
       setupApi.listCampuses().then((list) => { if (list?.[0]?.id) setDefaultCampusId(list[0].id) }).catch(() => {})
     }
@@ -204,13 +218,29 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           <div>
             <p className="text-sm font-bold leading-tight">{brand?.schoolName || 'QuantumLeap Live'}</p>
             <p className="text-[11px] text-emerald-300 font-semibold flex items-center gap-1">
-              <ShieldCheck className="h-3 w-3" /> LIVE API MODE · PostgreSQL 16 + RLS · Role: {role}
+              <ShieldCheck className="h-3 w-3" /> {t(lang, 'liveBadge')} · Role: {role}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 text-xs">
-          <button onClick={() => { setRefreshKey((k) => k + 1); loadTab(tab) }} className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 hover:bg-slate-700"><RefreshCw className="h-3.5 w-3.5" /> Refresh</button>
-          <button onClick={handleLogout} className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-3 py-1.5 font-semibold hover:bg-rose-800"><LogOut className="h-3.5 w-3.5" /> Sign Out</button>
+          <label className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2 py-1.5">
+            <Globe className="h-3.5 w-3.5 text-indigo-300" />
+            <select
+              aria-label="Language"
+              value={lang}
+              onChange={async (e) => {
+                const next = e.target.value
+                setLang(next)
+                try { localStorage.setItem('ql_lang', next) } catch {}
+                try { await i18nPushApi.setPreference(next); notify(`${t(next, 'languageSaved')} (${next.toUpperCase()})`) } catch (err) { fail(err) }
+              }}
+              className="bg-transparent text-xs font-semibold text-white outline-none cursor-pointer"
+            >
+              {LANGUAGES.map((l) => <option key={l.code} value={l.code} className="text-slate-900">{l.label}</option>)}
+            </select>
+          </label>
+          <button onClick={() => { setRefreshKey((k) => k + 1); loadTab(tab) }} className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 hover:bg-slate-700"><RefreshCw className="h-3.5 w-3.5" /> {t(lang, 'refresh')}</button>
+          <button onClick={handleLogout} className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-3 py-1.5 font-semibold hover:bg-rose-800"><LogOut className="h-3.5 w-3.5" /> {t(lang, 'signOut')}</button>
         </div>
       </header>
 
@@ -218,7 +248,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
         <nav className="md:w-60 bg-white border-b md:border-b-0 md:border-r border-slate-200 p-3 flex md:flex-col gap-1 overflow-x-auto">
           {navItems.map(({ id, label, icon: Icon }) => (
             <button key={id} onClick={() => setTab(id)} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold whitespace-nowrap transition ${tab === id ? 'bg-indigo-700 text-white' : 'text-slate-700 hover:bg-slate-100'}`}>
-              <Icon className="h-4 w-4 shrink-0" /> {label}
+              <Icon className="h-4 w-4 shrink-0" /> {t(lang, `nav_${id}`) !== `nav_${id}` ? t(lang, `nav_${id}`) : label}
             </button>
           ))}
         </nav>

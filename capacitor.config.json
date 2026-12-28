@@ -1,0 +1,19 @@
+{
+  "appId": "in.quantumleap.erp",
+  "appName": "QuantumLeap School OS",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "https"
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    },
+    "SplashScreen": {
+      "launchShowDuration": 1500,
+      "backgroundColor": "#3730A3"
+    }
+  }
+}

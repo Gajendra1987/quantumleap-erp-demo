@@ -1,0 +1,19 @@
+{
+  "name": "QuantumLeap School OS",
+  "short_name": "QuantumLeap",
+  "description": "Zero-Training Indian K-12 School ERP — Attendance, Fees, Academics, Transport & Parent Portal",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#3730A3",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
