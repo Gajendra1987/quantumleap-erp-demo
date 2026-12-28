@@ -6,6 +6,7 @@ import { opsApi } from '../api/opsApi'
 import { migrationApi } from '../api/migrationApi'
 import { campusModulesApi } from '../api/campusModulesApi'
 import { setupApi } from '../api/setupApi'
+import { useMutationAction } from '../hooks/useMutationAction'
 
 const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
@@ -15,6 +16,7 @@ export function LivePayrollTab({ can, notify, fail }) {
   const [selectedRun, setSelectedRun] = useState(null)
   const [fyCode, setFyCode] = useState('2026-27')
   const [monthYear, setMonthYear] = useState('2026-12')
+  const { run: runMut, isBusy } = useMutationAction()
 
   const refresh = useCallback(async () => {
     try {
@@ -45,7 +47,7 @@ export function LivePayrollTab({ can, notify, fail }) {
           <div className="flex flex-wrap gap-2">
             <input value={fyCode} onChange={(e) => setFyCode(e.target.value)} className="w-24 rounded border border-slate-300 px-2 py-1" placeholder="FY" />
             <input value={monthYear} onChange={(e) => setMonthYear(e.target.value)} className="w-24 rounded border border-slate-300 px-2 py-1" placeholder="YYYY-MM" />
-            <button onClick={async () => { try { const r = await sprint9Api.createPayrollRun(fyCode, monthYear); notify(`Created payroll run ${r.monthYear} (${r.staffCount} staff)`); await refresh(); openRun(r) } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Run Payroll</button>
+            <button disabled={isBusy('payroll-run')} onClick={() => runMut('payroll-run', async () => { try { const r = await sprint9Api.createPayrollRun(fyCode, monthYear); notify(`Created payroll run ${r.monthYear} (${r.staffCount} staff)`); await refresh(); openRun(r) } catch (e) { fail(e) } })} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold disabled:opacity-50">{isBusy('payroll-run') ? 'Running…' : 'Run Payroll'}</button>
           </div>
         )}
       </div>
@@ -68,7 +70,7 @@ export function LivePayrollTab({ can, notify, fail }) {
                 <h3 className="font-bold">{selectedRun.monthYear} ({selectedRun.status}) · Net {fmtINR(selectedRun.netTotalPaise)}</h3>
                 <div className="flex flex-wrap gap-1.5">
                   {can('PAYROLL_WRITE') && selectedRun.status === 'DRAFT' && (
-                    <button onClick={async () => { try { await sprint9Api.lockPayrollRun(selectedRun.id); notify('Payroll run locked!'); refresh() } catch (e) { fail(e) } }} className="rounded bg-amber-600 text-white px-2.5 py-1 font-bold inline-flex items-center gap-1"><Lock className="h-3 w-3" /> Lock</button>
+                    <button disabled={isBusy(`payroll-lock-${selectedRun.id}`)} onClick={() => runMut(`payroll-lock-${selectedRun.id}`, async () => { try { await sprint9Api.lockPayrollRun(selectedRun.id); notify('Payroll run locked!'); refresh() } catch (e) { fail(e) } })} className="rounded bg-amber-600 text-white px-2.5 py-1 font-bold inline-flex items-center gap-1 disabled:opacity-50"><Lock className="h-3 w-3" /> {isBusy(`payroll-lock-${selectedRun.id}`) ? 'Locking…' : 'Lock'}</button>
                   )}
                   <button onClick={() => apiDownloadFile(sprint9Api.getNeftAdviceUrl(selectedRun.id), `neft-${selectedRun.monthYear}.csv`).then(() => notify('Downloaded NEFT Advice CSV!')).catch(fail)} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1"><Download className="h-3 w-3" /> NEFT CSV</button>
                   <button onClick={() => apiDownloadFile(sprint9Api.getForm24QUrl(selectedRun.id), `form-24q-${selectedRun.monthYear}.csv`).then(() => notify('Downloaded Form 24Q TDS CSV!')).catch(fail)} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1"><Download className="h-3 w-3" /> Form 24Q</button>
@@ -363,6 +365,7 @@ export function LiveCampusModulesTab({ can, campusId, notify, fail }) {
   const [skus, setSkus] = useState([])
   const [poForm, setPoForm] = useState({ vendorId: '', skuId: '', qty: 10, unitCostRupees: 250 })
   const [rfid, setRfid] = useState({ deviceCode: '', label: '', deviceType: 'RFID_GATE' })
+  const { run: runMut, isBusy } = useMutationAction()
 
   const load = useCallback(async () => {
     try {
@@ -455,13 +458,13 @@ export function LiveCampusModulesTab({ can, campusId, notify, fail }) {
                 <span className="text-slate-500">₹</span>
                 <input type="number" min="1" value={poForm.unitCostRupees} onChange={(e) => setPoForm({ ...poForm, unitCostRupees: Number(e.target.value) })} className="w-16 outline-none tabular-nums" />
               </label>
-              <button onClick={async () => { try { const r = await campusModulesApi.createPo({ campusId, vendorId: poForm.vendorId, items: [{ skuId: poForm.skuId, orderedQty: Number(poForm.qty || 1), unitCostPaise: Math.round(Number(poForm.unitCostRupees || 0) * 100) }] }); notify(`Created PO ${r.poNo} (${fmtINR(r.totalPaise)})!`); load() } catch (e) { fail(e) } }} className="rounded bg-slate-900 text-white px-3 py-1 font-bold">Create PO</button>
+              <button disabled={isBusy('create-po')} onClick={() => runMut('create-po', async () => { try { const r = await campusModulesApi.createPo({ campusId, vendorId: poForm.vendorId, items: [{ skuId: poForm.skuId, orderedQty: Number(poForm.qty || 1), unitCostPaise: Math.round(Number(poForm.unitCostRupees || 0) * 100) }] }); notify(`Created PO ${r.poNo} (${fmtINR(r.totalPaise)})!`); load() } catch (e) { fail(e) } })} className="rounded bg-slate-900 text-white px-3 py-1 font-bold disabled:opacity-50">{isBusy('create-po') ? 'Creating…' : 'Create PO'}</button>
             </div>
           )}
           {(data.purchaseOrders || []).map((p) => (
             <div key={p.id} className="border-b py-1.5 flex justify-between items-center">
               <span><strong>{p.poNo}</strong> · {p.vendorName} · {fmtINR(p.totalPaise)} ({p.status})</span>
-              {p.status === 'DRAFT' && <button onClick={async () => { try { await campusModulesApi.approvePo(p.id); notify(`Approved ${p.poNo}`); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2 py-0.5 font-bold">Approve</button>}
+              {p.status === 'DRAFT' && <button disabled={isBusy(`approve-po-${p.id}`)} onClick={() => runMut(`approve-po-${p.id}`, async () => { try { await campusModulesApi.approvePo(p.id); notify(`Approved ${p.poNo}`); load() } catch (e) { fail(e) } })} className="rounded bg-emerald-700 text-white px-2 py-0.5 font-bold disabled:opacity-50">{isBusy(`approve-po-${p.id}`) ? '…' : 'Approve'}</button>}
             </div>
           ))}
         </div>

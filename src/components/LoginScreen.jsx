@@ -46,6 +46,7 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
   }, [tab, parentStep, secondsLeft])
 
   useEffect(() => {
+    if (!IS_DEMO_MODE || !onBackToSandbox) return undefined
     const onKey = (e) => {
       if (e.key === 'Escape') onBackToSandbox()
     }
@@ -87,6 +88,7 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
 
   const handleMfaVerify = async (e) => {
     e.preventDefault()
+    if (authBusy) return
     if (mfaCode.trim().length !== 6) {
       setMfaErr('Enter the 6-digit authenticator code' + (IS_DEMO_MODE ? ' (demo: 482910).' : '.'))
       return
@@ -135,7 +137,7 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
 
   const handleVerifyOtp = async (e) => {
     e.preventDefault()
-    if (attemptsLeft <= 0) return
+    if (authBusy || attemptsLeft <= 0) return
     if (IS_DEMO_MODE) {
       if (otp.trim() === DEMO_OTP) {
         onLogin('parent', `Signed in via Parent ${otpSentVia} OTP preview (+91 ${cleanDigits.slice(0, 2)}•••••${cleanDigits.slice(-3)})`)
@@ -341,23 +343,27 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
                     {authBusy ? 'Signing in…' : IS_DEMO_MODE ? <>Continue to 2FA Verification <ArrowRight className="h-4 w-4" /></> : <>Sign In <ArrowRight className="h-4 w-4" /></>}
                   </button>
 
-                  <div className="relative py-1">
-                    <div className="border-t border-slate-200" />
-                    <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">or single sign-on</span>
-                  </div>
+                  {IS_DEMO_MODE && (
+                    <>
+                      <div className="relative py-1">
+                        <div className="border-t border-slate-200" />
+                        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">or single sign-on</span>
+                      </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {['Google Workspace', 'Microsoft Entra SSO'].map((provider) => (
-                      <button
-                        key={provider}
-                        type="button"
-                        onClick={() => onLogin(matchedStaff.personaId, `Signed in via ${provider} preview (${matchedStaff.email})`)}
-                        className="rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-                      >
-                        {provider}
-                      </button>
-                    ))}
-                  </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {['Google Workspace', 'Microsoft Entra SSO'].map((provider) => (
+                          <button
+                            key={provider}
+                            type="button"
+                            onClick={() => onLogin(matchedStaff.personaId, `Signed in via ${provider} preview (${matchedStaff.email})`)}
+                            className="rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+                          >
+                            {provider}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </form>
               )}
 
@@ -409,9 +415,10 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
                     </button>
                     <button
                       type="submit"
-                      className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-700 py-3 text-sm font-bold text-white hover:bg-indigo-800 cursor-pointer"
+                      disabled={authBusy}
+                      className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-700 py-3 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-50 cursor-pointer"
                     >
-                      <CheckCircle2 className="h-4 w-4" /> Verify &amp; Enter Portal
+                      <CheckCircle2 className="h-4 w-4" /> {authBusy ? 'Verifying…' : 'Verify & Enter Portal'}
                     </button>
                   </div>
                 </form>
@@ -527,10 +534,10 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
                     </button>
                     <button
                       type="submit"
-                      disabled={attemptsLeft <= 0}
+                      disabled={authBusy || attemptsLeft <= 0}
                       className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-700 py-3 text-sm font-bold text-white hover:bg-indigo-800 disabled:opacity-40 cursor-pointer"
                     >
-                      <CheckCircle2 className="h-4 w-4" /> Verify &amp; Open Parent Portal
+                      <CheckCircle2 className="h-4 w-4" /> {authBusy ? 'Verifying…' : 'Verify & Open Parent Portal'}
                     </button>
                   </div>
                 </form>

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { CheckCircle2, ShieldAlert, TrendingUp, Send, AlertTriangle, Landmark, Download } from 'lucide-react'
 import { attendanceApi } from '../api/client'
 import { phase3Api } from '../api/phase3Api'
+import { useMutationAction } from '../hooks/useMutationAction'
 
 const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
@@ -10,6 +11,7 @@ export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
   const [capex, setCapex] = useState({ title: '', category: 'INFRASTRUCTURE', amountRupees: 50000, justification: '' })
   const [recipient, setRecipient] = useState('+919800099999')
   const [consent, setConsent] = useState(false)
+  const { run: runMut, isBusy } = useMutationAction()
 
   const load = useCallback(async () => {
     try { setCc(await phase3Api.getCommandCenter()) } catch (e) { fail(e) }
@@ -59,7 +61,7 @@ export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
               <div className="flex flex-wrap items-center gap-2">
                 <input value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-36 rounded border px-2 py-1" />
                 <label className="inline-flex items-center gap-1"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> Opt-in granted</label>
-                <button onClick={async () => { try { const r = await phase3Api.trigger7pmDigest(null, recipient, consent); notify(r.duplicate ? 'Digest already queued today.' : `Digest ${r.outboxStatus}!`); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold inline-flex items-center gap-1"><Send className="h-3 w-3" /> Queue Digest</button>
+                <button disabled={isBusy('digest')} onClick={() => runMut('digest', async () => { try { const r = await phase3Api.trigger7pmDigest(null, recipient, consent); notify(r.duplicate ? 'Digest already queued today.' : `Digest ${r.outboxStatus}!`); load() } catch (e) { fail(e) } })} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold inline-flex items-center gap-1 disabled:opacity-50"><Send className="h-3 w-3" /> {isBusy('digest') ? 'Queuing…' : 'Queue Digest'}</button>
               </div>
             </div>
             {(cc.recentDigests || []).map((d) => <div key={d.id} className="border-b py-1 flex justify-between"><span><strong>{d.digestDate}</strong> · {d.recipient}</span><span>Collected {fmtINR(d.collectedTodayPaise)} · Open Capex {d.openCapexCount}</span></div>)}
@@ -75,14 +77,14 @@ export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
                   <input type="number" min="1" value={capex.amountRupees} onChange={(e) => setCapex({ ...capex, amountRupees: Number(e.target.value) })} className="w-24 outline-none tabular-nums" placeholder="Amount (₹)" />
                 </label>
                 <input value={capex.justification} onChange={(e) => setCapex({ ...capex, justification: e.target.value })} placeholder="Justification" className="rounded border px-2 py-1 flex-1 min-w-[140px]" />
-                <button onClick={async () => { try { await phase3Api.createCapex({ title: capex.title, category: capex.category, amountPaise: Math.round(Number(capex.amountRupees || 0) * 100), justification: capex.justification, campusId }); notify('Capex submitted!'); setCapex({ ...capex, title: '', justification: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-slate-900 text-white px-3 py-1 font-bold">Request</button>
+                <button disabled={isBusy('capex-create')} onClick={() => runMut('capex-create', async () => { try { await phase3Api.createCapex({ title: capex.title, category: capex.category, amountPaise: Math.round(Number(capex.amountRupees || 0) * 100), justification: capex.justification, campusId }); notify('Capex submitted!'); setCapex({ ...capex, title: '', justification: '' }); load() } catch (e) { fail(e) } })} className="rounded bg-slate-900 text-white px-3 py-1 font-bold disabled:opacity-50">{isBusy('capex-create') ? 'Submitting…' : 'Request'}</button>
               </div>
             )}
             {(cc.capexRequests || []).map((cr) => (
               <div key={cr.id} className="border-b py-1.5 flex justify-between items-center gap-2">
                 <span><strong>{cr.requestCode}</strong> · {cr.title} ({cr.campusCode}) · {fmtINR(cr.amountPaise)} · <strong>{cr.status}</strong></span>
                 {can('CAPEX_APPROVE') && (cr.status === 'PENDING' || cr.status === 'FIRST_APPROVED') && (
-                  <button onClick={async () => { try { const r = await phase3Api.approveCapex(cr.id); notify(`Capex → ${r.status}`); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> Approve</button>
+                  <button disabled={isBusy(`capex-approve-${cr.id}`)} onClick={() => runMut(`capex-approve-${cr.id}`, async () => { try { const r = await phase3Api.approveCapex(cr.id); notify(`Capex → ${r.status}`); load() } catch (e) { fail(e) } })} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold inline-flex items-center gap-1 disabled:opacity-50"><CheckCircle2 className="h-3 w-3" /> {isBusy(`capex-approve-${cr.id}`) ? '…' : 'Approve'}</button>
                 )}
               </div>
             ))}

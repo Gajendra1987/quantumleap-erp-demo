@@ -3,7 +3,7 @@
  * When VITE_DEMO_MODE === 'false', real JWT + HttpOnly refresh cookie + REST endpoints are used.
  * When VITE_DEMO_MODE is unset or 'true' (GitHub Pages sales sandbox), local mock state runs cleanly.
  */
-export const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE !== 'false'
+export const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true'
 export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
 let accessToken = null
@@ -16,8 +16,8 @@ export function getAccessToken() {
   return accessToken
 }
 
-export async function apiRequest(path, { method = 'GET', body, retryOn401 = true } = {}) {
-  const headers = { 'Content-Type': 'application/json' }
+export async function apiRequest(path, { method = 'GET', body, headers: extraHeaders, retryOn401 = true } = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(extraHeaders || {}) }
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
 
   const res = await fetch(`${API_BASE}${path}`, {

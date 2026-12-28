@@ -385,7 +385,16 @@ export default function App() {
     notify(`Signed in as ${p.label} — ${p.desc}`)
   }
 
-  if (!IS_DEMO_MODE && liveUser && !showLogin) {
+  if (!IS_DEMO_MODE) {
+    if (!liveUser || showLogin) {
+      return (
+        <LoginScreen
+          brand={brand}
+          onLogin={handleLoginSuccess}
+          onBackToSandbox={null}
+        />
+      )
+    }
     return (
       <LiveWorkspace
         user={liveUser}

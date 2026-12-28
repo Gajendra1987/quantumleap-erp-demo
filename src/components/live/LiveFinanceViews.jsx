@@ -8,6 +8,7 @@ import { feesApi } from '../../api/feesApi'
 import { setupApi } from '../../api/setupApi'
 import { enterpriseAiApi } from '../../api/enterpriseAiApi'
 import { opsApi } from '../../api/opsApi'
+import { useMutationAction, newIdempotencyKey } from '../../hooks/useMutationAction'
 
 const fmtINR = (paise) => `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
@@ -32,6 +33,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
   const [storeQty, setStoreQty] = useState(1)
   const [emiQuote, setEmiQuote] = useState(null)
   const [emiTenure, setEmiTenure] = useState(6)
+  const { run: runMut, isBusy } = useMutationAction()
 
   const load = useCallback(async () => {
     try {
@@ -91,40 +93,46 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
     if (!selected) return
     const paise = Math.round(Number(payAmt || 0) * 100)
     if (paise <= 0) return fail(new Error('Enter an amount greater than ₹0'))
-    try {
-      const res = await feesApi.collectExemptFee({
-        studentId: selected.id, amountPaise: paise,
-        paymentMode: payMode, refNo: payRef || undefined,
-        receiptDate: new Date().toISOString().slice(0, 10),
-      })
-      notify(`Posted receipt ${res.receiptNo || ''} (${fmtINR(paise)} via ${payMode})!`)
-      setPayRef('')
-      load()
-      feesApi.getStudentLedger(selected.id).then(setLedger).catch(() => {})
-    } catch (err) { fail(err) }
+    await runMut('collect', async () => {
+      try {
+        const res = await feesApi.collectExemptFee({
+          studentId: selected.id, amountPaise: paise,
+          paymentMode: payMode, refNo: payRef || undefined,
+          receiptDate: new Date().toISOString().slice(0, 10),
+        }, newIdempotencyKey())
+        notify(`Posted receipt ${res.receiptNo || ''} (${fmtINR(paise)} via ${payMode})!`)
+        setPayRef('')
+        load()
+        feesApi.getStudentLedger(selected.id).then(setLedger).catch(() => {})
+      } catch (err) { fail(err) }
+    })
   }
 
   const handleStoreSale = async () => {
     if (!selected || !storeSkuId) return
-    try {
-      const res = await feesApi.collectStoreCart({
-        studentId: selected.id, paymentMode: payMode,
-        receiptDate: new Date().toISOString().slice(0, 10),
-        items: [{ skuId: storeSkuId, qty: Number(storeQty || 1) }],
-      })
-      notify(`Store GST Invoice posted (${res.receiptNo || ''})!`)
-      load()
-    } catch (err) { fail(err) }
+    await runMut('store-sale', async () => {
+      try {
+        const res = await feesApi.collectStoreCart({
+          studentId: selected.id, paymentMode: payMode,
+          receiptDate: new Date().toISOString().slice(0, 10),
+          items: [{ skuId: storeSkuId, qty: Number(storeQty || 1) }],
+        }, newIdempotencyKey())
+        notify(`Store GST Invoice posted (${res.receiptNo || ''})!`)
+        load()
+      } catch (err) { fail(err) }
+    })
   }
 
   const handleRequestWaiver = async () => {
     if (!selected || !waiverReason.trim()) return fail(new Error('Provide a waiver justification'))
-    try {
-      await feesApi.requestWaiver(selected.id, Math.round(Number(waiverAmt || 0) * 100), waiverReason.trim())
-      notify('Waiver request submitted for Maker-Checker approval!')
-      setWaiverReason('')
-      load()
-    } catch (err) { fail(err) }
+    await runMut('waiver-req', async () => {
+      try {
+        await feesApi.requestWaiver(selected.id, Math.round(Number(waiverAmt || 0) * 100), waiverReason.trim())
+        notify('Waiver request submitted for Maker-Checker approval!')
+        setWaiverReason('')
+        load()
+      } catch (err) { fail(err) }
+    })
   }
 
   return (
@@ -197,7 +205,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                         <option>UPI</option><option>CASH</option><option>NEFT</option><option>CHEQUE</option><option>CARD</option>
                       </select>
                       <input disabled={!!selected.rteQuota} value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="UTR / Cheque No" className="rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-100" />
-                      <button type="submit" disabled={!!selected.rteQuota} className="rounded-lg bg-indigo-700 text-white font-bold px-4 py-2 hover:bg-indigo-800 disabled:bg-slate-300 disabled:cursor-not-allowed">Collect Exempt Fee</button>
+                      <button type="submit" disabled={!!selected.rteQuota || isBusy('collect')} className="rounded-lg bg-indigo-700 text-white font-bold px-4 py-2 hover:bg-indigo-800 disabled:bg-slate-300 disabled:cursor-not-allowed">{isBusy('collect') ? 'Posting…' : 'Collect Exempt Fee'}</button>
                     </form>
                   )}
                 </div>
@@ -211,7 +219,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                           {storeSkus.map((k) => <option key={k.id} value={k.id}>{k.name} · {fmtINR(k.unitPricePaise)} ({k.gstPct}% GST)</option>)}
                         </select>
                         <input type="number" min="1" value={storeQty} onChange={(e) => setStoreQty(e.target.value)} className="w-16 rounded-lg border border-slate-300 px-2 py-1.5" />
-                        <button type="button" onClick={handleStoreSale} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-bold hover:bg-slate-800">Sell</button>
+                        <button type="button" disabled={isBusy('store-sale')} onClick={handleStoreSale} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-bold hover:bg-slate-800 disabled:opacity-50">{isBusy('store-sale') ? 'Posting…' : 'Sell'}</button>
                       </div>
                     </div>
 
@@ -220,7 +228,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                       <div className="flex flex-wrap gap-2">
                         <input type="number" min="1" value={waiverAmt} onChange={(e) => setWaiverAmt(e.target.value)} placeholder="₹" className="w-24 rounded-lg border border-slate-300 px-2 py-1.5" />
                         <input value={waiverReason} onChange={(e) => setWaiverReason(e.target.value)} placeholder="Justification..." className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 min-w-[120px]" />
-                        <button type="button" onClick={handleRequestWaiver} className="rounded-lg border border-amber-300 bg-amber-50 text-amber-900 px-3 py-1.5 font-bold hover:bg-amber-100">Submit</button>
+                        <button type="button" disabled={isBusy('waiver-req')} onClick={handleRequestWaiver} className="rounded-lg border border-amber-300 bg-amber-50 text-amber-900 px-3 py-1.5 font-bold hover:bg-amber-100 disabled:opacity-50">{isBusy('waiver-req') ? 'Sending…' : 'Submit'}</button>
                       </div>
                     </div>
                   </div>
@@ -290,8 +298,8 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                 <div><strong>{w.waiverNo} · {w.studentName}</strong> ({fmtINR(w.amountPaise)})<p className="text-[11px] text-slate-500">{w.reason} · <strong>{w.status}</strong></p></div>
                 {can('WAIVER_DECIDE') && w.status === 'PENDING' && (
                   <div className="flex gap-1.5">
-                    <button onClick={async () => { try { await feesApi.decideWaiver(w.id, true, 'Approved live'); notify(`Approved ${w.waiverNo}`); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold">Approve</button>
-                    <button onClick={async () => { try { await feesApi.decideWaiver(w.id, false, 'Rejected live'); notify(`Rejected ${w.waiverNo}`); load() } catch (e) { fail(e) } }} className="rounded border border-slate-300 px-2.5 py-1 font-semibold">Reject</button>
+                    <button disabled={isBusy(`waiver-${w.id}`)} onClick={() => runMut(`waiver-${w.id}`, async () => { try { await feesApi.decideWaiver(w.id, true, 'Approved live'); notify(`Approved ${w.waiverNo}`); load() } catch (e) { fail(e) } })} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold disabled:opacity-50">Approve</button>
+                    <button disabled={isBusy(`waiver-${w.id}`)} onClick={() => runMut(`waiver-${w.id}`, async () => { try { await feesApi.decideWaiver(w.id, false, 'Rejected live'); notify(`Rejected ${w.waiverNo}`); load() } catch (e) { fail(e) } })} className="rounded border border-slate-300 px-2.5 py-1 font-semibold disabled:opacity-50">Reject</button>
                   </div>
                 )}
               </div>
@@ -410,14 +418,14 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
             <input value={revReason} onChange={(e) => setRevReason(e.target.value)} placeholder="Audit reason (mandatory)" className="w-full rounded-lg border px-3 py-2" />
             <div className="flex justify-end gap-2">
               <button onClick={() => setRevModal(null)} className="rounded border px-3 py-1.5">Close</button>
-              <button onClick={async () => {
+              <button disabled={!revReason.trim() || isBusy('reversal')} onClick={() => runMut('reversal', async () => {
                 try {
-                  if (revModal.type === 'cancel') await feesApi.cancelReceipt(revModal.receiptNo, revReason || 'Counter correction')
-                  else await feesApi.bounceCheque(revModal.receiptNo, revReason || 'Insufficient funds', 50000)
+                  if (revModal.type === 'cancel') await feesApi.cancelReceipt(revModal.receiptNo, revReason.trim(), newIdempotencyKey())
+                  else await feesApi.bounceCheque(revModal.receiptNo, revReason.trim(), 50000, newIdempotencyKey())
                   notify(`${revModal.type === 'cancel' ? 'Cancelled' : 'Bounced'} ${revModal.receiptNo} — reversal entry posted!`)
                   setRevModal(null); load()
                 } catch (e) { fail(e) }
-              }} className="rounded bg-rose-700 text-white px-3 py-1.5 font-bold">Confirm</button>
+              })} className="rounded bg-rose-700 text-white px-3 py-1.5 font-bold disabled:opacity-50 disabled:cursor-not-allowed">{isBusy('reversal') ? 'Processing…' : 'Confirm'}</button>
             </div>
           </div>
         </div>

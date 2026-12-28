@@ -28,6 +28,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Build static bundle
+        env:
+          VITE_DEMO_MODE: "true"
         run: npm run build
       - name: Add SPA fallback (404.html)
         run: cp dist/index.html dist/404.html
