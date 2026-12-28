@@ -566,7 +566,7 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
                   </div>
                 </>
               )}
-              {!IS_DEMO_MODE && devOtpHint && (
+              {import.meta.env.DEV && !IS_DEMO_MODE && devOtpHint && (
                 <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-[11px] font-semibold text-amber-900">
                   Local Dev OTP Preview: <strong className="font-mono">{devOtpHint}</strong>
                 </p>

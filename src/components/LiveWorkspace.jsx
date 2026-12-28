@@ -5,6 +5,8 @@ import {
 } from 'lucide-react'
 import SidebarNav, { NAV_TREE, ROLE_MODULES, getAllowedTabs } from './SidebarNav'
 import { authApi, attendanceApi, apiDownloadFile } from '../api/client'
+import { clearAllQueuedRollCalls } from '../api/offlineQueue'
+import ErrorBoundary from './ErrorBoundary'
 import { setupApi } from '../api/setupApi'
 import { academicsApi } from '../api/academicsApi'
 import { sprint9Api } from '../api/sprint9Api'
@@ -230,7 +232,26 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
   }
 
   const handleLogout = async () => {
-    try { await authApi.logout() } finally { onLogout() }
+    try {
+      await authApi.logout()
+    } finally {
+      try { localStorage.removeItem('ql_live_offline_att') } catch {}
+      try { await clearAllQueuedRollCalls() } catch {}
+      onLogout()
+    }
+  }
+
+  const openSafeDownloadUrl = (rawUrl) => {
+    try {
+      const parsed = new URL(rawUrl, window.location.origin)
+      const isTrustedLocal = parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+      if (parsed.protocol !== 'https:' && !isTrustedLocal && parsed.origin !== window.location.origin) {
+        throw new Error('Blocked unsafe download URL protocol.')
+      }
+      window.open(parsed.toString(), '_blank', 'noopener,noreferrer')
+    } catch (e) {
+      fail(e)
+    }
   }
 
   return (
@@ -328,6 +349,8 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
             </div>
           )}
 
+          <ErrorBoundary resetKey={`${activeModule}:${activeTab}`}>
+
           {/* TRUSTEE: Command Center */}
           {activeModule === 'trustee' && (activeTab === 'overview' || activeTab === 'governance') && (
             <LiveTrustCommandTab key={refreshKey} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
@@ -394,7 +417,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
                   {hpcDocs.length > 0 && (
                     <div className="rounded-xl border bg-white p-4 space-y-1.5">
                       <p className="font-bold">Pre-Rendered Immutable HPC PDFs ({hpcDocs.length})</p>
-                      {hpcDocs.map((d) => <div key={d.id} className="flex justify-between border-b py-1"><span>{d.studentName} (v{d.versionNo}, {d.board})</span><button onClick={async () => { try { const u = await academicsApi.getHpcDownloadUrl(d.id); window.open(u.downloadUrl, '_blank', 'noopener') } catch (e) { fail(e) } }} className="text-indigo-700 font-bold hover:underline">Signed PDF ↓</button></div>)}
+                      {hpcDocs.map((d) => <div key={d.id} className="flex justify-between border-b py-1"><span>{d.studentName} (v{d.versionNo}, {d.board})</span><button onClick={async () => { try { const u = await academicsApi.getHpcDownloadUrl(d.id); openSafeDownloadUrl(u.downloadUrl) } catch (e) { fail(e) } }} className="text-indigo-700 font-bold hover:underline">Signed PDF ↓</button></div>)}
                     </div>
                   )}
                 </div>
@@ -458,6 +481,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           {activeModule === 'enterprise' && activeTab === 'enterprise' && (
             <LiveEnterpriseView key={refreshKey} can={can} notify={notify} fail={fail} />
           )}
+          </ErrorBoundary>
         </main>
       </div>
 

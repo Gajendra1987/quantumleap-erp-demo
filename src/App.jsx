@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react'
 import {
   Search, RotateCcw, Sparkles, SlidersHorizontal, X, CheckCircle2, Calendar,
   MessageCircle, Palette, Menu, ChevronRight, LogOut
@@ -12,9 +12,10 @@ import Student360Drawer from './components/Student360Drawer'
 import HpcReportModal from './components/HpcReportModal'
 import WaOutboxDrawer, { filterWaByRole } from './components/WaOutboxDrawer'
 import BrandSettingsDrawer from './components/BrandSettingsDrawer'
-import LoginScreen from './components/LoginScreen'
-import LiveWorkspace from './components/LiveWorkspace'
+import ErrorBoundary from './components/ErrorBoundary'
 import { IS_DEMO_MODE } from './api/client'
+const LoginScreen = lazy(() => import('./components/LoginScreen'))
+const LiveWorkspace = lazy(() => import('./components/LiveWorkspace'))
 import PrincipalView from './components/PrincipalView'
 import TrusteeView from './components/TrusteeView'
 import FinanceView from './components/FinanceView'
@@ -388,29 +389,41 @@ export default function App() {
   if (!IS_DEMO_MODE) {
     if (!liveUser || showLogin) {
       return (
-        <LoginScreen
-          brand={brand}
-          onLogin={handleLoginSuccess}
-          onBackToSandbox={null}
-        />
+        <ErrorBoundary resetKey="login">
+          <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-xs text-slate-500">Loading QuantumLeap…</div>}>
+            <LoginScreen
+              brand={brand}
+              onLogin={handleLoginSuccess}
+              onBackToSandbox={null}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )
     }
     return (
-      <LiveWorkspace
-        user={liveUser}
-        brand={brand}
-        onLogout={() => { setLiveUser(null); setShowLogin(true) }}
-      />
+      <ErrorBoundary resetKey="live">
+        <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-xs text-slate-500">Loading Workspace…</div>}>
+          <LiveWorkspace
+            user={liveUser}
+            brand={brand}
+            onLogout={() => { setLiveUser(null); setShowLogin(true) }}
+          />
+        </Suspense>
+      </ErrorBoundary>
     )
   }
 
   if (showLogin) {
     return (
-      <LoginScreen
-        brand={brand}
-        onLogin={handleLoginSuccess}
-        onBackToSandbox={() => setShowLogin(false)}
-      />
+      <ErrorBoundary resetKey="demo-login">
+        <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-xs text-slate-500">Loading QuantumLeap…</div>}>
+          <LoginScreen
+            brand={brand}
+            onLogin={handleLoginSuccess}
+            onBackToSandbox={() => setShowLogin(false)}
+          />
+        </Suspense>
+      </ErrorBoundary>
     )
   }
 

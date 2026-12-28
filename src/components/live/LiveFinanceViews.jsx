@@ -65,9 +65,12 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
   useEffect(() => { load() }, [activeTab])
 
   useEffect(() => {
-    if (selectedId && can('FINANCE_READ')) {
-      feesApi.getStudentLedger(selectedId).then(setLedger).catch(() => setLedger(null))
-    }
+    if (!selectedId || !can('FINANCE_READ')) return undefined
+    let cancelled = false
+    feesApi.getStudentLedger(selectedId)
+      .then((res) => { if (!cancelled) setLedger(res) })
+      .catch(() => { if (!cancelled) setLedger(null) })
+    return () => { cancelled = true }
   }, [selectedId, can])
 
   const students = ov.students || []

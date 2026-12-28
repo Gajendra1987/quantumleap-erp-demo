@@ -10,8 +10,8 @@
     <meta property="og:type" content="website" />
     <meta name="theme-color" content="#3730A3" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <!-- X-Content-Type-Options, X-Frame-Options, HSTS & frame-ancestors must be set as HTTP headers at CDN/edge in production -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';" />
+    <!-- Edge/CDN must send tighter per-env HTTP CSP headers in production (exact API origin in connect-src) -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https: http://localhost:8080 http://127.0.0.1:8080; object-src 'none'; base-uri 'self'; form-action 'self';" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

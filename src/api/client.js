@@ -7,6 +7,7 @@ export const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true'
 export const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
 let accessToken = null
+let inflightRefresh = null
 
 export function setAccessToken(token) {
   accessToken = token || null
@@ -16,13 +17,28 @@ export function getAccessToken() {
   return accessToken
 }
 
-export async function apiRequest(path, { method = 'GET', body, headers: extraHeaders, retryOn401 = true } = {}) {
+async function parseResponseSafe(res) {
+  const text = await res.text()
+  if (!text) return null
+  const ct = (res.headers.get('content-type') || '').toLowerCase()
+  if (ct.includes('json') || text.trim().startsWith('{') || text.trim().startsWith('[')) {
+    try {
+      return JSON.parse(text)
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+export async function apiRequest(path, { method = 'GET', body, headers: extraHeaders, signal, retryOn401 = true } = {}) {
   const headers = { 'Content-Type': 'application/json', ...(extraHeaders || {}) }
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
 
   const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers,
+    signal,
     credentials: 'include', // Sends HttpOnly SameSite=Strict refresh cookie
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
@@ -30,12 +46,11 @@ export async function apiRequest(path, { method = 'GET', body, headers: extraHea
   if (res.status === 401 && retryOn401 && path !== '/api/v1/auth/refresh' && path !== '/api/v1/auth/staff/login') {
     const refreshed = await tryRefreshSession()
     if (refreshed) {
-      return apiRequest(path, { method, body, retryOn401: false })
+      return apiRequest(path, { method, body, headers: extraHeaders, signal, retryOn401: false })
     }
   }
 
-  const text = await res.text()
-  const payload = text ? JSON.parse(text) : null
+  const payload = await parseResponseSafe(res)
   if (!res.ok) {
     const err = new Error(payload?.detail || payload?.title || `Request failed (${res.status})`)
     err.status = res.status
@@ -45,15 +60,17 @@ export async function apiRequest(path, { method = 'GET', body, headers: extraHea
   return payload
 }
 
-export async function apiDownloadFile(path, fallbackName = 'export.csv') {
+export async function apiDownloadFile(path, fallbackName = 'export.csv', retryOn401 = true) {
   const headers = {}
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
   const res = await fetch(`${API_BASE}${path}`, { method: 'GET', headers, credentials: 'include' })
+  if (res.status === 401 && retryOn401) {
+    const refreshed = await tryRefreshSession()
+    if (refreshed) return apiDownloadFile(path, fallbackName, false)
+  }
   if (!res.ok) {
-    const errText = await res.text()
-    let detail = `Download failed (${res.status})`
-    try { detail = JSON.parse(errText)?.detail || detail } catch {}
-    const err = new Error(detail)
+    const payload = await parseResponseSafe(res)
+    const err = new Error(payload?.detail || payload?.title || `Download failed (${res.status})`)
     err.status = res.status
     throw err
   }
@@ -65,21 +82,27 @@ export async function apiDownloadFile(path, fallbackName = 'export.csv') {
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
   return { size: blob.size, rows: res.headers.get('X-Export-Row-Count') }
 }
 
 export async function tryRefreshSession() {
-  try {
-    const data = await apiRequest('/api/v1/auth/refresh', { method: 'POST', retryOn401: false })
-    if (data?.accessToken) {
-      setAccessToken(data.accessToken)
-      return data
+  if (inflightRefresh) return inflightRefresh
+  inflightRefresh = (async () => {
+    try {
+      const data = await apiRequest('/api/v1/auth/refresh', { method: 'POST', retryOn401: false })
+      if (data?.accessToken) {
+        setAccessToken(data.accessToken)
+        return data
+      }
+    } catch {
+      setAccessToken(null)
+    } finally {
+      inflightRefresh = null
     }
-  } catch {
-    setAccessToken(null)
-  }
-  return null
+    return null
+  })()
+  return inflightRefresh
 }
 
 export const authApi = {

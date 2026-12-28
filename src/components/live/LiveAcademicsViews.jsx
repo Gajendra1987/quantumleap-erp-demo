@@ -4,6 +4,7 @@ import {
   Send, Sparkles, Undo2, Wifi, WifiOff, ClipboardList, Lock, Moon, CheckCircle2, Plus
 } from 'lucide-react'
 import { attendanceApi } from '../../api/client'
+import { saveQueuedRollCall, listQueuedRollCalls, clearQueuedRollCall } from '../../api/offlineQueue'
 import { setupApi } from '../../api/setupApi'
 import { portalApi } from '../../api/portalApi'
 import { academicsApi } from '../../api/academicsApi'
@@ -72,9 +73,11 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const [roster, setRoster] = useState([])
   const [attFilter, setAttFilter] = useState('All')
   const [offlineMode, setOfflineMode] = useState(false)
-  const [queuedCount, setQueuedCount] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('ql_live_offline_att') || '[]').length } catch { return 0 }
-  })
+  const [queuedCount, setQueuedCount] = useState(0)
+
+  useEffect(() => {
+    listQueuedRollCalls().then((items) => setQueuedCount(items.length)).catch(() => {})
+  }, [])
   const [subjects, setSubjects] = useState([])
   const [terms, setTerms] = useState([])
   const [termId, setTermId] = useState('')
@@ -175,11 +178,10 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
     const items = roster.map((s) => ({ studentId: s.id, status: s.status || 'P' }))
     if (offlineMode) {
       try {
-        const q = JSON.parse(localStorage.getItem('ql_live_offline_att') || '[]')
-        q.push({ sectionId, today, items })
-        localStorage.setItem('ql_live_offline_att', JSON.stringify(q))
-        setQueuedCount(q.length)
-        notify(`Saved offline (${q.length} batch waiting). Turn off Offline Sim to sync!`)
+        await saveQueuedRollCall(`${user?.tenantId || 'live'}:${sectionId}:${today}`, today, { sectionId, items })
+        const all = await listQueuedRollCalls()
+        setQueuedCount(all.length)
+        notify(`Saved offline in IndexedDB (${all.length} section batch waiting). Turn off Offline Sim to sync!`)
       } catch (e) { fail(e) }
       return
     }
@@ -202,7 +204,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
           <div className="xl:col-span-8 rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
               <div className="flex flex-wrap items-center gap-2.5">
-                <select value={sectionId} onChange={async (e) => { setSectionId(e.target.value); const r = await attendanceApi.getRoster(e.target.value); setRoster(r?.students || []) }} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900">
+                <select value={sectionId} onChange={async (e) => { const next = e.target.value; setSectionId(next); try { const r = await attendanceApi.getRoster(next); setRoster(r?.students || []) } catch (err) { fail(err) } }} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900">
                   {classes.map((c) => <option key={c.id} value={c.id}>{c.label} ({c.studentCount})</option>)}
                 </select>
                 {can('ATTENDANCE_WRITE') && (
@@ -224,11 +226,16 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                   setOfflineMode(next)
                   if (!next && queuedCount > 0) {
                     try {
-                      const q = JSON.parse(localStorage.getItem('ql_live_offline_att') || '[]')
-                      for (const batch of q) await attendanceApi.submitRollCall(batch.sectionId, batch.today, batch.items)
-                      localStorage.removeItem('ql_live_offline_att')
-                      setQueuedCount(0)
-                      notify(`Synced ${q.length} queued offline roll-call batch(es)!`)
+                      const queued = await listQueuedRollCalls()
+                      for (const batch of queued) {
+                        const sec = batch.items?.sectionId || sectionId
+                        const rows = batch.items?.items || batch.items || []
+                        await attendanceApi.submitRollCall(sec, batch.date, rows)
+                        await clearQueuedRollCall(batch.sectionKey)
+                      }
+                      const rem = await listQueuedRollCalls()
+                      setQueuedCount(rem.length)
+                      notify(`Synced ${queued.length} queued offline roll-call batch(es)!`)
                     } catch (e) { fail(e) }
                   }
                 }}
