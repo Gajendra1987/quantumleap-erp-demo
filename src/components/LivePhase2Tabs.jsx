@@ -455,26 +455,113 @@ export function LiveOpsTab({ activeTab = 'transport', can, campusId, notify, fai
 
 export function LiveMigrationTab({ campusId, notify, fail }) {
   const [batches, setBatches] = useState([])
+  const [checklist, setChecklist] = useState([])
+  const [entityType, setEntityType] = useState('STUDENTS')
   const [sourceSystem, setSourceSystem] = useState('ENTAB')
-  const [fileName, setFileName] = useState('sample-import.csv')
-  const [csvContent, setCsvContent] = useState('Admission Number,Student Name,Class,Division,Father Name,Father Mobile,Pending Fee,RTE\nMIG-9001,Riya Deshmukh,5,A,Amit Deshmukh,9820011122,12000,N')
+  const [fileName, setFileName] = useState('07_students_parents_and_siblings.csv')
+  const [csvContent, setCsvContent] = useState('AdmissionNo,StudentName,Grade,Section,GuardianName,GuardianPhone,RteQuota,PendingFee,ApaarId,PenNo\nMIG-9001,Riya Deshmukh,5,A,Amit Deshmukh,9820011122,N,12000,990000009001,PEN20269001')
   const [dryResult, setDryResult] = useState(null)
   const [blast, setBlast] = useState(true)
 
   const load = useCallback(async () => {
-    try { setBatches((await migrationApi.listBatches()) || []) } catch (e) { fail(e) }
+    try {
+      const [b, ch] = await Promise.all([
+        migrationApi.listBatches(),
+        migrationApi.getChecklist().catch(() => []),
+      ])
+      setBatches(b || [])
+      setChecklist(ch || [])
+    } catch (e) { fail(e) }
   }, [fail])
 
   useEffect(() => { load() }, [])
 
+  const isMaster = entityType !== 'STUDENTS'
+  const selectSheet = (item) => {
+    setEntityType(item.entityType)
+    setFileName(item.fileName)
+    setDryResult(null)
+  }
+
+  const downloadErrorCsv = (csvText, name = 'migration-errors.csv') => {
+    const blob = new Blob([csvText || ''], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <div className="space-y-4 text-xs">
+      {/* 15-Step Onboarding Checklist (QLV2-178) */}
+      {checklist.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">48-Hr Onboarding Checklist (Sheets 00–14)</h2>
+              <p className="text-[11px] text-slate-500">Import in dependency order — live database counts shown per master sheet</p>
+            </div>
+            <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800">
+              {checklist.filter((c) => c.liveCount > 0).length} / {checklist.length} populated
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+            {checklist.map((c) => {
+              const active = entityType === c.entityType
+              return (
+                <div key={c.entityType} className={`rounded-lg border p-2.5 space-y-1.5 ${active ? 'border-indigo-500 bg-indigo-50/40' : 'border-slate-200 bg-slate-50/40'}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900 truncate">
+                        {String(c.step).padStart(2, '0')} · {c.label}
+                      </p>
+                      <p className="text-[10px] text-slate-500 truncate">Deps: {c.dependsOn}</p>
+                    </div>
+                    <span className={`rounded-full border px-1.5 py-0.5 text-[10px] font-bold tabular-nums shrink-0 ${c.liveCount > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-white text-slate-500 border-slate-200'}`}>
+                      {c.liveCount}
+                    </span>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={() => selectSheet(c)} className="flex-1 rounded border border-indigo-200 bg-white px-2 py-1 text-[10px] font-bold text-indigo-800 hover:bg-indigo-50">
+                      Select
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => apiDownloadFile(migrationApi.getTemplateUrl(c.entityType), c.fileName).then(() => notify(`Downloaded ${c.fileName}`)).catch(fail)}
+                      className="rounded border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1"
+                    >
+                      <Download className="h-3 w-3" /> CSV
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-        <h2 className="text-sm font-bold flex items-center gap-1.5"><Upload className="h-4 w-4 text-indigo-700" /> 48-Hr CSV Migration Studio</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold flex items-center gap-1.5"><Upload className="h-4 w-4 text-indigo-700" /> 48-Hr CSV Migration Studio</h2>
+          <span className="rounded-full bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-[10px] font-bold text-slate-700">
+            Target: {entityType}
+          </span>
+        </div>
         <div className="flex flex-wrap gap-2">
-          <select value={sourceSystem} onChange={(e) => setSourceSystem(e.target.value)} className="rounded border px-2.5 py-1.5">
-            <option>ENTAB</option><option>FEDENA</option><option>NEXTOS</option><option>EXCEL</option><option>GENERIC</option>
+          <select aria-label="Import sheet type" value={entityType} onChange={(e) => { setEntityType(e.target.value); setDryResult(null) }} className="rounded border bg-white px-2.5 py-1.5 font-semibold">
+            {(checklist.length > 0 ? checklist : [{ entityType: 'STUDENTS', label: 'Students, Parents & Siblings' }]).map((c) => (
+              <option key={c.entityType} value={c.entityType}>{c.step != null ? `${String(c.step).padStart(2, '0')} · ` : ''}{c.label}</option>
+            ))}
           </select>
+          {!isMaster && (
+            <select value={sourceSystem} onChange={(e) => setSourceSystem(e.target.value)} className="rounded border px-2.5 py-1.5 bg-white">
+              <option>ENTAB</option><option>FEDENA</option><option>NEXTOS</option><option>EXCEL</option><option>GENERIC</option>
+            </select>
+          )}
           <input value={fileName} onChange={(e) => setFileName(e.target.value)} className="rounded border px-2.5 py-1.5 flex-1 min-w-[160px]" placeholder="filename.csv" />
           <label className="rounded border border-indigo-300 bg-indigo-50 text-indigo-800 px-3 py-1.5 font-bold cursor-pointer hover:bg-indigo-100 inline-flex items-center gap-1">
             <Upload className="h-3.5 w-3.5" /> Choose CSV
@@ -495,33 +582,109 @@ export function LiveMigrationTab({ campusId, notify, fail }) {
               }}
             />
           </label>
-          <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={blast} onChange={(e) => setBlast(e.target.checked)} /> Queue DPDP-safe WA launch blast</label>
+          {!isMaster && (
+            <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={blast} onChange={(e) => setBlast(e.target.checked)} /> Queue DPDP-safe WA launch blast</label>
+          )}
         </div>
         <textarea value={csvContent} onChange={(e) => setCsvContent(e.target.value)} rows={4} className="w-full rounded border border-slate-300 font-mono text-[11px] p-2" />
         <div className="flex flex-wrap gap-2">
-          <button onClick={async () => { try { const r = await migrationApi.dryRunCsv({ campusId, sourceSystem, fileName, csvContent }); setDryResult(r); notify(`Dry-run complete: ${r.validRows} valid, ${r.duplicateRows} dup, ${r.errorRows} error`); load() } catch (e) { fail(e) } }} className="rounded-lg bg-slate-900 text-white px-4 py-1.5 font-bold">Run Dry-Run Diff</button>
-          {dryResult && dryResult.status === 'DRY_RUN' && (
-            <button onClick={async () => { try { const c = await migrationApi.commitBatch(dryResult.batchId, blast); notify(`Committed ${c.importedStudents} students (${c.waBlastQueued} DPDP-safe WA queued)!`); setDryResult(null); load() } catch (e) { fail(e) } }} className="rounded-lg bg-emerald-700 text-white px-4 py-1.5 font-bold inline-flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> Commit Batch</button>
+          <button
+            onClick={async () => {
+              try {
+                const r = isMaster
+                  ? await migrationApi.masterDryRun({ campusId, entityType, fileName, csvContent })
+                  : await migrationApi.dryRunCsv({ campusId, sourceSystem, fileName, csvContent })
+                setDryResult({ ...r, entityType })
+                notify(`Dry-run complete: ${r.validRows} valid, ${r.duplicateRows} dup, ${r.errorRows} error`)
+                load()
+              } catch (e) { fail(e) }
+            }}
+            className="rounded-lg bg-slate-900 text-white px-4 py-1.5 font-bold"
+          >
+            Run Dry-Run Diff
+          </button>
+          {dryResult && dryResult.status === 'DRY_RUN' && dryResult.validRows > 0 && (
+            <button
+              onClick={async () => {
+                try {
+                  if (dryResult.entityType && dryResult.entityType !== 'STUDENTS') {
+                    const c = await migrationApi.masterCommit(dryResult.batchId)
+                    notify(`Committed ${c.committedCount} ${c.entityType} row(s)!`)
+                  } else {
+                    const c = await migrationApi.commitBatch(dryResult.batchId, blast)
+                    notify(`Committed ${c.importedStudents} students (${c.waBlastQueued} DPDP-safe WA queued)!`)
+                  }
+                  setDryResult(null)
+                  load()
+                } catch (e) { fail(e) }
+              }}
+              className="rounded-lg bg-emerald-700 text-white px-4 py-1.5 font-bold inline-flex items-center gap-1"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" /> Commit Batch
+            </button>
+          )}
+          {dryResult?.errorCsv && (dryResult.errorRows > 0 || dryResult.duplicateRows > 0) && (
+            <button
+              type="button"
+              onClick={() => downloadErrorCsv(dryResult.errorCsv, `${(dryResult.entityType || 'migration').toLowerCase()}-errors.csv`)}
+              className="rounded-lg border border-rose-300 bg-rose-50 text-rose-800 px-3 py-1.5 font-bold inline-flex items-center gap-1"
+            >
+              <Download className="h-3.5 w-3.5" /> Download Error CSV
+            </button>
           )}
         </div>
         {dryResult && (
-          <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3">
-            <strong>Dry-Run Summary:</strong> Total {dryResult.totalRows} · Valid {dryResult.validRows} · Duplicates {dryResult.duplicateRows} · Errors {dryResult.errorRows} · Sibling Groups {dryResult.siblingGroupsDetected}
+          <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 space-y-1">
+            <p><strong>Dry-Run Summary ({dryResult.entityType || 'STUDENTS'}):</strong> Total {dryResult.totalRows} · Valid {dryResult.validRows} · Duplicates {dryResult.duplicateRows} · Errors {dryResult.errorRows}{dryResult.siblingGroupsDetected ? ` · Sibling Groups ${dryResult.siblingGroupsDetected}` : ''}</p>
+            {(dryResult.errorSamples || []).length > 0 && (
+              <ul className="list-disc pl-5 text-[11px] text-rose-800">
+                {dryResult.errorSamples.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}
+              </ul>
+            )}
           </div>
         )}
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
         <h3 className="font-bold">Migration Batches ({batches.length})</h3>
-        {batches.map((b) => (
-          <div key={b.id} className="border-b py-2 flex flex-wrap items-center justify-between gap-2">
-            <div><strong>{b.fileName}</strong> ({b.sourceSystem}) · <span className="font-semibold">{b.status}</span><p className="text-[10px] text-slate-500">Total {b.totalRows} · Valid {b.validRows} · Dup {b.duplicateRows} · Err {b.errorRows} · WA queued {b.waBlastQueued}</p></div>
-            <div className="flex gap-1.5">
-              {b.status === 'DRY_RUN' && <button onClick={async () => { try { const c = await migrationApi.commitBatch(b.id, blast); notify(`Committed ${c.importedStudents} students!`); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold">Commit</button>}
-              {b.status === 'COMMITTED' && <button onClick={async () => { try { const rb = await migrationApi.rollbackBatch(b.id, 'UI surgical rollback'); notify(`Rolled back ${rb.archivedStudents} imported row(s)!`); load() } catch (e) { fail(e) } }} className="rounded border border-rose-300 text-rose-700 px-2.5 py-1 font-bold inline-flex items-center gap-1"><RotateCcw className="h-3 w-3" /> Rollback</button>}
+        {batches.map((b) => {
+          const bEntity = b.entityType || 'STUDENTS'
+          const isMasterBatch = bEntity !== 'STUDENTS'
+          return (
+            <div key={b.id} className="border-b py-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <strong>{b.fileName}</strong>{' '}
+                <span className="rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 text-[9.5px] font-bold text-indigo-800">{bEntity}</span>{' '}
+                <span className="font-semibold">{b.status}</span>
+                <p className="text-[10px] text-slate-500">Total {b.totalRows} · Valid {b.validRows} · Dup {b.duplicateRows} · Err {b.errorRows}{!isMasterBatch ? ` · WA queued ${b.waBlastQueued}` : ''}</p>
+              </div>
+              <div className="flex gap-1.5">
+                {b.status === 'DRY_RUN' && b.validRows > 0 && (
+                  <button
+                    onClick={async () => {
+                      try {
+                        if (isMasterBatch) {
+                          const c = await migrationApi.masterCommit(b.id)
+                          notify(`Committed ${c.committedCount} ${c.entityType} row(s)!`)
+                        } else {
+                          const c = await migrationApi.commitBatch(b.id, blast)
+                          notify(`Committed ${c.importedStudents} students!`)
+                        }
+                        load()
+                      } catch (e) { fail(e) }
+                    }}
+                    className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold"
+                  >
+                    Commit
+                  </button>
+                )}
+                {!isMasterBatch && b.status === 'COMMITTED' && (
+                  <button onClick={async () => { try { const rb = await migrationApi.rollbackBatch(b.id, 'UI surgical rollback'); notify(`Rolled back ${rb.archivedStudents} imported row(s)!`); load() } catch (e) { fail(e) } }} className="rounded border border-rose-300 text-rose-700 px-2.5 py-1 font-bold inline-flex items-center gap-1"><RotateCcw className="h-3 w-3" /> Rollback</button>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </div>
   )
