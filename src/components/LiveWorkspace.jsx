@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import {
   LogOut, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, Download,
-  Menu, ChevronRight, Globe, Building2, Shield, KeyRound, Activity, Landmark, Users, GraduationCap
+  Menu, ChevronRight, Globe, Building2, Shield, KeyRound, Activity, Landmark, Users, GraduationCap,
+  Search, SlidersHorizontal, X
 } from 'lucide-react'
 import SidebarNav, { NAV_TREE, ROLE_MODULES, getAllowedTabs } from './SidebarNav'
 import { authApi, attendanceApi, apiDownloadFile } from '../api/client'
@@ -140,6 +141,9 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
   )
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [density, setDensity] = useState('comfortable')
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [quickQuery, setQuickQuery] = useState('')
   const [lang, setLang] = useState(() => {
     try { return localStorage.getItem('ql_lang') || 'en' } catch { return 'en' }
   })
@@ -161,6 +165,8 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
   // KPI Hub state
   const [kpiData, setKpiData] = useState([])
   const [myTeacherKpi, setMyTeacherKpi] = useState(null)
+  const [kpiTeachers, setKpiTeachers] = useState([])
+  const [selectedTeacherKpiId, setSelectedTeacherKpiId] = useState('')
 
   const notify = useCallback((msg) => {
     setToast(msg)
@@ -216,11 +222,19 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           }
         }).catch(() => {})
       }
-      if (activeTab === 'teachers' && user?.id && can('KPI_READ')) {
-        sprint9Api.getTeacherKpi(user.id).then(setMyTeacherKpi).catch(() => setMyTeacherKpi(null))
+      if (activeTab === 'teachers' && can('KPI_READ')) {
+        sprint9Api.listTeachers().then((ts) => {
+          const list = ts || []
+          setKpiTeachers(list)
+          const targetId = selectedTeacherKpiId || (list.some((x) => x.id === user?.id) ? user?.id : list[0]?.id) || user?.id
+          if (targetId && !selectedTeacherKpiId) setSelectedTeacherKpiId(targetId)
+          if (targetId) sprint9Api.getTeacherKpi(targetId).then(setMyTeacherKpi).catch(() => setMyTeacherKpi(null))
+        }).catch(() => {
+          if (user?.id) sprint9Api.getTeacherKpi(user.id).then(setMyTeacherKpi).catch(() => setMyTeacherKpi(null))
+        })
       }
     }
-  }, [activeModule, activeTab, refreshKey])
+  }, [activeModule, activeTab, sectionId, selectedTeacherKpiId, refreshKey])
 
   const currentMod = navTree.find((n) => n.id === activeModule) || navTree[0]
   const currentTabMeta = currentMod?.children?.find((c) => c.id === activeTab) || currentMod?.children?.[0]
@@ -310,9 +324,27 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
               <p className="text-[10px] text-slate-500 hidden sm:block">{brand?.tagline || 'CBSE · ICSE · IB Group'} · Powered by QuantumLeap</p>
             </div>
           </div>
-          <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-800 capitalize">
-            {role.toLowerCase().replace('_', ' ')} Workspace
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => { setQuickQuery(''); setQuickOpen(true) }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+              aria-label="Quick search workspace"
+            >
+              <Search className="h-3.5 w-3.5" /> <span className="hidden md:inline">Quick Jump</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDensity((d) => (d === 'compact' ? 'comfortable' : 'compact'))}
+              className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+              aria-label="Toggle UI density"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" /> {density === 'compact' ? 'Compact' : 'Standard'}
+            </button>
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-800 capitalize">
+              {role.toLowerCase().replace('_', ' ')} Workspace
+            </span>
+          </div>
         </div>
       </header>
 
@@ -331,7 +363,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           onSelect={handleSelect}
         />
 
-        <main className="flex-1 p-4 md:p-6 min-w-0 space-y-4">
+        <main className={`flex-1 ${density === 'compact' ? 'p-3 md:p-4 space-y-2.5' : 'p-4 md:p-6 space-y-4'} min-w-0`}>
           {/* Exact Demo Breadcrumb */}
           <div className="no-print flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
             <span>{currentMod?.label}</span>
@@ -379,16 +411,48 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           {/* KPI HUB */}
           {activeModule === 'kpis' && (
             <div className="space-y-4 text-xs">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-                {activeTab === 'students' ? <GraduationCap className="h-5 w-5 text-indigo-700" /> : <Users className="h-5 w-5 text-indigo-700" />}
-                {activeTab === 'students' ? 'Student KPIs (3-Horizon)' : 'Teacher KPIs & Growth'}
-              </h1>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+                  {activeTab === 'students' ? <GraduationCap className="h-5 w-5 text-indigo-700" /> : <Users className="h-5 w-5 text-indigo-700" />}
+                  {activeTab === 'students' ? 'Student KPIs (3-Horizon)' : 'Teacher KPIs & Growth'}
+                </h1>
+                {activeTab === 'students' && classes.length > 0 && (
+                  <select aria-label="Select section" value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
+                    {classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  </select>
+                )}
+                {activeTab === 'teachers' && kpiTeachers.length > 0 && (
+                  <select aria-label="Select teacher" value={selectedTeacherKpiId} onChange={(e) => setSelectedTeacherKpiId(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
+                    {kpiTeachers.map((tch) => <option key={tch.id} value={tch.id}>{tch.fullName} ({tch.role})</option>)}
+                  </select>
+                )}
+              </div>
               {activeTab === 'students' ? (
-                <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-                  {kpiData.length === 0 ? <p className="text-slate-400">No student KPI rows computed yet for the active section.</p> : (
-                    <div className="divide-y">{kpiData.map((k, i) => <div key={k.studentId || i} className="py-2 flex justify-between"><strong>{k.studentName}</strong><span>Attendance {k.attendancePct ?? '—'}% · Avg {k.avgScorePct ?? '—'}%</span></div>)}</div>
-                  )}
-                </div>
+                kpiData.length === 0 ? (
+                  <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-400">No student KPI rows computed yet for the selected section.</div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {kpiData.map((k, i) => {
+                      const att = k.attendancePct ?? k.shortTermAttPct
+                      const avg = k.avgScorePct ?? k.mediumTermScorePct
+                      return (
+                        <div key={k.studentId || i} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+                          <p className="font-bold text-slate-900">{k.studentName}</p>
+                          <div className="grid grid-cols-2 gap-2 text-center">
+                            <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2">
+                              <p className="text-[10px] text-emerald-700 font-semibold">Attendance</p>
+                              <p className="text-base font-extrabold text-emerald-800 tabular-nums">{att != null ? `${att}%` : '—'}</p>
+                            </div>
+                            <div className="rounded-lg bg-indigo-50 border border-indigo-200 p-2">
+                              <p className="text-[10px] text-indigo-700 font-semibold">Marks Avg</p>
+                              <p className="text-base font-extrabold text-indigo-800 tabular-nums">{avg != null ? `${avg}%` : '—'}</p>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
               ) : (
                 <KpiHorizonCards data={myTeacherKpi} />
               )}
@@ -486,9 +550,47 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
       </div>
 
       {/* Exact Demo Footer */}
-      <footer className="no-print border-t border-slate-200 bg-white px-4 py-2 text-center text-[11px] text-slate-400">
-        {brand?.schoolName || 'Vidya Education Trust'} ({brand?.affiliation || 'CBSE · ICSE · IB'}) · Powered by QuantumLeap v7.9 Live OS · PostgreSQL 16 + Forced RLS · WORM Audit · DPDP Act 2023
+      <footer className="no-print border-t border-slate-200 bg-white px-4 py-3 pb-4 text-center text-[11px] text-slate-500">
+        {brand?.schoolName || 'Vidya Education Trust'} ({brand?.affiliation || 'CBSE · ICSE · IB'}) · Powered by QuantumLeap Live OS · PostgreSQL 16 + Forced RLS · WORM Audit · DPDP Act 2023
       </footer>
+
+      {quickOpen && (
+        <div
+          className="no-print fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-start justify-center pt-20 px-4"
+          onClick={() => setQuickOpen(false)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setQuickOpen(false) }}
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2 border-b px-3.5 py-2.5">
+              <Search className="h-4 w-4 text-slate-400" />
+              <input
+                autoFocus
+                value={quickQuery}
+                onChange={(e) => setQuickQuery(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') setQuickOpen(false) }}
+                placeholder="Jump to module or tab…"
+                className="flex-1 text-xs outline-none"
+              />
+              <button type="button" aria-label="Close quick jump" onClick={() => setQuickOpen(false)} className="text-slate-400 hover:text-slate-700"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="max-h-72 overflow-y-auto divide-y text-xs">
+              {navTree.flatMap((m) => m.children.map((c) => ({ modId: m.id, modLabel: m.label, tabId: c.id, tabLabel: c.label })))
+                .filter((x) => `${x.modLabel} ${x.tabLabel}`.toLowerCase().includes(quickQuery.toLowerCase()))
+                .map((x) => (
+                  <button
+                    key={`${x.modId}:${x.tabId}`}
+                    type="button"
+                    onClick={() => { handleSelect(x.modId, x.tabId); setQuickOpen(false) }}
+                    className="w-full px-4 py-2.5 text-left hover:bg-indigo-50 flex items-center justify-between"
+                  >
+                    <span className="font-semibold text-slate-800">{x.tabLabel}</span>
+                    <span className="text-[10px] text-slate-500">{x.modLabel}</span>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div role="status" className="no-print fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl">

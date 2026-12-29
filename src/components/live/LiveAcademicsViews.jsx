@@ -562,12 +562,40 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
             </button>
           </div>
           <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-            <h2 className="text-sm font-bold">Available Free Substitutes ({freeSubs.length})</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold">Available Free Substitutes ({freeSubs.length})</h2>
+              <select aria-label="Target class for substitution" value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded border bg-white px-2 py-1 text-[11px]">
+                {classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              </select>
+            </div>
             {freeSubs.length === 0 ? <p className="text-slate-400">No free substitutes loaded yet — click Search Available Teachers.</p> : (
               <div className="divide-y">{freeSubs.map((t, i) => (
-                <div key={t.teacherId || t.id || i} className="py-2 flex items-center justify-between">
-                  <span className="font-semibold text-slate-900">{t.fullName || t.name}</span>
-                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">Free · P{subQuery.periodNo}</span>
+                <div key={t.teacherId || t.id || i} className="py-2 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-semibold text-slate-900">{t.fullName || t.name}</span>
+                    <span className="ml-2 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Free · P{subQuery.periodNo}</span>
+                  </div>
+                  {can('TIMETABLE_WRITE') && sectionId && (
+                    <button
+                      onClick={async () => {
+                        try {
+                          await sprint9Api.autoAssignSubstitution({
+                            campusId,
+                            subDate: subQuery.date,
+                            dayOfWeek: subQuery.day,
+                            periodNo: subQuery.periodNo,
+                            classSectionId: sectionId,
+                            absentTeacherId: subQuery.absentTeacherId,
+                            substituteTeacherId: t.teacherId || t.id,
+                          })
+                          notify(`Assigned ${t.fullName || t.name} for P${subQuery.periodNo}!`)
+                        } catch (e) { fail(e) }
+                      }}
+                      className="rounded bg-indigo-700 text-white px-2.5 py-1 text-[11px] font-bold hover:bg-indigo-800"
+                    >
+                      Assign
+                    </button>
+                  )}
                 </div>
               ))}</div>
             )}
