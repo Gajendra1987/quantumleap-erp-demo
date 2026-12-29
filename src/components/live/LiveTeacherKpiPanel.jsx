@@ -40,13 +40,14 @@ function TrendChart({ values = [], labels = [], target = 90, risingIsGood = true
   const min = Math.min(...allVals) - 6
   const max = Math.max(...allVals) + 6
   const range = Math.max(1, max - min)
-  const w = 420
-  const h = 150
-  const padX = 34
-  const padY = 20
-  const plotW = w - padX * 2
+  const w = 440
+  const h = 152
+  const padLeft = 32
+  const padRight = 80
+  const padY = 22
+  const plotW = w - padLeft - padRight
   const plotH = h - padY * 2
-  const xAt = (i) => padX + (nums.length <= 1 ? plotW / 2 : (i / (nums.length - 1)) * plotW)
+  const xAt = (i) => padLeft + (nums.length <= 1 ? plotW / 2 : (i / (nums.length - 1)) * plotW)
   const yAt = (v) => padY + plotH - ((v - min) / range) * plotH
   const targetY = yAt(Number(target))
   const linePts = nums.map((v, i) => `${xAt(i)},${yAt(v)}`).join(' ')
@@ -55,8 +56,8 @@ function TrendChart({ values = [], labels = [], target = 90, risingIsGood = true
 
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-auto" role="img" aria-label="Personal KPI trend vs target">
-      <line x1={padX} y1={targetY} x2={w - padX} y2={targetY} stroke="#059669" strokeWidth="1.5" strokeDasharray="5 4" />
-      <text x={w - padX} y={targetY - 5} textAnchor="end" fontSize="10" fill="#047857" fontWeight="700">Target {target}%</text>
+      <line x1={padLeft} y1={targetY} x2={w - padRight + 8} y2={targetY} stroke="#059669" strokeWidth="1.5" strokeDasharray="5 4" />
+      <text x={w - padRight + 13} y={targetY + 3.5} textAnchor="start" fontSize="10" fill="#047857" fontWeight="700">Target {target}%</text>
       {nums.length >= 2 && <polygon points={areaPts} fill="var(--color-brand-soft, #EEF2FF)" opacity="0.7" />}
       {nums.length >= 2 && <polyline fill="none" stroke={trendColor} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" points={linePts} />}
       {nums.map((v, i) => (
@@ -146,15 +147,19 @@ export default function LiveTeacherKpiPanel({
     })
   }, [studentRows, selectedClassId, query, statusFilter])
 
+  const classScopedStudents = useMemo(() => {
+    return (studentRows || []).filter((s) => selectedClassId === 'ALL' || s.classSectionId === selectedClassId)
+  }, [studentRows, selectedClassId])
+
   const cohortStats = useMemo(() => {
-    const src = studentRows || []
+    const src = classScopedStudents
     const thriving = src.filter((s) => s.tier === 'Thriving').length
     const support = src.filter((s) => s.tier === 'Needs Support' || s.tier === 'Watch').length
     const avgGrowth = src.length
       ? Math.round(src.reduce((acc, s) => acc + Number(s.longGrowthIndex ?? 0), 0) / src.length)
       : 0
-    return { total: src.length, thriving, support, avgGrowth }
-  }, [studentRows])
+    return { total: src.length, allTotal: (studentRows || []).length, thriving, support, avgGrowth }
+  }, [classScopedStudents, studentRows])
 
   if (mode === 'self' && !data) {
     return <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-xs text-slate-400">KPI aggregation ready once attendance &amp; marks accumulate.</p>
@@ -360,7 +365,7 @@ export default function LiveTeacherKpiPanel({
                     className={`w-full text-left rounded-lg border p-2.5 transition flex items-center gap-2 disabled:opacity-60 ${g.completed ? 'border-emerald-200 bg-emerald-50/70' : 'border-slate-200 hover:bg-slate-50'}`}
                   >
                     {g.completed ? <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" /> : <Circle className="h-4 w-4 text-slate-400 shrink-0" />}
-                    <span className={`text-xs font-semibold truncate ${g.completed ? 'line-through text-emerald-900' : 'text-slate-800'}`}>{g.title}</span>
+                    <span title={g.title} className={`text-xs font-semibold leading-snug ${g.completed ? 'line-through text-emerald-900' : 'text-slate-800'}`}>{g.title}</span>
                     <span className="ml-auto text-[10px] font-semibold text-slate-400 shrink-0">{g.horizon}</span>
                   </button>
                 ))}
@@ -430,7 +435,7 @@ export default function LiveTeacherKpiPanel({
                 onClick={() => onChangeClass?.('ALL')}
                 className={`rounded-full px-3 py-1.5 font-semibold border transition ${selectedClassId === 'ALL' ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
               >
-                All My Classes ({cohortStats.total})
+                All My Classes ({cohortStats.allTotal})
               </button>
               {assignedClasses.map((c) => (
                 <button
@@ -473,7 +478,7 @@ export default function LiveTeacherKpiPanel({
             <div className="rounded-xl border border-slate-200 border-l-4 border-l-indigo-700 bg-white p-3.5">
               <p className="text-[11px] text-slate-500">Students in Scope</p>
               <p className="text-2xl font-bold tabular-nums">{cohortStats.total}</p>
-              <p className="text-[11px] text-slate-500">{assignedClasses.length} section{assignedClasses.length === 1 ? '' : 's'}</p>
+              <p className="text-[11px] text-slate-500">{selectedClassId === 'ALL' ? `${assignedClasses.length} section${assignedClasses.length === 1 ? '' : 's'}` : 'Filtered section'}</p>
             </div>
             <div className="rounded-xl border border-slate-200 border-l-4 border-l-emerald-600 bg-white p-3.5">
               <p className="text-[11px] text-slate-500">Thriving</p>
