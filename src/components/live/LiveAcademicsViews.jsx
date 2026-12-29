@@ -845,14 +845,16 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
             <select value={subQuery.absentTeacherId} onChange={(e) => setSubQuery({ ...subQuery, absentTeacherId: e.target.value })} className="w-full rounded-lg border px-2.5 py-2 bg-white">
               {teachers.map((t) => <option key={t.id} value={t.id}>{t.fullName} ({t.role})</option>)}
             </select>
-            <div className="grid grid-cols-3 gap-2">
-              <input type="date" value={subQuery.date} onChange={(e) => {
-                const nextDate = e.target.value
-                const d = dayCodeForDate(nextDate)
-                setSubQuery({ ...subQuery, date: nextDate, day: d === 'SUN' ? 'MON' : d })
-              }} className="rounded border px-2 py-1.5" />
-              <select value={subQuery.day} onChange={(e) => setSubQuery({ ...subQuery, day: e.target.value })} className="rounded border px-2 py-1.5 bg-white">{DAYS.map((d) => <option key={d}>{d}</option>)}</select>
-              <select value={subQuery.periodNo} onChange={(e) => setSubQuery({ ...subQuery, periodNo: Number(e.target.value) })} className="rounded border px-2 py-1.5 bg-white">{PERIODS.map((p) => <option key={p} value={p}>Period {p} ({PERIOD_TIMINGS[p]} {DEFAULT_TZ_LABEL})</option>)}</select>
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <input type="date" value={subQuery.date} onChange={(e) => {
+                  const nextDate = e.target.value
+                  const d = dayCodeForDate(nextDate)
+                  setSubQuery({ ...subQuery, date: nextDate, day: d === 'SUN' ? 'MON' : d })
+                }} className="rounded border px-2 py-1.5" />
+                <select value={subQuery.day} onChange={(e) => setSubQuery({ ...subQuery, day: e.target.value })} className="rounded border px-2 py-1.5 bg-white">{DAYS.map((d) => <option key={d}>{d}</option>)}</select>
+              </div>
+              <select value={subQuery.periodNo} onChange={(e) => setSubQuery({ ...subQuery, periodNo: Number(e.target.value) })} className="w-full rounded border px-2 py-1.5 bg-white">{PERIODS.map((p) => <option key={p} value={p}>Period {p} ({PERIOD_TIMINGS[p]} {DEFAULT_TZ_LABEL})</option>)}</select>
             </div>
             <button
               onClick={async () => {
@@ -901,9 +903,11 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                       {t.matchReason || 'Available faculty'}
                       {subjs.length > 0 ? ` · Subjects: ${subjs.slice(0, 3).join(', ')}` : ''}
                     </p>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1 items-center">
                       {bands.map((b) => <span key={b} className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800">{b}</span>)}
-                      {clss.length > 0 && <span className="text-[10px] text-slate-500">Classes: {clss.slice(0, 4).map((c) => formatSectionLabel(c)).join(', ')}{clss.length > 4 ? ` +${clss.length - 4}` : ''}</span>}
+                      {clss.length > 0
+                        ? <span className="text-[10px] text-slate-500">Classes: {clss.slice(0, 4).map((c) => formatSectionLabel(c)).join(', ')}{clss.length > 4 ? ` +${clss.length - 4}` : ''}</span>
+                        : <span className="text-[10px] text-slate-400">No regular classes assigned in timetable</span>}
                     </div>
                   </div>
                   {can('TIMETABLE_WRITE') && sectionId && (
