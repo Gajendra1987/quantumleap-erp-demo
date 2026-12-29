@@ -13,7 +13,7 @@ import HpcReportModal from './components/HpcReportModal'
 import WaOutboxDrawer, { filterWaByRole } from './components/WaOutboxDrawer'
 import BrandSettingsDrawer from './components/BrandSettingsDrawer'
 import ErrorBoundary from './components/ErrorBoundary'
-import { IS_DEMO_MODE } from './api/client'
+import { IS_DEMO_MODE, tryRefreshSession } from './api/client'
 const LoginScreen = lazy(() => import('./components/LoginScreen'))
 const LiveWorkspace = lazy(() => import('./components/LiveWorkspace'))
 import PrincipalView from './components/PrincipalView'
@@ -62,11 +62,27 @@ export default function App() {
   const [receiptModal, setReceiptModal] = useState(null)
   const [showTour, setShowTour] = useState(false)
   const [liveUser, setLiveUser] = useState(null)
+  const [restoringSession, setRestoringSession] = useState(() => !IS_DEMO_MODE)
   const [showLogin, setShowLogin] = useState(() => {
     if (!IS_DEMO_MODE) return true
     try { return new URLSearchParams(window.location.search).get('screen') === 'login' } catch { return false }
   })
   const [toast, setToast] = useState(null)
+
+  // Silently restore live session via HttpOnly refresh cookie on tab reload (QLV2-152)
+  useEffect(() => {
+    if (IS_DEMO_MODE) return undefined
+    let active = true
+    tryRefreshSession()
+      .then((data) => {
+        if (active && data?.user) {
+          setLiveUser(data.user)
+          setShowLogin(false)
+        }
+      })
+      .finally(() => { if (active) setRestoringSession(false) })
+    return () => { active = false }
+  }, [])
 
   const brand = state.brand || DEFAULT_BRAND
 
@@ -387,6 +403,9 @@ export default function App() {
   }
 
   if (!IS_DEMO_MODE) {
+    if (restoringSession) {
+      return <div className="min-h-screen flex items-center justify-center bg-slate-50 text-xs font-semibold text-slate-500">Restoring your session…</div>
+    }
     if (!liveUser || showLogin) {
       return (
         <ErrorBoundary resetKey="login">

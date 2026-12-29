@@ -41,6 +41,8 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
   const [storeQty, setStoreQty] = useState(1)
   const [emiQuote, setEmiQuote] = useState(null)
   const [emiTenure, setEmiTenure] = useState(6)
+  const [brsCsv, setBrsCsv] = useState('')
+  const [brsResult, setBrsResult] = useState(null)
   const { run: runMut, isBusy } = useMutationAction()
   const activeFy = getCurrentIndianFY()
 
@@ -545,6 +547,73 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
               <button onClick={() => apiDownloadFile(feesApi.getTallyXmlPath(activeFy.fromDate, activeFy.toDate), 'tally-prime.xml').then(() => notify('Downloaded balanced Tally Prime XML!')).catch(fail)} className="rounded-lg bg-indigo-700 text-white px-4 py-2 font-bold inline-flex items-center gap-1.5"><Download className="h-3.5 w-3.5" /> Tally Prime XML</button>
               <button onClick={() => apiDownloadFile(feesApi.getReceiptsCsvPath(activeFy.fromDate, activeFy.toDate), 'receipts.csv').then(() => notify('Downloaded Receipts CSV!')).catch(fail)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50"><Download className="h-3.5 w-3.5" /> Receipts CSV</button>
             </div>
+          </div>
+
+          {tb?.accounts?.length > 0 && (
+            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+              <div className="p-3 border-b bg-slate-50"><h2 className="text-sm font-bold text-slate-900">Ledger-Wise Trial Balance Schedule ({tb.accounts.length} Accounts)</h2></div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="bg-slate-50 border-b text-[10.5px] uppercase text-slate-500">
+                    <tr><th className="p-2.5">Code</th><th className="p-2.5">Ledger Account</th><th className="p-2.5">Type</th><th className="p-2.5">Entity</th><th className="p-2.5 text-right">Debit</th><th className="p-2.5 text-right">Credit</th></tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {tb.accounts.map((a) => (
+                      <tr key={a.code}>
+                        <td className="p-2.5 font-mono font-semibold">{a.code}</td>
+                        <td className="p-2.5">{a.name}</td>
+                        <td className="p-2.5 text-[10px] font-semibold text-slate-500">{a.type}</td>
+                        <td className="p-2.5 text-[10px]">{a.entity}</td>
+                        <td className="p-2.5 text-right tabular-nums">{fmtINR(a.debitPaise)}</td>
+                        <td className="p-2.5 text-right tabular-nums">{fmtINR(a.creditPaise)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Bank Reconciliation (BRS) CSV Auto-Match (QLV2-154) */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+            <h2 className="text-sm font-bold text-slate-900">Bank Reconciliation (BRS) — CSV Statement Matcher</h2>
+            <p className="text-[11px] text-slate-500">Paste bank statement rows (<code>UTR/Ref,AmountINR</code>) to auto-match against posted fee receipts.</p>
+            <textarea
+              rows={3}
+              value={brsCsv}
+              onChange={(e) => setBrsCsv(e.target.value)}
+              placeholder={'UTR123456,19500\nUTR789012,15000'}
+              className="w-full rounded-lg border border-slate-300 font-mono text-[11px] p-2"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const lines = brsCsv.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+                const bookPosted = postedReceipts.map((r) => ({ ...r, used: false }))
+                let matched = 0, bankUnmatched = 0, matchedAmt = 0
+                lines.forEach((line) => {
+                  const [refRaw, amtRaw] = line.split(',')
+                  const ref = (refRaw || '').trim().toLowerCase()
+                  const paise = Math.round(Number(String(amtRaw || '0').replace(/[^\d.]/g, '')) * 100)
+                  const hit = bookPosted.find((r) => !r.used && ((ref && String(r.refNo || '').toLowerCase() === ref) || (paise > 0 && Number(r.amountPaise) === paise)))
+                  if (hit) { hit.used = true; matched++; matchedAmt += Number(hit.amountPaise) }
+                  else bankUnmatched++
+                })
+                const bookUnmatched = bookPosted.filter((r) => !r.used).length
+                setBrsResult({ totalLines: lines.length, matched, matchedAmt, bankUnmatched, bookUnmatched })
+                notify(`BRS complete: ${matched}/${lines.length} statement rows matched!`)
+              }}
+              className="rounded-lg bg-slate-900 text-white px-4 py-1.5 font-bold"
+            >
+              Run BRS Auto-Match
+            </button>
+            {brsResult && (
+              <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 flex flex-wrap gap-4 text-[11px]">
+                <span><strong>Matched:</strong> {brsResult.matched}/{brsResult.totalLines} ({fmtINR(brsResult.matchedAmt)})</span>
+                <span className="text-amber-800"><strong>Unmatched Bank Lines:</strong> {brsResult.bankUnmatched}</span>
+                <span className="text-slate-700"><strong>Unmatched Book Receipts:</strong> {brsResult.bookUnmatched}</span>
+              </div>
+            )}
           </div>
         </div>
       )}

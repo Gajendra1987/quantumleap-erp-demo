@@ -16,6 +16,25 @@ import { maskPhone, sortSectionsNaturally } from '../../utils/formatters'
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 const PERIODS = [1, 2, 3, 4, 5]
+const PERIOD_TIMINGS = {
+  1: '08:30–09:15',
+  2: '09:15–10:00',
+  3: '10:15–11:00',
+  4: '11:00–11:45',
+  5: '11:45–12:30',
+}
+const previewGrade = (score, max = 100) => {
+  if (score === '' || score == null) return '—'
+  const pct = (Number(score) / Math.max(1, Number(max))) * 100
+  if (pct >= 91) return 'A1'
+  if (pct >= 81) return 'A2'
+  if (pct >= 71) return 'B1'
+  if (pct >= 61) return 'B2'
+  if (pct >= 51) return 'C1'
+  if (pct >= 41) return 'C2'
+  if (pct >= 33) return 'D'
+  return 'E'
+}
 const dayCodeForDate = (dateStr) => {
   const idx = new Date(`${dateStr}T00:00:00`).getDay()
   return ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][idx] || 'MON'
@@ -86,9 +105,12 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const [lastDraft, setLastDraft] = useState(null)
   const [diary, setDiary] = useState([])
   const [leaves, setLeaves] = useState([])
-  const [diaryForm, setDiaryForm] = useState({ grade: 'All', subject: 'Mathematics', title: '', body: '', consentRequired: false })
+  const [diaryForm, setDiaryForm] = useState({ grade: 'All', subject: 'Mathematics', title: '', body: '', dueDate: '', consentRequired: false })
   const [diaryFiles, setDiaryFiles] = useState([])
   const [timetable, setTimetable] = useState([])
+  const [myOnlyTimetable, setMyOnlyTimetable] = useState(false)
+  const [marksPasteOpen, setMarksPasteOpen] = useState(false)
+  const [marksPasteText, setMarksPasteText] = useState('')
   const [teachers, setTeachers] = useState([])
   const [subQuery, setSubQuery] = useState(() => {
     const today = new Date().toISOString().slice(0, 10)
@@ -392,6 +414,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                     {['Mathematics', 'Science', 'English', 'Social Studies', 'Hindi', 'Notice'].map((s) => <option key={s}>{s}</option>)}
                   </select>
                   <input value={diaryForm.title} onChange={(e) => setDiaryForm({ ...diaryForm, title: e.target.value })} placeholder="Title (e.g. Ch.5 Worksheet)" className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 min-w-[160px]" />
+                  <input type="date" aria-label="Due date" value={diaryForm.dueDate} onChange={(e) => setDiaryForm({ ...diaryForm, dueDate: e.target.value })} title="Homework due date" className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
                 </div>
                 <RichTextEditor value={diaryForm.body} onChange={(v) => setDiaryForm({ ...diaryForm, body: v })} rows={4} placeholder={'## Instructions\n- Solve **Q1 to Q5** in your fair notebook'} />
                 <AttachmentPicker files={diaryFiles} onChange={setDiaryFiles} label="Attach Worksheet / Notes" sampleLabel="worksheet.pdf" />
@@ -406,7 +429,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                           audience: 'ALL_PARENTS',
                           subject: diaryForm.subject,
                           title: diaryForm.title.trim(),
-                          body: diaryForm.body,
+                          body: diaryForm.dueDate ? `Due: ${diaryForm.dueDate}\n\n${diaryForm.body}` : diaryForm.body,
                           attachmentsJson: JSON.stringify(diaryFiles.map((f) => ({ name: f.name, size: f.size, type: f.type }))),
                           consentRequired: diaryForm.consentRequired,
                         })
@@ -457,16 +480,52 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
               <div className="flex flex-wrap gap-2">
                 <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
                 <select value={termId} onChange={(e) => { setTermId(e.target.value); setMarksGrid(null) }} className="rounded-lg border px-2.5 py-1.5 font-semibold">{terms.map((t) => <option key={t.id} value={t.id}>{t.name}{t.locked && !String(t.name).toUpperCase().includes('LOCKED') ? ' (LOCKED)' : ''}</option>)}</select>
-                <select value={subjectId} onChange={(e) => { setSubjectId(e.target.value); setMarksGrid(null) }} className="rounded-lg border px-2.5 py-1.5 font-semibold">{subjects.map((s) => <option key={s.id} value={s.id}>{s.name} (/{s.maxMarks})</option>)}</select>
+                <select value={subjectId} onChange={(e) => { setSubjectId(e.target.value); setMarksGrid(null) }} className="rounded-lg border px-2.5 py-1.5 font-semibold">{subjects.filter((s, idx, arr) => (!selectedTermObj?.board || !s.board || s.board === selectedTermObj.board) && arr.findIndex((x) => x.name === s.name) === idx).map((s) => <option key={s.id} value={s.id}>{s.name} (/{s.maxMarks})</option>)}</select>
                 <button disabled={!termId || !subjectId || !sectionId} onClick={async () => { try { setMarksGrid(await academicsApi.getMarksGrid(termId, subjectId, sectionId)) } catch (e) { fail(e) } }} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-bold disabled:bg-slate-300 disabled:cursor-not-allowed">Load Grid</button>
                 {can('MARKS_WRITE') && marksGrid && !isTermLocked && (
-                  <button onClick={async () => { try { const r = await academicsApi.upsertMarks({ examTermId: termId, subjectId, entries: marksGrid.rows.map((x) => ({ studentId: x.studentId, score: Number(x.score ?? 0), remark: x.remark || '', attachmentsJson: '[]' })) }); notify(`Saved ${r.savedCount} mark(s)!`); setMarksGrid(await academicsApi.getMarksGrid(termId, subjectId, sectionId)) } catch (e) { fail(e) } }} className="rounded-lg bg-emerald-700 text-white px-3 py-1.5 font-bold">Save Marks</button>
+                  <>
+                    <button type="button" onClick={() => setMarksPasteOpen((v) => !v)} className="rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 px-3 py-1.5 font-bold">Bulk CSV / Paste</button>
+                    <button onClick={async () => { try { const r = await academicsApi.upsertMarks({ examTermId: termId, subjectId, entries: marksGrid.rows.map((x) => ({ studentId: x.studentId, score: Number(x.score ?? 0), remark: x.remark || '', attachmentsJson: '[]' })) }); notify(`Saved ${r.savedCount} mark(s)!`); setMarksGrid(await academicsApi.getMarksGrid(termId, subjectId, sectionId)) } catch (e) { fail(e) } }} className="rounded-lg bg-emerald-700 text-white px-3 py-1.5 font-bold">Save Marks</button>
+                  </>
                 )}
                 {isTermLocked && (
                   <span className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 font-bold text-amber-900"><Lock className="h-3.5 w-3.5" /> {String(selectedTermObj?.name || '').replace(/\s*\(locked\)\s*/i, '')} Locked</span>
                 )}
               </div>
             </div>
+            {marksPasteOpen && marksGrid && !isTermLocked && (
+              <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 space-y-2">
+                <p className="font-semibold text-indigo-900">Paste CSV / Excel columns (<code>ADM-101, 82</code> or tab-separated) to preview before saving:</p>
+                <textarea rows={3} value={marksPasteText} onChange={(e) => setMarksPasteText(e.target.value)} placeholder={'ADM-101, 78\nADM-102, 85'} className="w-full rounded border bg-white font-mono text-[11px] p-2" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const maxM = Number(marksGrid.maxMarks || 100)
+                    const map = {}
+                    marksPasteText.split(/\r?\n/).forEach((line) => {
+                      const [adm, sc] = line.split(/[,\t]/).map((s) => (s || '').trim())
+                      if (adm && sc !== undefined && sc !== '' && !Number.isNaN(Number(sc))) {
+                        map[adm.toUpperCase()] = Math.max(0, Math.min(maxM, Number(sc)))
+                      }
+                    })
+                    let applied = 0
+                    setMarksGrid((g) => ({
+                      ...g,
+                      rows: g.rows.map((row) => {
+                        const hit = map[String(row.admissionNo || '').toUpperCase()]
+                        if (hit !== undefined) { applied++; return { ...row, score: hit } }
+                        return row
+                      }),
+                    }))
+                    notify(`Imported ${applied} score(s) into preview — click Save Marks to commit.`)
+                    setMarksPasteOpen(false)
+                  }}
+                  className="rounded bg-indigo-700 text-white px-3 py-1 font-bold"
+                >
+                  Apply to Grid
+                </button>
+              </div>
+            )}
             {lastDraft && (
               <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 space-y-2">
                 <p><strong>AI Remark Draft:</strong> {lastDraft.draftText}</p>
@@ -487,7 +546,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                         const val = e.target.value === '' ? '' : Math.max(0, Math.min(Number(marksGrid.maxMarks || 100), Number(e.target.value)))
                         setMarksGrid((g) => ({ ...g, rows: g.rows.map((x) => x.studentId === r.studentId ? { ...x, score: val } : x) }))
                       }} className="w-20 rounded border px-2 py-1 disabled:bg-slate-100 disabled:text-slate-500" /></td>
-                      <td className="p-2 font-bold text-indigo-700">{r.grade || '—'}</td>
+                      <td className="p-2 font-bold text-indigo-700">{r.score !== '' && r.score != null ? previewGrade(r.score, marksGrid.maxMarks) : (r.grade || '—')}</td>
                       <td className="p-2"><input disabled={isTermLocked || !can('MARKS_WRITE')} value={r.remark || ''} onChange={(e) => setMarksGrid((g) => ({ ...g, rows: g.rows.map((x) => x.studentId === r.studentId ? { ...x, remark: e.target.value } : x) }))} className="w-full rounded border px-2 py-1 disabled:bg-slate-100 disabled:text-slate-500" /></td>
                       <td className="p-2">{can('AI_REMARK_DRAFT') && !isTermLocked && <button disabled={r.score === '' || r.score == null} title={r.score === '' || r.score == null ? 'Enter a score first' : 'Generate remark draft'} onClick={async () => { try { setLastDraft(await academicsApi.draftAiRemark({ examTermId: termId, subjectId, studentId: r.studentId })); notify('Remark draft ready!') } catch (e) { fail(e) } }} className="rounded bg-indigo-50 border border-indigo-200 px-2 py-1 font-bold text-indigo-800 inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"><Sparkles className="h-3 w-3" /> Draft</button>}</td>
                     </tr>
@@ -540,19 +599,30 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
               <h2 className="text-sm font-bold text-slate-900">Weekly Period Grid (Mon–Sat)</h2>
               <p className="text-[11px] text-slate-500">Zero teacher clashes enforced in PostgreSQL</p>
             </div>
-            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setMyOnlyTimetable((v) => !v)} className={`rounded-lg border px-2.5 py-1.5 font-bold ${myOnlyTimetable ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-300'}`}>{myOnlyTimetable ? 'My Timetable: ON' : 'My Timetable'}</button>
+              <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead className="bg-slate-50 text-[10.5px] font-semibold uppercase text-slate-500 border-b">
-                <tr><th className="px-3 py-2">Period</th>{DAYS.map((d) => <th key={d} className="px-3 py-2">{d}</th>)}</tr>
+                <tr><th className="px-3 py-2">Period &amp; Timing</th>{DAYS.map((d) => <th key={d} className="px-3 py-2">{d}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {PERIODS.map((p) => (
+                {[1, 2, 'BREAK', 3, 4, 5].map((p) => {
+                  if (p === 'BREAK') {
+                    return (
+                      <tr key="break" className="bg-amber-50/70">
+                        <td colSpan={7} className="px-3 py-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-amber-800">Short Break · 10:00–10:15</td>
+                      </tr>
+                    )
+                  }
+                  return (
                   <tr key={p}>
-                    <td className="px-3 py-2.5 font-bold text-slate-700 whitespace-nowrap">P{p}</td>
+                    <td className="px-3 py-2.5 font-bold text-slate-700 whitespace-nowrap">P{p} <span className="block text-[9.5px] font-normal text-slate-400">{PERIOD_TIMINGS[p]}</span></td>
                     {DAYS.map((d) => {
-                      const slot = timetable.find((s) => s.dayOfWeek === d && Number(s.periodNo) === p)
+                      const slot = timetable.find((s) => s.dayOfWeek === d && Number(s.periodNo) === p && (!myOnlyTimetable || s.teacherUserId === user?.id))
                       const subjName = slot ? (slot.subjectName || slot.subjectCode || subjects.find((x) => x.id === slot.subjectId)?.name || 'Subject') : ''
                       const tchName = slot ? (slot.teacherName || teachers.find((x) => x.id === slot.teacherUserId)?.fullName || '') : ''
                       return (
@@ -567,7 +637,8 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                       )
                     })}
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -607,9 +678,11 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
           <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold">Available Free Substitutes ({freeSubs.length})</h2>
-              <select aria-label="Target class for substitution" value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded border bg-white px-2 py-1 text-[11px]">
-                {classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-              </select>
+              {can('TIMETABLE_WRITE') && (
+                <select aria-label="Target class for substitution" value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded border bg-white px-2 py-1 text-[11px]">
+                  {classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+              )}
             </div>
             {freeSubs.length === 0 ? <p className="text-slate-400">No free substitutes loaded yet — click Search Available Teachers.</p> : (
               <div className="divide-y">{freeSubs.map((t, i) => (

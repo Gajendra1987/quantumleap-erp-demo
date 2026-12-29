@@ -1,9 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { Kanban, Table2, Archive, Plus, CheckCircle2, Calendar, UserPlus, Phone, XCircle } from 'lucide-react'
+import { Kanban, Table2, Archive, Plus, CheckCircle2, Calendar, UserPlus, Phone, XCircle, MessageCircle } from 'lucide-react'
 import { crmApi } from '../../api/crmApi'
-import { maskPhone, sortSectionsNaturally, CRM_STAGE_ORDER } from '../../utils/formatters'
+import { sortSectionsNaturally, CRM_STAGE_ORDER } from '../../utils/formatters'
 
 const STAGES = ['NEW', 'CONTACTED', 'TOUR', 'KYC', 'ENROLLED']
+const LOST_REASONS = ['FEE_BUDGET', 'DISTANCE', 'COMPETITOR', 'TIMING', 'RELOCATED', 'OTHER']
+const WA_TEMPLATES = [
+  ['BROCHURE', 'Brochure'],
+  ['TOUR_REMINDER', 'Tour Reminder'],
+  ['KYC_PENDING', 'KYC Docs'],
+  ['FEE_STRUCTURE', 'Fee Structure'],
+]
 
 export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, notify, fail }) {
   const [leads, setLeads] = useState([])
@@ -13,10 +20,13 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
   const [stageFilter, setStageFilter] = useState('ALL')
   const [priorityOnly, setPriorityOnly] = useState(false)
   const [activeLead, setActiveLead] = useState(null)
+  const [notes, setNotes] = useState([])
+  const [noteForm, setNoteForm] = useState({ noteType: 'CALL', outcome: 'CONNECTED', body: '', nextFollowUpDate: '' })
   const [enrolLeadTarget, setEnrolLeadTarget] = useState(null)
   const [enrolSectionId, setEnrolSectionId] = useState('')
   const [lostModalLead, setLostModalLead] = useState(null)
-  const [lostReason, setLostReason] = useState('')
+  const [lostCategory, setLostCategory] = useState('FEE_BUDGET')
+  const [lostDetail, setLostDetail] = useState('')
   const [revealedPhones, setRevealedPhones] = useState({})
   const [sortCol, setSortCol] = useState('childName')
   const [sortAsc, setSortAsc] = useState(true)
@@ -36,6 +46,11 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
   }, [fail])
 
   useEffect(() => { load() }, [activeTab])
+
+  useEffect(() => {
+    if (!activeLead?.id) { setNotes([]); return }
+    crmApi.listNotes(activeLead.id).then((r) => setNotes(r || [])).catch(() => setNotes([]))
+  }, [activeLead?.id])
 
   const filtered = leads.filter((l) =>
     `${l.childName} ${l.parentName || ''} ${l.leadCode} ${l.grade}`.toLowerCase().includes(search.toLowerCase()) &&
@@ -88,6 +103,21 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
     try { return typeof raw === 'string' ? JSON.parse(raw) : (raw || {}) } catch { return {} }
   }
 
+  // Real pending-KYC check inspecting actual kycStatusJson docs (fixes QLV2-156!)
+  const hasPendingKyc = (lead) => Object.values(parseKyc(lead?.kycStatusJson)).some((v) => String(v).toLowerCase() === 'pending')
+
+  const handleToggleReveal = async (leadId) => {
+    if (revealedPhones[leadId]) {
+      setRevealedPhones((p) => { const n = { ...p }; delete n[leadId]; return n })
+      return
+    }
+    try {
+      const res = await crmApi.revealPhone(leadId)
+      setRevealedPhones((p) => ({ ...p, [leadId]: res.parentPhone }))
+      notify('Phone number revealed (view logged in audit trail).')
+    } catch (e) { fail(e) }
+  }
+
   const createLead = async (e) => {
     e.preventDefault()
     if (!form.childName || !form.parentPhone) return fail(new Error('Child name and phone are required'))
@@ -107,7 +137,7 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
             {activeTab === 'kanban' ? <Kanban className="h-5 w-5 text-indigo-700" /> : activeTab === 'table' ? <Table2 className="h-5 w-5 text-indigo-700" /> : <Archive className="h-5 w-5 text-indigo-700" />}
             {{ kanban: 'Admissions Pipeline Board', table: 'Leads Table', lost: 'Lost Archive' }[activeTab] || 'Admissions CRM'}
           </h1>
-          <p className="text-xs text-slate-500">Enquiry-to-enrollment funnel · Follow-up SLA alerts, KYC verification &amp; safe enrolment handoff</p>
+          <p className="text-xs text-slate-500">Enquiry-to-enrollment funnel · Call notes, WhatsApp follow-ups &amp; audited phone reveal</p>
         </div>
       </div>
 
@@ -178,11 +208,13 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
                         {(l.stage === 'NEW' || l.stage === 'CONTACTED') && (
                           <button onClick={async () => { try { const start = new Date(Date.now() + 86400000); const end = new Date(start.getTime() + 1800000); await crmApi.bookTour({ leadId: l.id, slotStart: start.toISOString(), slotEnd: end.toISOString() }); notify(`Tour booked for ${l.childName}`); load() } catch (e) { fail(e) } }} className="rounded border px-2 py-0.5 text-[10px] font-semibold hover:bg-slate-50 inline-flex items-center gap-0.5"><Calendar className="h-2.5 w-2.5" /> Tour</button>
                         )}
-                        <button onClick={async () => { try { await crmApi.updateKyc(l.id, '{"birth":"verified","tc":"verified","marks":"na"}', true); notify(`KYC verified for ${l.childName}`); load() } catch (e) { fail(e) } }} className="rounded border border-emerald-200 bg-emerald-50 text-emerald-800 px-2 py-0.5 text-[10px] font-bold inline-flex items-center gap-0.5"><CheckCircle2 className="h-2.5 w-2.5" /> KYC</button>
+                        {hasPendingKyc(l) && (
+                          <button onClick={async () => { try { await crmApi.updateKyc(l.id, '{"birth":"verified","tc":"verified","marks":"na"}', true); notify(`KYC verified for ${l.childName}`); load() } catch (e) { fail(e) } }} className="rounded border border-emerald-200 bg-emerald-50 text-emerald-800 px-2 py-0.5 text-[10px] font-bold inline-flex items-center gap-0.5"><CheckCircle2 className="h-2.5 w-2.5" /> Verify KYC</button>
+                        )}
                         {classes.length > 0 && (
                           <button onClick={() => openEnrolModal(l)} className="rounded bg-indigo-700 text-white px-2 py-0.5 text-[10px] font-bold inline-flex items-center gap-0.5"><UserPlus className="h-2.5 w-2.5" /> Enrol</button>
                         )}
-                        <button onClick={() => { setLostModalLead(l); setLostReason('') }} className="rounded border border-rose-200 text-rose-700 px-1.5 py-0.5 text-[10px] font-semibold hover:bg-rose-50 inline-flex items-center gap-0.5"><XCircle className="h-2.5 w-2.5" /> Lost</button>
+                        <button onClick={() => { setLostModalLead(l); setLostCategory('FEE_BUDGET'); setLostDetail('') }} className="rounded border border-rose-200 text-rose-700 px-1.5 py-0.5 text-[10px] font-semibold hover:bg-rose-50 inline-flex items-center gap-0.5"><XCircle className="h-2.5 w-2.5" /> Lost</button>
                       </div>
                     )}
                   </div>
@@ -206,8 +238,8 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
                   <th className="p-2.5">Parent</th>
                   <th className="p-2.5">Phone</th>
                   <th className="p-2.5 cursor-pointer" onClick={() => toggleSort('stage')}>Stage</th>
-                  <th className="p-2.5">SLA</th>
-                  <th className="p-2.5">Sibling</th>
+                  <th className="p-2.5">{activeTab === 'lost' ? 'Lost Reason' : 'SLA'}</th>
+                  <th className="p-2.5">{activeTab === 'lost' ? 'Lost Date' : 'Sibling'}</th>
                   <th className="p-2.5 text-right">Actions</th>
                 </tr>
               </thead>
@@ -221,18 +253,28 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
                     <td className="p-2.5">{l.grade}</td>
                     <td className="p-2.5">{l.parentName || '—'}</td>
                     <td className="p-2.5 font-mono text-[11px] text-slate-600">
-                      {revealedPhones[l.id] ? l.parentPhone : maskPhone(l.parentPhone)}
-                      <button type="button" onClick={() => setRevealedPhones((p) => ({ ...p, [l.id]: !p[l.id] }))} className="ml-1.5 text-[10px] font-sans font-semibold text-indigo-700 hover:underline">{revealedPhones[l.id] ? 'Hide' : 'Show'}</button>
+                      {revealedPhones[l.id] || l.parentPhone}
+                      {can('CRM_WRITE') && (
+                        <button type="button" onClick={() => handleToggleReveal(l.id)} className="ml-1.5 text-[10px] font-sans font-semibold text-indigo-700 hover:underline">{revealedPhones[l.id] ? 'Hide' : 'Show'}</button>
+                      )}
                     </td>
                     <td className="p-2.5"><span className="rounded-full border px-2 py-0.5 text-[10px] font-bold">{l.stage}</span></td>
-                    <td className="p-2.5">{l.slaOverdue ? <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">Overdue</span> : <span className="text-emerald-700 text-[10px] font-semibold">OK</span>}</td>
-                    <td className="p-2.5">{l.siblingVerified ? 'Verified' : l.siblingMatchFlag ? 'Match pending' : '—'}</td>
+                    <td className="p-2.5">
+                      {activeTab === 'lost'
+                        ? <span className="text-slate-700">{l.lostReason || '—'}</span>
+                        : (l.slaOverdue ? <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">Overdue</span> : <span className="text-emerald-700 text-[10px] font-semibold">OK</span>)}
+                    </td>
+                    <td className="p-2.5">
+                      {activeTab === 'lost'
+                        ? (l.lostAt ? new Date(l.lostAt).toLocaleDateString('en-IN') : '—')
+                        : (l.siblingVerified ? 'Verified' : l.siblingMatchFlag ? 'Match pending' : '—')}
+                    </td>
                     <td className="p-2.5 text-right space-x-1 whitespace-nowrap">
                       {can('CRM_WRITE') && l.stage !== 'ENROLLED' && l.stage !== 'LOST' && (
                         <>
-                          <button onClick={async () => { try { await crmApi.updateKyc(l.id, '{"birth":"verified","tc":"verified","marks":"na"}', true); notify('KYC verified!'); load() } catch (e) { fail(e) } }} className="rounded border px-2 py-0.5 font-semibold">Verify KYC</button>
+                          {hasPendingKyc(l) && <button onClick={async () => { try { await crmApi.updateKyc(l.id, '{"birth":"verified","tc":"verified","marks":"na"}', true); notify('KYC verified!'); load() } catch (e) { fail(e) } }} className="rounded border px-2 py-0.5 font-semibold">Verify KYC</button>}
                           {classes.length > 0 && <button onClick={() => openEnrolModal(l)} className="rounded bg-indigo-700 text-white px-2 py-0.5 font-bold">Enrol</button>}
-                          <button onClick={() => { setLostModalLead(l); setLostReason('') }} className="rounded border border-rose-200 text-rose-700 px-2 py-0.5 font-semibold">Lost</button>
+                          <button onClick={() => { setLostModalLead(l); setLostCategory('FEE_BUDGET'); setLostDetail('') }} className="rounded border border-rose-200 text-rose-700 px-2 py-0.5 font-semibold">Lost</button>
                         </>
                       )}
                     </td>
@@ -244,10 +286,10 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
         </div>
       )}
 
-      {/* Lead Detail Drawer with KYC Checklist & Click-to-Call */}
+      {/* Lead Detail Drawer with KYC Checklist, Audited Reveal, Notes Timeline & WA Templates */}
       {activeLead && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end" onClick={() => setActiveLead(null)}>
-          <div className="w-full max-w-sm bg-white h-full shadow-2xl p-5 space-y-3 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-md bg-white h-full shadow-2xl p-5 space-y-3 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between border-b pb-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">{activeLead.childName}</h3>
@@ -259,8 +301,10 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
               <p><strong>Parent:</strong> {activeLead.parentName || '—'}</p>
               <p className="flex items-center gap-2">
                 <strong>Phone:</strong>
-                <span className="font-mono">{revealedPhones[activeLead.id] ? activeLead.parentPhone : maskPhone(activeLead.parentPhone)}</span>
-                <button type="button" onClick={() => setRevealedPhones((p) => ({ ...p, [activeLead.id]: !p[activeLead.id] }))} className="inline-flex items-center gap-0.5 text-[10px] font-bold text-indigo-700 hover:underline"><Phone className="h-3 w-3" /> {revealedPhones[activeLead.id] ? 'Hide' : 'Reveal'}</button>
+                <span className="font-mono">{revealedPhones[activeLead.id] || activeLead.parentPhone}</span>
+                {can('CRM_WRITE') && (
+                  <button type="button" onClick={() => handleToggleReveal(activeLead.id)} className="inline-flex items-center gap-0.5 text-[10px] font-bold text-indigo-700 hover:underline"><Phone className="h-3 w-3" /> {revealedPhones[activeLead.id] ? 'Hide' : 'Reveal (Audited)'}</button>
+                )}
               </p>
               <p><strong>Stage:</strong> {activeLead.stage}</p>
               <p><strong>SLA Due:</strong> {activeLead.slaDueAt ? new Date(activeLead.slaDueAt).toLocaleString('en-IN') : '—'} ({activeLead.slaOverdue ? 'Overdue' : 'On Track'})</p>
@@ -272,6 +316,41 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
                 <div key={k} className="flex justify-between capitalize"><span>{k === 'birth' ? 'Birth Certificate' : k === 'tc' ? 'Transfer Certificate' : 'Previous Marksheet'}</span><strong className={v === 'verified' ? 'text-emerald-700' : 'text-amber-700'}>{String(v)}</strong></div>
               ))}
             </div>
+            {can('CRM_WRITE') && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3 space-y-2">
+                <p className="font-bold text-emerald-900 flex items-center gap-1"><MessageCircle className="h-3.5 w-3.5" /> 1-Click WhatsApp Templates</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {WA_TEMPLATES.map(([key, label]) => (
+                    <button key={key} type="button" onClick={async () => { try { await crmApi.sendTemplate(activeLead.id, key); notify(`Queued ${label} WhatsApp template!`); crmApi.listNotes(activeLead.id).then((r) => setNotes(r || [])) } catch (e) { fail(e) } }} className="rounded-full border border-emerald-300 bg-white px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100">{label}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="rounded-lg border p-3 space-y-2">
+              <p className="font-bold text-slate-800">Follow-up Notes &amp; Call Log ({notes.length})</p>
+              {can('CRM_WRITE') && (
+                <div className="space-y-1.5">
+                  <div className="flex gap-1.5">
+                    <select value={noteForm.noteType} onChange={(e) => setNoteForm({ ...noteForm, noteType: e.target.value })} className="rounded border bg-white px-2 py-1 text-[10px] font-semibold"><option>CALL</option><option>NOTE</option><option>VISIT</option></select>
+                    <select value={noteForm.outcome} onChange={(e) => setNoteForm({ ...noteForm, outcome: e.target.value })} className="rounded border bg-white px-2 py-1 text-[10px] font-semibold"><option>CONNECTED</option><option>CALLBACK</option><option>NO_ANSWER</option><option>INTERESTED</option></select>
+                    <input type="date" aria-label="Next follow-up date" value={noteForm.nextFollowUpDate} onChange={(e) => setNoteForm({ ...noteForm, nextFollowUpDate: e.target.value })} className="rounded border px-2 py-1 text-[10px] flex-1" />
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input value={noteForm.body} onChange={(e) => setNoteForm({ ...noteForm, body: e.target.value })} placeholder="Add call summary or note…" className="flex-1 rounded border px-2.5 py-1 text-[11px]" />
+                    <button type="button" onClick={async () => { try { await crmApi.addNote(activeLead.id, { noteType: noteForm.noteType, outcome: noteForm.outcome, body: noteForm.body, nextFollowUpAt: noteForm.nextFollowUpDate ? `${noteForm.nextFollowUpDate}T10:00:00Z` : null }); setNoteForm({ ...noteForm, body: '', nextFollowUpDate: '' }); notify('Note saved!'); crmApi.listNotes(activeLead.id).then((r) => setNotes(r || [])) } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 text-[10px] font-bold">Save</button>
+                  </div>
+                </div>
+              )}
+              <div className="divide-y max-h-48 overflow-y-auto">
+                {notes.length === 0 ? <p className="text-slate-400 text-[10.5px]">No follow-up notes logged yet.</p> : notes.map((n) => (
+                  <div key={n.id} className="py-1.5 text-[11px]">
+                    <div className="flex justify-between text-[10px] text-slate-500"><strong>{n.noteType}{n.outcome ? ` · ${n.outcome}` : ''}</strong><span>{n.createdAt ? new Date(n.createdAt).toLocaleDateString('en-IN') : ''}</span></div>
+                    <p className="text-slate-800">{n.body}</p>
+                    {n.authorName && <p className="text-[9.5px] text-slate-400">by {n.authorName}</p>}
+                  </div>
+                ))}
+              </div>
+            </div>
             {can('CRM_WRITE') && activeLead.stage === 'LOST' && (
               <button type="button" onClick={async () => { try { await crmApi.updateStage(activeLead.id, 'CONTACTED'); notify(`Restored ${activeLead.childName} to Contacted.`); setActiveLead(null); load() } catch (e) { fail(e) } }} className="w-full rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 py-1.5 font-bold">Restore to Active Pipeline</button>
             )}
@@ -279,7 +358,7 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
         </div>
       )}
 
-      {/* Safe Enrol Confirmation Modal (Grade-matched section!) */}
+      {/* Safe Enrol Confirmation Modal (Real KYC doc completion check!) */}
       {enrolLeadTarget && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" onClick={() => setEnrolLeadTarget(null)}>
           <div className="w-full max-w-sm rounded-xl bg-white border p-5 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
@@ -288,8 +367,8 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
             <select value={enrolSectionId} onChange={(e) => setEnrolSectionId(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold">
               {classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
-            {enrolLeadTarget.stage !== 'KYC' && (
-              <p className="rounded bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-900">Note: KYC is not yet verified for this enquiry. You may still confirm enrolment for provisional admission.</p>
+            {hasPendingKyc(enrolLeadTarget) && (
+              <p className="rounded bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-900">Warning: Required KYC documents are still pending for {enrolLeadTarget.childName}. You may still confirm provisional enrolment.</p>
             )}
             <div className="flex justify-end gap-2 pt-1">
               <button type="button" onClick={() => setEnrolLeadTarget(null)} className="rounded border px-3 py-1.5">Cancel</button>
@@ -312,25 +391,28 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
         </div>
       )}
 
-      {/* Mark Lost Reason Modal */}
+      {/* Structured Mark Lost Reason Modal */}
       {lostModalLead && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" onClick={() => setLostModalLead(null)}>
           <div className="w-full max-w-sm rounded-xl bg-white border p-5 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-sm font-bold text-slate-900">Mark Enquiry Lost: {lostModalLead.childName}</h3>
-            <input value={lostReason} onChange={(e) => setLostReason(e.target.value)} placeholder="Reason (e.g. Fee budget, relocated, joined competitor)" className="w-full rounded-lg border px-3 py-2" />
+            <select value={lostCategory} onChange={(e) => setLostCategory(e.target.value)} className="w-full rounded-lg border bg-white px-3 py-2 font-semibold">
+              {LOST_REASONS.map((r) => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}
+            </select>
+            <input value={lostDetail} onChange={(e) => setLostDetail(e.target.value)} placeholder="Optional details..." className="w-full rounded-lg border px-3 py-2" />
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setLostModalLead(null)} className="rounded border px-3 py-1.5">Cancel</button>
               <button
                 type="button"
-                disabled={!lostReason.trim()}
                 onClick={async () => {
                   try {
-                    await crmApi.updateStage(lostModalLead.id, 'LOST', lostReason.trim())
+                    const fullReason = lostDetail.trim() ? `${lostCategory}: ${lostDetail.trim()}` : lostCategory
+                    await crmApi.updateStage(lostModalLead.id, 'LOST', fullReason)
                     notify(`Moved ${lostModalLead.childName} to Lost Archive.`)
                     setLostModalLead(null); load()
                   } catch (e) { fail(e) }
                 }}
-                className="rounded bg-rose-700 text-white px-4 py-1.5 font-bold disabled:opacity-50"
+                className="rounded bg-rose-700 text-white px-4 py-1.5 font-bold"
               >
                 Archive Lost
               </button>

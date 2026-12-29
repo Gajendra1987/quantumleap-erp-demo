@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { Home, BookOpen, Bus, CheckCircle2, Bell, ShieldCheck, Calculator, FileText, Receipt, CreditCard } from 'lucide-react'
+import {
+  Home, BookOpen, Bus, CheckCircle2, Bell, ShieldCheck, Calculator,
+  FileText, Receipt, CreditCard, CalendarDays, Users, Printer, Landmark
+} from 'lucide-react'
 import { attendanceApi, apiDownloadFile } from '../../api/client'
 import { portalApi } from '../../api/portalApi'
 import { i18nPushApi } from '../../api/i18nPushApi'
 import { enterpriseAiApi } from '../../api/enterpriseAiApi'
-import { academicsApi } from '../../api/academicsApi'
+import { sprint9Api } from '../../api/sprint9Api'
 import { feesApi } from '../../api/feesApi'
 import { fmtINR } from '../../utils/formatters'
 
@@ -12,6 +15,8 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
   const [children, setChildren] = useState([])
   const [summary, setSummary] = useState(null)
   const [receipts, setReceipts] = useState([])
+  const [payInfo, setPayInfo] = useState(null)
+  const [schoolLife, setSchoolLife] = useState({ calendarEvents: [], ptmSlots: [], busRoutes: [], examTerms: [] })
   const [loading, setLoading] = useState(true)
   const [selectedChildId, setSelectedChildId] = useState('ALL')
   const [diary, setDiary] = useState([])
@@ -20,9 +25,15 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
   const [emiQuote, setEmiQuote] = useState(null)
   const [devices, setDevices] = useState([])
   const [marksheet, setMarksheet] = useState(null)
+  const [selectedTermId, setSelectedTermId] = useState('')
   const [phoneFrame, setPhoneFrame] = useState(false)
   const [consents, setConsents] = useState({})
-  const [payNotice, setPayNotice] = useState(false)
+  const [payModal, setPayModal] = useState(false)
+  const [payChildId, setPayChildId] = useState('')
+  const [payMode, setPayMode] = useState('UPI')
+  const [payBusy, setPayBusy] = useState(false)
+  const [diaryFilter, setDiaryFilter] = useState('ALL')
+
   const fmtDate = (d) => {
     if (!d) return ''
     try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) } catch { return d }
@@ -31,13 +42,15 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [ch, sm, rc, d, lv, dv] = await Promise.all([
+      const [ch, sm, rc, d, lv, dv, pi, sl] = await Promise.all([
         attendanceApi.myChildren(),
         portalApi.getParentSummary(),
         portalApi.getParentReceipts().catch(() => []),
         portalApi.listDiary(),
         portalApi.listLeaves().catch(() => []),
         i18nPushApi.listMyDevices().catch(() => []),
+        portalApi.getPaymentInfo().catch(() => null),
+        portalApi.getSchoolLife().catch(() => ({ calendarEvents: [], ptmSlots: [], busRoutes: [], examTerms: [] })),
       ])
       setChildren(ch || [])
       setSummary(sm)
@@ -45,11 +58,15 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
       setDiary(d || [])
       setLeaves(lv || [])
       setDevices(dv || [])
+      setPayInfo(pi)
+      setSchoolLife(sl || { calendarEvents: [], ptmSlots: [], busRoutes: [], examTerms: [] })
+      if (!selectedTermId && sl?.examTerms?.[0]?.id) setSelectedTermId(sl.examTerms[0].id)
       if (!leaveForm.studentId && ch?.[0]?.id) setLeaveForm((p) => ({ ...p, studentId: ch[0].id }))
+      if (!payChildId && ch?.[0]?.id) setPayChildId(ch[0].id)
     } catch (err) { fail(err) } finally {
       setLoading(false)
     }
-  }, [fail, leaveForm.studentId])
+  }, [fail, leaveForm.studentId, payChildId, selectedTermId])
 
   useEffect(() => { load() }, [activeTab])
 
@@ -59,6 +76,25 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
   const activeDuePaise = selectedChildId === 'ALL'
     ? totalFamilyDuePaise
     : Number(dueByChild[selectedChildId]?.duePaise ?? children.find((c) => c.id === selectedChildId)?.feePendingPaise ?? 0)
+  const visibleDiary = diaryFilter === 'ALL'
+    ? diary
+    : diary.filter((d) => `${d.title || ''} ${d.body || d.bodyMarkdown || ''} ${d.audience || ''}`.toLowerCase().includes(diaryFilter.toLowerCase()))
+
+  const handleTestCheckout = async () => {
+    const child = children.find((c) => c.id === payChildId) || children[0]
+    if (!child) return
+    const duePaise = Number(dueByChild[child.id]?.duePaise ?? child.feePendingPaise ?? 0)
+    if (duePaise <= 0) return fail(new Error(`${child.fullName} has ₹0 pending fees.`))
+    setPayBusy(true)
+    try {
+      const r = await portalApi.testCheckout({ studentId: child.id, amountPaise: duePaise, paymentMode: payMode })
+      notify(`Payment successful! Receipt ${r.receiptNo} (${fmtINR(r.amountPaise)}) issued.`)
+      setPayModal(false)
+      load()
+    } catch (err) { fail(err) } finally {
+      setPayBusy(false)
+    }
+  }
 
   const inner = (
     <div className="space-y-4 text-xs">
@@ -82,7 +118,11 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
             ) : activeDuePaise > 0 ? (
               <div className="flex flex-wrap gap-1.5">
                 <button
-                  onClick={() => setPayNotice((v) => !v)}
+                  onClick={() => {
+                    const firstDue = children.find((c) => Number(dueByChild[c.id]?.duePaise ?? 0) > 0) || children[0]
+                    setPayChildId(selectedChildId !== 'ALL' ? selectedChildId : (firstDue?.id || ''))
+                    setPayModal(true)
+                  }}
                   className="rounded-lg bg-emerald-700 text-white px-3 py-1.5 font-bold inline-flex items-center gap-1 hover:bg-emerald-800"
                 >
                   <CreditCard className="h-3.5 w-3.5" /> Pay Now (UPI)
@@ -103,12 +143,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
               <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">All Fees Paid</span>
             )}
           </div>
-          {payNotice && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[11px] text-emerald-900 space-y-1">
-              <p className="font-bold">Online Payment Gateway (Pilot Mode)</p>
-              <p>Live UPI/Razorpay checkout is activated during school go-live cutover. In this pilot, please pay at the School Fee Counter or via NEFT and download your instant receipt below.</p>
-            </div>
-          )}
+
           {emiQuote && (
             <div className="rounded-xl border bg-white p-3 space-y-1">
               <p><strong>6-Month Easy EMI Estimate:</strong> {fmtINR(emiQuote.monthlyEmiPaise)}/month · Total {fmtINR(emiQuote.totalPayablePaise)} (Interest {fmtINR(emiQuote.totalInterestPaise)})</p>
@@ -127,6 +162,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
               )}
             </div>
           )}
+
           <div className="space-y-2.5">
             {visibleChildren.map((c) => {
               const info = dueByChild[c.id] || {}
@@ -157,10 +193,17 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
             })}
           </div>
 
+          {payInfo && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-1 text-[11px]">
+              <p className="font-bold text-slate-800 flex items-center gap-1.5"><Landmark className="h-3.5 w-3.5 text-indigo-700" /> Direct NEFT / UPI Trust Bank Details</p>
+              <p className="text-slate-600">{payInfo.bankName} · A/C <strong className="font-mono">{payInfo.accountNo}</strong> · IFSC <strong className="font-mono">{payInfo.ifsc}</strong> · UPI <strong className="font-mono">{payInfo.upiId}</strong></p>
+            </div>
+          )}
+
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
             <h2 className="font-bold flex items-center gap-1.5"><Receipt className="h-4 w-4 text-indigo-700" /> Payment History &amp; Receipts ({receipts.length})</h2>
             {receipts.length === 0 ? (
-              <p className="text-slate-400">No fee receipts posted yet for your children.</p>
+              <p className="text-slate-400">No fee receipts posted yet. Use Pay Now above or pay at the school fee counter.</p>
             ) : (
               <div className="divide-y">
                 {receipts.filter((r) => selectedChildId === 'ALL' || r.studentId === selectedChildId).map((r) => (
@@ -190,15 +233,22 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
       {activeTab === 'diary' && (
         <>
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
-            <h2 className="font-bold flex items-center gap-1.5"><BookOpen className="h-4 w-4 text-indigo-700" /> Diary &amp; Circulars ({diary.length})</h2>
-            {diary.length === 0 ? (
-              <p className="text-slate-400">No homework or school circulars posted for your children yet.</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold flex items-center gap-1.5"><BookOpen className="h-4 w-4 text-indigo-700" /> Diary &amp; Circulars ({visibleDiary.length})</h2>
+              <div className="flex gap-1">
+                {[['ALL', 'All'], ...children.map((c) => [c.sectionLabel || c.fullName.split(' ')[0], c.fullName.split(' ')[0]])].map(([val, lbl]) => (
+                  <button key={val} type="button" onClick={() => setDiaryFilter(val)} className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${diaryFilter === val ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-200'}`}>{lbl}</button>
+                ))}
+              </div>
+            </div>
+            {visibleDiary.length === 0 ? (
+              <p className="text-slate-400">No homework or circulars match this filter yet.</p>
             ) : (
-              <div className="divide-y">{diary.map((d) => (
+              <div className="divide-y">{visibleDiary.map((d) => (
                 <div key={d.id} className="py-2 space-y-1">
-                  <div className="flex justify-between gap-2">
+                  <div className="flex flex-wrap justify-between gap-2">
                     <p className="font-bold text-slate-900">{d.title}</p>
-                    <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-full px-2 py-0.5 shrink-0">{d.createdAt ? fmtDate(d.createdAt) : (d.subject || d.audience)}</span>
+                    <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-full px-2 py-0.5 shrink-0">{d.createdAt ? fmtDate(d.createdAt) : (d.subject || d.audience || 'Notice')}</span>
                   </div>
                   <p className="text-slate-600">{d.bodyMarkdown || d.body}</p>
                   {children[0] && <button onClick={async () => { try { await portalApi.ackDiary(d.id, children[0].id); notify('Acknowledged!') } catch (e) { fail(e) } }} className="rounded border border-emerald-200 bg-emerald-50 text-emerald-800 px-2.5 py-0.5 text-[10px] font-bold inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> Acknowledge</button>}
@@ -230,35 +280,46 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
 
       {activeTab === 'reports' && (
         <>
-          <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
-            <h2 className="font-bold flex items-center gap-1.5"><FileText className="h-4 w-4 text-indigo-700" /> Published Marksheets &amp; Report Cards</h2>
-            <p className="text-slate-500 text-[11px]">Check the latest published exam term marksheet for your children.</p>
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold flex items-center gap-1.5"><FileText className="h-4 w-4 text-indigo-700" /> Published Marksheets &amp; Report Cards</h2>
+              {schoolLife.examTerms?.length > 0 && (
+                <select aria-label="Select exam term" value={selectedTermId} onChange={(e) => setSelectedTermId(e.target.value)} className="rounded border bg-white px-2 py-1 text-[11px] font-semibold">
+                  {schoolLife.examTerms.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.board})</option>)}
+                </select>
+              )}
+            </div>
             {children.map((c) => (
               <div key={c.id} className="flex items-center justify-between border-b py-1.5">
                 <span className="font-semibold">{c.fullName}</span>
                 <button
                   onClick={async () => {
                     try {
-                      const ms = await academicsApi.getParentChildMarksheet(c.id, '')
-                      setMarksheet({ name: c.fullName, data: ms })
+                      const det = await portalApi.getMarksheetDetail(c.id, selectedTermId)
+                      setMarksheet({ name: c.fullName, termName: det.termName, board: det.board, data: det.marksheet })
                     } catch (e) {
                       setMarksheet({ name: c.fullName, emptyMsg: e?.message || 'No published report card is available yet.' })
                     }
                   }}
                   className="rounded border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
                 >
-                  Check Latest
+                  Check Report Card
                 </button>
               </div>
             ))}
             {marksheet && (
-              <div className="rounded-lg bg-slate-50 border p-2.5 text-[11px] space-y-1">
-                <strong>{marksheet.name}:</strong>{' '}
+              <div className="rounded-lg bg-slate-50 border p-3 text-[11px] space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span><strong>{marksheet.name}</strong>{marksheet.termName ? ` · ${marksheet.termName} (${marksheet.board})` : ''}</span>
+                  {!marksheet.emptyMsg && (
+                    <button type="button" onClick={() => window.print()} className="rounded border bg-white px-2 py-0.5 text-[10px] font-bold inline-flex items-center gap-1 hover:bg-slate-100"><Printer className="h-3 w-3" /> Print / PDF</button>
+                  )}
+                </div>
                 {marksheet.emptyMsg ? (
                   <span className="text-slate-600">{marksheet.emptyMsg}</span>
                 ) : marksheet.data?.subjects?.length ? (
                   <>
-                    <span>{marksheet.data.termName || 'Latest Term'} — <strong>{marksheet.data.percentage ?? 0}% ({marksheet.data.grade || '—'})</strong></span>
+                    <p>Score: <strong>{marksheet.data.totalObtained}/{marksheet.data.totalMax} ({marksheet.data.percentage}%) · Grade {marksheet.data.grade}</strong></p>
                     <div className="grid grid-cols-2 gap-1 pt-1">
                       {marksheet.data.subjects.map((sub, idx) => (
                         <div key={idx} className="rounded bg-white border px-2 py-1 flex justify-between">
@@ -274,13 +335,71 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
               </div>
             )}
           </div>
+
+          {/* Academic & Exam Calendar (QLV2-153) */}
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+            <h2 className="font-bold flex items-center gap-1.5"><CalendarDays className="h-4 w-4 text-indigo-700" /> Academic &amp; Exam Calendar ({schoolLife.calendarEvents?.length || 0})</h2>
+            {(schoolLife.calendarEvents || []).length === 0 ? (
+              <p className="text-slate-400">No upcoming events published yet.</p>
+            ) : (
+              <div className="divide-y">{schoolLife.calendarEvents.map((ev) => (
+                <div key={ev.id} className="py-1.5 flex justify-between gap-2">
+                  <span><strong>{ev.title}</strong> <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-600">{ev.eventType}</span></span>
+                  <span className="text-slate-500 shrink-0">{fmtDate(ev.eventDate)}</span>
+                </div>
+              ))}</div>
+            )}
+          </div>
+
+          {/* 1-Click PTM Slot Booking (QLV2-153) */}
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+            <h2 className="font-bold flex items-center gap-1.5"><Users className="h-4 w-4 text-indigo-700" /> Parent-Teacher Meeting (PTM) Slots</h2>
+            {(schoolLife.ptmSlots || []).length === 0 ? (
+              <p className="text-slate-400">No PTM slots open right now.</p>
+            ) : (
+              <div className="divide-y">{schoolLife.ptmSlots.map((p) => (
+                <div key={p.id} className="py-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span><strong>{p.teacherName}</strong> · {fmtDate(p.slotDate)} ({p.startTime}–{p.endTime})</span>
+                  {p.status === 'AVAILABLE' && children[0] ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await sprint9Api.bookPtmSlot(p.id, children[0].id, 'Booked via Parent Portal')
+                          notify(`PTM slot booked with ${p.teacherName}!`)
+                          load()
+                        } catch (e) { fail(e) }
+                      }}
+                      className="rounded bg-indigo-700 text-white px-2.5 py-0.5 text-[10px] font-bold"
+                    >
+                      Book Slot
+                    </button>
+                  ) : (
+                    <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">{p.status}</span>
+                  )}
+                </div>
+              ))}</div>
+            )}
+          </div>
+
+          {/* School Bus Routes & Driver Contact (QLV2-153) */}
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold flex items-center gap-1.5"><Bus className="h-4 w-4 text-indigo-700" /> Bus Tracking &amp; Route Alerts</h2>
-              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">Coming Soon</span>
+              <h2 className="font-bold flex items-center gap-1.5"><Bus className="h-4 w-4 text-indigo-700" /> School Bus Routes &amp; Tracking</h2>
+              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">Live GPS Coming Soon</span>
             </div>
-            <p className="text-slate-600 text-[11px]">Live school bus GPS tracking activates once the school&apos;s vehicle tracking devices are linked. Arrival alerts will be delivered via Push and WhatsApp.</p>
+            {(schoolLife.busRoutes || []).length === 0 ? (
+              <p className="text-slate-600 text-[11px]">Route details appear here once transport is enabled for your campus.</p>
+            ) : (
+              <div className="divide-y">{schoolLife.busRoutes.map((br) => (
+                <div key={br.id} className="py-1.5 flex flex-wrap justify-between gap-2">
+                  <span><strong>{br.routeCode}</strong> · {br.vehiclePlate} · Driver: {br.driverName}</span>
+                  <span className="font-mono text-[10px] text-slate-600">{br.driverPhone || '—'}</span>
+                </div>
+              ))}</div>
+            )}
           </div>
+
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
             <h2 className="font-bold flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-indigo-700" /> Communication &amp; Privacy Preferences</h2>
             {children.map((c) => (
@@ -318,9 +437,40 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
             <h2 className="font-bold flex items-center gap-1.5"><Bell className="h-4 w-4 text-indigo-700" /> Device Notifications ({devices.length} registered)</h2>
             <button onClick={async () => { try { await i18nPushApi.registerDevice({ platform: 'WEB_PUSH', rawToken: `web_token_${Date.now()}`, deviceLabel: 'Browser App' }); notify('Notifications enabled on this device.'); load() } catch (e) { fail(e) } }} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-bold">Enable Alerts on This Device</button>
-            <div className="divide-y">{devices.map((dv) => <div key={dv.id} className="py-1 flex justify-between"><span>{dv.deviceLabel} ({dv.platform})</span><span className="font-mono text-[10px] text-slate-500">{dv.maskedToken}</span></div>)}</div>
+            <div className="divide-y">{devices.map((dv) => <div key={dv.id} className="py-1 flex justify-between"><span>{dv.deviceLabel}</span><span className="font-mono text-[10px] text-slate-500">{dv.maskedToken}</span></div>)}</div>
           </div>
         </>
+      )}
+
+      {/* Test-Mode Online Checkout Modal (QLV2-152) */}
+      {payModal && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" onClick={() => setPayModal(false)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white border p-5 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">Pay School Fees Online</h3>
+              <span className="rounded-full bg-amber-50 border border-amber-300 px-2 py-0.5 text-[9px] font-bold text-amber-900">TEST MODE</span>
+            </div>
+            <select value={payChildId} onChange={(e) => setPayChildId(e.target.value)} className="w-full rounded-lg border bg-white px-3 py-2 font-semibold">
+              {children.map((c) => <option key={c.id} value={c.id}>{c.fullName} — Due {fmtINR(Number(dueByChild[c.id]?.duePaise ?? 0))}</option>)}
+            </select>
+            <div className="grid grid-cols-3 gap-1.5">
+              {['UPI', 'CARD', 'NEFT'].map((m) => (
+                <button key={m} type="button" onClick={() => setPayMode(m)} className={`rounded-lg border py-2 font-bold ${payMode === m ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'bg-white text-slate-600'}`}>{m}</button>
+              ))}
+            </div>
+            {payInfo && (
+              <div className="rounded-lg bg-slate-50 border p-2.5 text-[10.5px] text-slate-600 space-y-0.5">
+                <p><strong>{payInfo.bankName}</strong> · IFSC {payInfo.ifsc}</p>
+                <p>A/C: <span className="font-mono">{payInfo.accountNo}</span> · UPI: <span className="font-mono">{payInfo.upiId}</span></p>
+              </div>
+            )}
+            <p className="text-[10px] text-slate-500">Test checkout posts a real receipt in the pilot ledger so you can verify instant PDF receipt download. Live Razorpay activates at school go-live.</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setPayModal(false)} className="rounded-lg border px-3 py-1.5">Cancel</button>
+              <button type="button" disabled={payBusy} onClick={handleTestCheckout} className="rounded-lg bg-emerald-700 text-white px-4 py-1.5 font-bold disabled:opacity-50">{payBusy ? 'Processing…' : 'Confirm Test Payment'}</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
@@ -331,7 +481,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
             {activeTab === 'home' ? <Home className="h-5 w-5 text-indigo-700" /> : activeTab === 'diary' ? <BookOpen className="h-5 w-5 text-indigo-700" /> : <Bus className="h-5 w-5 text-indigo-700" />}
-            {{ home: 'Parent Home & Fees', diary: 'Diary & Leave Requests', reports: 'Marks & Bus Alerts' }[activeTab]}
+            {{ home: 'Parent Home & Fees', diary: 'Diary & Leave Requests', reports: 'Marks, Calendar & PTM' }[activeTab]}
           </h1>
           <p className="text-xs text-slate-500">Private family view · Showing your linked children only</p>
         </div>

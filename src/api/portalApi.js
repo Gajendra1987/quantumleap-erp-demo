@@ -15,6 +15,11 @@ export const portalApi = {
 
   getParentSummary: () => apiRequest('/api/v1/parent/summary'),
   getParentReceipts: () => apiRequest('/api/v1/parent/receipts'),
+  getPaymentInfo: () => apiRequest('/api/v1/parent/payment-info'),
+  testCheckout: (payload) => apiRequest('/api/v1/parent/payments/test-checkout', { method: 'POST', body: payload }),
+  getSchoolLife: () => apiRequest('/api/v1/parent/school-life'),
+  getMarksheetDetail: (studentId, termId = '') =>
+    apiRequest(`/api/v1/parent/children/${studentId}/marksheet-detail${termId ? `?termId=${encodeURIComponent(termId)}` : ''}`),
   setConsent: (studentId, purpose, granted) =>
     apiRequest('/api/v1/notify/consents', { method: 'PUT', body: { studentId, purpose, granted } }),
   listOutbox: () => apiRequest('/api/v1/notify/outbox'),

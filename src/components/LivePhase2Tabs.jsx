@@ -75,13 +75,57 @@ export function LivePayrollTab({ can, notify, fail }) {
                   )}
                   <button disabled={selectedRun.status === 'DRAFT'} title={selectedRun.status === 'DRAFT' ? 'Lock payroll run before exporting bank advice' : ''} onClick={() => apiDownloadFile(sprint9Api.getNeftAdviceUrl(selectedRun.id), `neft-${selectedRun.monthYear}.csv`).then(() => notify('Downloaded NEFT Advice CSV!')).catch(fail)} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"><Download className="h-3 w-3" /> NEFT CSV</button>
                   <button disabled={selectedRun.status === 'DRAFT'} title={selectedRun.status === 'DRAFT' ? 'Lock payroll run before exporting Form 24Q' : ''} onClick={() => apiDownloadFile(sprint9Api.getForm24QUrl(selectedRun.id), `form-24q-${selectedRun.monthYear}.csv`).then(() => notify('Downloaded Form 24Q TDS CSV!')).catch(fail)} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"><Download className="h-3 w-3" /> Form 24Q</button>
+                  <button
+                    disabled={selectedRun.status === 'DRAFT'}
+                    title={selectedRun.status === 'DRAFT' ? 'Lock payroll run before exporting EPFO ECR' : ''}
+                    onClick={() => {
+                      const ecrLines = lines.map((l) => {
+                        const basic = Math.round(Number(l.basicPaise || 0) / 100)
+                        const gross = Math.round(Number(l.grossPaise || 0) / 100)
+                        const epfWages = Math.min(15000, basic)
+                        const epfEe = Math.round(Number(l.epfEmpPaise || 0) / 100)
+                        const epsEr = Math.min(1250, Math.round(epfWages * 0.0833))
+                        const epfErDiff = Math.max(0, epfEe - epsEr)
+                        return `${l.employeeCode}#~#${l.fullName}#~#${gross}#~#${epfWages}#~#${epfWages}#~#${epfWages}#~#${epfEe}#~#${epsEr}#~#${epfErDiff}#~#0#~#0`
+                      }).join('\n')
+                      const blob = new Blob([ecrLines], { type: 'text/plain;charset=utf-8' })
+                      const url = URL.createObjectURL(blob)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = `epfo-ecr-${selectedRun.monthYear}.txt`
+                      a.click()
+                      setTimeout(() => URL.revokeObjectURL(url), 1000)
+                      notify('Downloaded EPFO ECR file!')
+                    }}
+                    className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <Download className="h-3 w-3" /> EPFO ECR
+                  </button>
                 </div>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center bg-slate-50 border rounded-lg p-2.5 text-[10.5px]">
+                <div><p className="text-slate-500">Gross</p><p className="font-bold tabular-nums">{fmtINR(selectedRun.grossTotalPaise)}</p></div>
+                <div><p className="text-slate-500">EPF (EE)</p><p className="font-bold tabular-nums text-indigo-700">{fmtINR(selectedRun.epfEmpPaise)}</p></div>
+                <div><p className="text-slate-500">ESI (EE)</p><p className="font-bold tabular-nums text-indigo-700">{fmtINR(selectedRun.esiEmpPaise)}</p></div>
+                <div><p className="text-slate-500">Prof. Tax</p><p className="font-bold tabular-nums text-indigo-700">{fmtINR(selectedRun.ptPaise)}</p></div>
+                <div><p className="text-slate-500">TDS</p><p className="font-bold tabular-nums text-rose-700">{fmtINR(selectedRun.tdsPaise)}</p></div>
+                <div><p className="text-slate-500">Net Pay</p><p className="font-bold tabular-nums text-emerald-700">{fmtINR(selectedRun.netTotalPaise)}</p></div>
               </div>
               <div className="divide-y">
                 {lines.map((l) => (
                   <div key={l.id} className="py-2 flex items-center justify-between gap-2">
-                    <div><strong>{l.fullName}</strong> <span className="text-slate-500">({l.employeeCode})</span><p className="text-[10px] text-slate-500">Gross {fmtINR(l.grossPaise)} · TDS {fmtINR(l.tdsPaise)} · Net {fmtINR(l.netPaise)}</p></div>
-                    <button onClick={() => apiDownloadFile(sprint9Api.getPayslipPdfUrl(l.id), `payslip-${l.employeeCode}.pdf`).then(() => notify('Downloaded Payslip PDF!')).catch(fail)} className="text-indigo-700 font-bold hover:underline">PDF ↓</button>
+                    <div>
+                      <strong>{l.fullName}</strong> <span className="text-slate-500">({l.employeeCode} · {l.taxRegime})</span>
+                      <p className="text-[10px] text-slate-500 tabular-nums">Gross {fmtINR(l.grossPaise)} · EPF {fmtINR(l.epfEmpPaise)} · ESI {fmtINR(l.esiEmpPaise)} · PT {fmtINR(l.ptPaise)} · TDS {fmtINR(l.tdsPaise)} · <strong>Net {fmtINR(l.netPaise)}</strong></p>
+                    </div>
+                    <button
+                      disabled={selectedRun.status === 'DRAFT'}
+                      title={selectedRun.status === 'DRAFT' ? 'Lock run before issuing payslips' : 'Download PDF payslip'}
+                      onClick={() => apiDownloadFile(sprint9Api.getPayslipPdfUrl(l.id), `payslip-${l.employeeCode}.pdf`).then(() => notify('Downloaded Payslip PDF!')).catch(fail)}
+                      className="text-indigo-700 font-bold hover:underline disabled:text-slate-300 disabled:no-underline disabled:cursor-not-allowed"
+                    >
+                      PDF ↓
+                    </button>
                   </div>
                 ))}
               </div>
