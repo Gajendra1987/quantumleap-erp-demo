@@ -23,9 +23,12 @@ export const sprint9Api = {
   addKpiGoal: (payload) => apiRequest('/api/v1/kpis/goals', { method: 'POST', body: payload }),
   toggleKpiGoal: (goalId, completed) => apiRequest(`/api/v1/kpis/goals/${encodeURIComponent(goalId)}`, { method: 'PATCH', body: { completed } }),
 
-  // Timetable & Clash-Free Auto-Substitution (QLV2-65)
+  // Timetable & Clash-Free Auto-Substitution (QLV2-65, QLV2-170)
   saveTimetableSlot: (payload) => apiRequest('/api/v1/timetable/slots', { method: 'PUT', body: payload }),
-  listSectionTimetable: (sectionId) => apiRequest(`/api/v1/timetable/sections/${encodeURIComponent(sectionId)}`),
+  saveWeekTimetableSlot: (payload) => apiRequest('/api/v1/timetable/week-slots', { method: 'PUT', body: payload }),
+  copyWeekTimetable: (payload) => apiRequest('/api/v1/timetable/copy-week', { method: 'POST', body: payload }),
+  listSectionTimetable: (sectionId, weekStart = '') =>
+    apiRequest(`/api/v1/timetable/sections/${encodeURIComponent(sectionId)}${weekStart ? `?weekStart=${encodeURIComponent(weekStart)}` : ''}`),
   findFreeSubstitutes: (date, day, periodNo, absentTeacherId, sectionId = '', subjectId = '') => {
     const params = new URLSearchParams({ date, day, periodNo: String(periodNo), absentTeacherId })
     if (sectionId) params.set('sectionId', sectionId)

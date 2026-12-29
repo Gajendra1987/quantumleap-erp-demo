@@ -528,7 +528,7 @@ export function LiveMigrationTab({ campusId, notify, fail }) {
 }
 
 export function LiveCampusModulesTab({ can, campusId, notify, fail }) {
-  const [data, setData] = useState({ books: [], activeLoans: [], hostelRooms: [], activeAllocations: [], vendors: [], purchaseOrders: [], rfidDevices: [] })
+  const [data, setData] = useState({ books: [], activeLoans: [], reservations: [], hostelRooms: [], activeAllocations: [], vendors: [], purchaseOrders: [], rfidDevices: [] })
   const [book, setBook] = useState({ barcode: '', title: '', author: '', totalCopies: 2 })
   const [room, setRoom] = useState({ blockName: 'Block A', roomNo: '', roomType: 'DOUBLE', bedCapacity: 2, monthlyFeePaise: 750000 })
   const [vendor, setVendor] = useState({ vendorCode: '', name: '', gstin: '' })
@@ -583,7 +583,61 @@ export function LiveCampusModulesTab({ can, campusId, notify, fail }) {
             <button onClick={async () => { try { await campusModulesApi.addBook({ campusId, ...book, category: 'GENERAL' }); notify('Book added!'); setBook({ ...book, barcode: '', title: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Add</button>
           </div>
           )}
-          {(data.books || []).map((b) => <div key={b.id} className="border-b py-1 flex justify-between"><span><strong>{b.title}</strong> ({b.barcode})</span><span>{b.availableCopies}/{b.totalCopies} avail</span></div>)}
+          {(data.books || []).map((b) => {
+            const avail = Number(b.availableCopies ?? 0)
+            const hasActiveRes = (data.reservations || []).some((r) => r.bookId === b.id && ['REQUESTED', 'APPROVED'].includes(r.status))
+            return (
+              <div key={b.id} className="border-b py-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span><strong>{b.title}</strong> ({b.barcode})</span>
+                <div className="flex items-center gap-2">
+                  <span className={`font-semibold tabular-nums ${avail > 0 ? 'text-emerald-700' : 'text-rose-700'}`}>{avail}/{b.totalCopies} avail</span>
+                  <button
+                    type="button"
+                    disabled={isBusy(`res-${b.id}`) || hasActiveRes}
+                    onClick={() => runMut(`res-${b.id}`, async () => {
+                      try {
+                        const r = await campusModulesApi.reserveBook({ bookId: b.id, note: avail > 0 ? 'Hold requested from Library' : 'Waitlist interest' })
+                        notify(`${r.requestType === 'HOLD' ? 'Hold reserved' : 'Joined waitlist'} for "${b.title}"!`)
+                        load()
+                      } catch (e) { fail(e) }
+                    })}
+                    className={`rounded border px-2 py-0.5 text-[10px] font-bold disabled:opacity-50 ${avail > 0 ? 'border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100' : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'}`}
+                  >
+                    {hasActiveRes ? 'Requested' : avail > 0 ? 'Hold Copy' : 'Join Waitlist'}
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+          {(data.reservations || []).length > 0 && (
+            <div className="pt-2 space-y-1.5 border-t border-slate-100">
+              <p className="text-[11px] font-bold text-slate-600">Hold &amp; Waitlist Requests ({data.reservations.length})</p>
+              {data.reservations.map((r) => {
+                const isOpen = r.status === 'REQUESTED' || r.status === 'APPROVED'
+                const isLibAdmin = can('PRINCIPAL_LOOPS_WRITE') || can('SETUP_ADMIN')
+                return (
+                  <div key={r.id} className="rounded border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <strong className="truncate">{r.bookTitle}</strong>
+                        <span className={`rounded-full border px-1.5 py-0 text-[9.5px] font-bold ${r.requestType === 'HOLD' ? 'bg-indigo-50 text-indigo-800 border-indigo-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>{r.requestType}</span>
+                        <span className="rounded-full border border-slate-200 bg-white px-1.5 py-0 text-[9.5px] font-semibold text-slate-700">{r.status}</span>
+                      </div>
+                      <p className="text-[10px] text-slate-500">{r.requestedByName} · needed by {r.neededByDate}</p>
+                    </div>
+                    {isOpen && (
+                      <div className="flex gap-1 shrink-0">
+                        {isLibAdmin && r.status === 'REQUESTED' && (
+                          <button type="button" onClick={async () => { try { await campusModulesApi.decideReservation(r.id, true); notify('Reservation approved!'); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2 py-0.5 text-[10px] font-bold">Approve</button>
+                        )}
+                        <button type="button" onClick={async () => { try { await campusModulesApi.cancelReservation(r.id); notify('Reservation cancelled.'); load() } catch (e) { fail(e) } }} className="rounded border bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">Cancel</button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
           {(data.activeLoans || []).filter((l) => l.status === 'ISSUED').map((l) => (
             <div key={l.id} className="border-b py-1 flex justify-between items-center">
               <span>{l.title} → <strong>{l.studentName}</strong> (due {l.dueDate})</span>

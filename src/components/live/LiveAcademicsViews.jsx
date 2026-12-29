@@ -42,6 +42,18 @@ const dayCodeForDate = (dateStr) => {
   const idx = new Date(`${dateStr}T00:00:00`).getDay()
   return ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][idx] || 'MON'
 }
+const getMondayIso = (dateStr) => {
+  const d = new Date(`${dateStr}T00:00:00Z`)
+  const day = d.getUTCDay()
+  const diff = day === 0 ? -6 : 1 - day
+  d.setUTCDate(d.getUTCDate() + diff)
+  return d.toISOString().slice(0, 10)
+}
+const shiftIsoDays = (dateStr, delta) => {
+  const d = new Date(`${dateStr}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + delta)
+  return d.toISOString().slice(0, 10)
+}
 
 export function KpiHorizonCards({ data, campusId, notify, fail, onGoalsChanged }) {
   return (
@@ -90,6 +102,8 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const [diaryForm, setDiaryForm] = useState({ grade: 'All', subject: 'Mathematics', title: '', body: '', dueDate: '', consentRequired: false })
   const [diaryFiles, setDiaryFiles] = useState([])
   const [timetable, setTimetable] = useState([])
+  const [weekStart, setWeekStart] = useState(() => getMondayIso(getTodayIstIso()))
+  const [useBaselineTt, setUseBaselineTt] = useState(false)
   const [myOnlyTimetable, setMyOnlyTimetable] = useState(false)
   const [marksPasteOpen, setMarksPasteOpen] = useState(false)
   const [marksPasteText, setMarksPasteText] = useState('')
@@ -165,7 +179,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
     }
     if (activeTab === 'diary' && can('DIARY_READ')) portalApi.listDiary(diaryLimit, 0).then((d) => setDiary(d || [])).catch(() => {})
     if (activeTab === 'timetable' && sectionId && can('TIMETABLE_READ')) {
-      sprint9Api.listSectionTimetable(sectionId).then((r) => setTimetable(r || [])).catch(() => {})
+      sprint9Api.listSectionTimetable(sectionId, useBaselineTt ? '' : weekStart).then((r) => setTimetable(r || [])).catch(() => {})
     }
     if (activeTab === 'subs' && can('TIMETABLE_READ') && subQuery.absentTeacherId) {
       sprint9Api.findFreeSubstitutes(subQuery.date, subQuery.day, subQuery.periodNo, subQuery.absentTeacherId, sectionId, subjectId)
@@ -181,7 +195,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
         .catch((err) => { setClassKpis([]); setKpiError(err?.message || 'Access restricted to your assigned class sections.') })
       if (user?.id) sprint9Api.getTeacherKpi(user.id).then(setMyKpi).catch(() => {})
     }
-  }, [activeTab, sectionId, attDate])
+  }, [activeTab, sectionId, attDate, weekStart, useBaselineTt])
 
   const presentCount = roster.filter((s) => (s.status || 'P') === 'P').length
   const absentCount = roster.filter((s) => s.status === 'A').length
@@ -770,15 +784,46 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
         </div>
       )}
 
-      {/* 4. TIMETABLE (Full Mon–Sat × P1–P5 Weekly Matrix!) */}
+      {/* 4. TIMETABLE (Full Mon–Sat × P1–P5 Weekly Matrix w/ Rotating Week Selector — QLV2-170!) */}
       {activeTab === 'timetable' && (
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden text-xs">
           <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Weekly Period Grid (Mon–Sat)</h2>
-              <p className="text-[11px] text-slate-500">Zero teacher clashes automatically checked</p>
+              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                Weekly Period Grid (Mon–Sat)
+                <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${useBaselineTt ? 'bg-slate-100 text-slate-600 border-slate-200' : timetable.some((s) => s.isOverride) ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-indigo-50 text-indigo-800 border-indigo-200'}`}>
+                  {useBaselineTt ? 'Baseline Template' : timetable.some((s) => s.isOverride) ? 'Custom Week Overrides' : 'Following Baseline'}
+                </span>
+              </h2>
+              <p className="text-[11px] text-slate-500">Zero teacher clashes automatically checked · All timings in {DEFAULT_TZ_LABEL}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-50 overflow-hidden">
+                <button type="button" onClick={() => { setUseBaselineTt(false); setWeekStart((w) => shiftIsoDays(w, -7)) }} className="px-2 py-1.5 font-bold hover:bg-white">‹ Prev</button>
+                <span className="px-2.5 py-1.5 font-semibold text-slate-800 border-x border-slate-200 bg-white tabular-nums">
+                  {useBaselineTt ? 'Baseline' : `Wk of ${weekStart}`}
+                </span>
+                <button type="button" onClick={() => { setUseBaselineTt(false); setWeekStart((w) => shiftIsoDays(w, 7)) }} className="px-2 py-1.5 font-bold hover:bg-white">Next ›</button>
+              </div>
+              <button type="button" onClick={() => setUseBaselineTt((v) => !v)} className={`rounded-lg border px-2.5 py-1.5 font-semibold ${useBaselineTt ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300'}`}>
+                {useBaselineTt ? 'Show Week View' : 'Baseline'}
+              </button>
+              {can('TIMETABLE_WRITE') && !useBaselineTt && sectionId && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const prev = shiftIsoDays(weekStart, -7)
+                      const res = await sprint9Api.copyWeekTimetable({ sectionId, sourceWeekStart: prev, targetWeekStart: weekStart })
+                      notify(`Copied ${res.copiedCount} slot(s) from week of ${prev}!`)
+                      setTimetable((await sprint9Api.listSectionTimetable(sectionId, weekStart)) || [])
+                    } catch (e) { fail(e) }
+                  }}
+                  className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 font-bold text-indigo-800 hover:bg-indigo-100"
+                >
+                  Copy Prev Week
+                </button>
+              )}
               <button type="button" onClick={() => setMyOnlyTimetable((v) => !v)} className={`rounded-lg border px-2.5 py-1.5 font-bold ${myOnlyTimetable ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-300'}`}>{myOnlyTimetable ? 'My Timetable: ON' : 'My Timetable'}</button>
               <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{formatSectionLabel(c.label)}</option>)}</select>
             </div>
@@ -807,8 +852,11 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                       return (
                         <td key={d} className="px-3 py-2.5">
                           {slot ? (
-                            <div className="rounded bg-indigo-50 border border-indigo-100 px-2 py-1">
-                              <p className="font-semibold text-indigo-900">{subjName}</p>
+                            <div className={`rounded border px-2 py-1 ${slot.isOverride ? 'bg-amber-50 border-amber-300' : 'bg-indigo-50 border-indigo-100'}`}>
+                              <p className="font-semibold text-indigo-900 flex items-center justify-between gap-1">
+                                <span>{subjName}</span>
+                                {slot.isOverride && <span className="rounded bg-amber-200 px-1 text-[8.5px] font-bold text-amber-900">Wk</span>}
+                              </p>
                               <p className="text-[10px] text-indigo-700">{tchName}</p>
                             </div>
                           ) : <span className="text-slate-300">—</span>}

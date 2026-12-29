@@ -15,6 +15,15 @@ export const campusModulesApi = {
       method: 'POST',
       body: { returnDate, finePerDayPaise },
     }),
+  reserveBook: (payload) =>
+    apiRequest('/api/v1/campus/library/reservations', { method: 'POST', body: payload }),
+  cancelReservation: (id) =>
+    apiRequest(`/api/v1/campus/library/reservations/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+  decideReservation: (id, approve, studentId = null) =>
+    apiRequest(`/api/v1/campus/library/reservations/${encodeURIComponent(id)}/decision`, {
+      method: 'POST',
+      body: { approve, studentId },
+    }),
 
   // Hostel
   createHostelRoom: (payload) => apiRequest('/api/v1/campus/hostel/rooms', { method: 'POST', body: payload }),
