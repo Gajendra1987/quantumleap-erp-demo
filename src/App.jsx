@@ -78,7 +78,7 @@ export default function App() {
     tryRefreshSession()
       .then((data) => {
         if (active && data?.user) {
-          setLiveUser(data.user)
+          setLiveUser({ ...data.user, ...(data.plan || {}) })
           setShowLogin(false)
         }
       })

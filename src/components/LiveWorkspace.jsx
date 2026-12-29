@@ -505,8 +505,8 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
               {brand?.crest || 'QL'}
             </div>
             <div className="min-w-0">
-              <span className="text-sm font-bold tracking-tight text-slate-900 truncate block">{brand?.schoolName || 'Vidya Education Trust'}</span>
-              <p className="text-[10px] text-slate-500 hidden sm:block truncate">{brand?.tagline || 'CBSE · ICSE · IB Group'} · Powered by QuantumLeap</p>
+              <span className="text-sm font-bold tracking-tight text-slate-900 truncate block">{brand?.schoolName || 'QuantumLeap School ERP'}</span>
+              <p className="text-[10px] text-slate-500 hidden sm:block truncate">{brand?.tagline || 'K-12 Multi-Board School OS'} · Powered by QuantumLeap</p>
             </div>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -580,18 +580,21 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
                 <Shield className="h-4 w-4 text-amber-700 shrink-0" />
                 <span>Support View ({planInfo.impersonation.readOnly ? 'Read-Only' : 'Elevated'}) · Operator: {planInfo.impersonation.operatorEmail} · Ticket: {planInfo.impersonation.ticketRef}</span>
               </span>
-              <span className="text-[10px] font-bold uppercase tracking-wide text-amber-800">Expires {new Date(planInfo.impersonation.expiresAt).toLocaleTimeString()}</span>
+              <span className="text-[10px] font-bold uppercase tracking-wide text-amber-800">Expires {new Date(planInfo.impersonation.expiresAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} IST</span>
             </div>
           )}
 
-          {isDecisionMaker && planInfo?.limits && (planInfo.limits.studentWarning || planInfo.limits.campusWarning) && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2 text-xs text-amber-900 flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
-                <span>Approaching {planInfo.planDisplayName || planInfo.planCode} plan limit — Students: <strong>{planInfo.limits.studentCount}/{planInfo.limits.studentCap}</strong> · Campuses: <strong>{planInfo.limits.campusCount}/{planInfo.limits.campusCap}</strong></span>
-              </span>
-            </div>
-          )}
+          {isDecisionMaker && planInfo?.limits && (planInfo.limits.studentWarning || planInfo.limits.campusWarning) && (() => {
+            const atCap = planInfo.limits.studentCount >= planInfo.limits.studentCap || planInfo.limits.campusCount >= planInfo.limits.campusCap
+            return (
+              <div className={`rounded-xl border px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${atCap ? 'border-rose-300 bg-rose-50 text-rose-900' : 'border-amber-200 bg-amber-50/70 text-amber-900'}`}>
+                <span className="flex items-center gap-2">
+                  <AlertTriangle className={`h-4 w-4 shrink-0 ${atCap ? 'text-rose-600' : 'text-amber-600'}`} />
+                  <span>{atCap ? `${planInfo.planDisplayName || planInfo.planCode} plan limit reached` : `Approaching ${planInfo.planDisplayName || planInfo.planCode} plan limit`} — Students: <strong>{planInfo.limits.studentCount}/{planInfo.limits.studentCap}</strong> · Campuses: <strong>{planInfo.limits.campusCount}/{planInfo.limits.campusCap}</strong></span>
+                </span>
+              </div>
+            )
+          })()}
 
           {currentTabMeta?.readOnly && (
             <div className="rounded-xl border border-slate-300 bg-slate-100 px-4 py-2 text-xs text-slate-700">
@@ -800,7 +803,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
         </main>
         {/* Clean Branded Footer inside right column so sticky sidebar never gets pushed under header */}
         <footer className="no-print border-t border-slate-200 bg-white px-4 py-3 pb-4 text-center text-[11px] text-slate-500">
-          {brand?.schoolName || 'Vidya Education Trust'}{brand?.affiliation && !brand.affiliation.trim().startsWith('·') ? ` (${brand.affiliation})` : ''} · Powered by QuantumLeap School ERP · DPDP Act 2023 Compliant
+          {brand?.schoolName || 'QuantumLeap School ERP'}{brand?.affiliation && !brand.affiliation.trim().startsWith('·') ? ` (${brand.affiliation})` : ''} · Powered by QuantumLeap School ERP · DPDP Act 2023 Compliant
         </footer>
         </div>
       </div>

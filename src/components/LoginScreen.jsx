@@ -73,7 +73,7 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
     try {
       const data = await authApi.staffLogin(tenantCode.trim(), staffEmail.trim(), password)
       setAccessToken(data.accessToken)
-      onLogin(data.user.landingModule || 'teacher', `Signed in via API (${data.user.role})`, data.user)
+      onLogin(data.user.landingModule || 'teacher', `Signed in via API (${data.user.role})`, { ...data.user, ...(data.plan || {}) })
     } catch (err) {
       if (err?.problem?.type?.endsWith('/mfa-required')) {
         setMfaCode('')
@@ -101,7 +101,7 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
     try {
       const data = await authApi.staffLogin(tenantCode.trim(), staffEmail.trim(), password, mfaCode.trim())
       setAccessToken(data.accessToken)
-      onLogin(data.user.landingModule || 'teacher', `Signed in via Staff MFA (${data.user.role})`, data.user)
+      onLogin(data.user.landingModule || 'teacher', `Signed in via Staff MFA (${data.user.role})`, { ...data.user, ...(data.plan || {}) })
     } catch (err) {
       setMfaErr(err.message || 'Invalid authenticator code.')
     } finally {
@@ -152,7 +152,7 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
     try {
       const data = await authApi.verifyParentOtp(tenantCode.trim(), cleanDigits, otp.trim())
       setAccessToken(data.accessToken)
-      onLogin('parent', 'Signed in via Parent OTP API', data.user)
+      onLogin('parent', 'Signed in via Parent OTP API', { ...data.user, ...(data.plan || {}) })
     } catch (err) {
       setOtpErr(err.message || 'Invalid OTP.')
     } finally {
