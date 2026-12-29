@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Kanban, Table2, Archive, Plus, CheckCircle2, Calendar, UserPlus, Phone, XCircle } from 'lucide-react'
 import { crmApi } from '../../api/crmApi'
-import { maskPhone, sortSectionsNaturally } from '../../utils/formatters'
+import { maskPhone, sortSectionsNaturally, CRM_STAGE_ORDER } from '../../utils/formatters'
 
 const STAGES = ['NEW', 'CONTACTED', 'TOUR', 'KYC', 'ENROLLED']
 
@@ -42,7 +42,23 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
     (stageFilter === 'ALL' || l.stage === stageFilter) &&
     (!priorityOnly || l.slaOverdue || l.siblingMatchFlag))
 
+  const gradeRank = (g = '') => {
+    const s = String(g).toUpperCase().trim()
+    if (s.includes('NURSERY')) return -3
+    if (s.includes('LKG')) return -2
+    if (s.includes('UKG') || s.includes('KG')) return -1
+    const m = s.match(/(\d+)/)
+    return m ? Number(m[1]) : 99
+  }
   const sortRows = (rows) => [...rows].sort((a, b) => {
+    if (sortCol === 'grade') {
+      const diff = gradeRank(a.grade) - gradeRank(b.grade)
+      return sortAsc ? diff : -diff
+    }
+    if (sortCol === 'stage') {
+      const diff = (CRM_STAGE_ORDER[a.stage] || 99) - (CRM_STAGE_ORDER[b.stage] || 99)
+      return sortAsc ? diff : -diff
+    }
     const av = String(a[sortCol] ?? '').toLowerCase()
     const bv = String(b[sortCol] ?? '').toLowerCase()
     return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av)

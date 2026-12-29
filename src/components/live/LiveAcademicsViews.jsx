@@ -101,6 +101,14 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const [blueprint, setBlueprint] = useState(null)
   const [bpMarks, setBpMarks] = useState(80)
   const [student360, setStudent360] = useState(null)
+  const [kpiError, setKpiError] = useState('')
+
+  useEffect(() => {
+    if (!student360) return undefined
+    const onKey = (e) => { if (e.key === 'Escape') setStudent360(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [student360])
 
   const loadBase = useCallback(async () => {
     try {
@@ -154,7 +162,10 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
       sprint9Api.getTeacherKpi(user.id).then(setMyKpi).catch(() => setMyKpi(null))
     }
     if (activeTab === 'class-kpi' && sectionId && can('KPI_READ')) {
-      sprint9Api.getSectionStudentKpis(sectionId).then((r) => setClassKpis(r || [])).catch(() => setClassKpis([]))
+      setKpiError('')
+      sprint9Api.getSectionStudentKpis(sectionId)
+        .then((r) => setClassKpis(r || []))
+        .catch((err) => { setClassKpis([]); setKpiError(err?.message || 'Access restricted to your assigned class sections.') })
     }
   }, [activeTab, sectionId])
 
@@ -289,7 +300,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                           key={code}
                           disabled={!can('ATTENDANCE_WRITE')}
                           onClick={() => setRoster((prev) => prev.map((x) => x.id === s.id ? { ...x, status: code } : x))}
-                          className={`h-9 w-9 rounded-lg border text-xs font-bold transition disabled:opacity-60 ${st === code ? cls : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'}`}
+                          className={`h-9 w-9 rounded-lg border text-xs font-bold transition disabled:opacity-60 ${st === code ? cls : code === 'A' ? 'border-rose-200 bg-rose-50/40 text-rose-600 hover:bg-rose-50' : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'}`}
                         >
                           {code}
                         </button>
@@ -452,13 +463,13 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                   <button onClick={async () => { try { const r = await academicsApi.upsertMarks({ examTermId: termId, subjectId, entries: marksGrid.rows.map((x) => ({ studentId: x.studentId, score: Number(x.score ?? 0), remark: x.remark || '', attachmentsJson: '[]' })) }); notify(`Saved ${r.savedCount} mark(s)!`); setMarksGrid(await academicsApi.getMarksGrid(termId, subjectId, sectionId)) } catch (e) { fail(e) } }} className="rounded-lg bg-emerald-700 text-white px-3 py-1.5 font-bold">Save Marks</button>
                 )}
                 {isTermLocked && (
-                  <span className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 font-bold text-amber-900"><Lock className="h-3.5 w-3.5" /> {selectedTermObj?.name} Locked</span>
+                  <span className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 font-bold text-amber-900"><Lock className="h-3.5 w-3.5" /> {String(selectedTermObj?.name || '').replace(/\s*\(locked\)\s*/i, '')} Locked</span>
                 )}
               </div>
             </div>
             {lastDraft && (
               <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 space-y-2">
-                <p><strong>AI Draft ({lastDraft.providerName}, Zero-PII):</strong> {lastDraft.draftText}</p>
+                <p><strong>AI Remark Draft:</strong> {lastDraft.draftText}</p>
                 <div className="flex gap-2">
                   <button onClick={async () => { try { await academicsApi.applyAiRemark(lastDraft.id); notify('Applied & signed off!'); setMarksGrid(await academicsApi.getMarksGrid(termId, subjectId, sectionId)) } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Apply &amp; Sign Off</button>
                   <button onClick={async () => { try { await academicsApi.undoAiRemark(lastDraft.id); notify('Undone!'); setLastDraft(null); setMarksGrid(await academicsApi.getMarksGrid(termId, subjectId, sectionId)) } catch (e) { fail(e) } }} className="rounded border bg-white px-3 py-1 font-semibold inline-flex items-center gap-1"><Undo2 className="h-3 w-3" /> Undo</button>
@@ -478,7 +489,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                       }} className="w-20 rounded border px-2 py-1 disabled:bg-slate-100 disabled:text-slate-500" /></td>
                       <td className="p-2 font-bold text-indigo-700">{r.grade || '—'}</td>
                       <td className="p-2"><input disabled={isTermLocked || !can('MARKS_WRITE')} value={r.remark || ''} onChange={(e) => setMarksGrid((g) => ({ ...g, rows: g.rows.map((x) => x.studentId === r.studentId ? { ...x, remark: e.target.value } : x) }))} className="w-full rounded border px-2 py-1 disabled:bg-slate-100 disabled:text-slate-500" /></td>
-                      <td className="p-2">{can('AI_REMARK_DRAFT') && !isTermLocked && <button onClick={async () => { try { setLastDraft(await academicsApi.draftAiRemark({ examTermId: termId, subjectId, studentId: r.studentId })); notify('Zero-PII draft ready!') } catch (e) { fail(e) } }} className="rounded bg-indigo-50 border border-indigo-200 px-2 py-1 font-bold text-indigo-800 inline-flex items-center gap-1"><Sparkles className="h-3 w-3" /> Draft</button>}</td>
+                      <td className="p-2">{can('AI_REMARK_DRAFT') && !isTermLocked && <button disabled={r.score === '' || r.score == null} title={r.score === '' || r.score == null ? 'Enter a score first' : 'Generate remark draft'} onClick={async () => { try { setLastDraft(await academicsApi.draftAiRemark({ examTermId: termId, subjectId, studentId: r.studentId })); notify('Remark draft ready!') } catch (e) { fail(e) } }} className="rounded bg-indigo-50 border border-indigo-200 px-2 py-1 font-bold text-indigo-800 inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"><Sparkles className="h-3 w-3" /> Draft</button>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -645,7 +656,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
             <p className="font-bold text-slate-700">Class Student KPIs ({classKpis.length})</p>
             <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold bg-white">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
           </div>
-          {classKpis.length === 0 ? <div className="rounded-xl border bg-white p-6 text-center text-slate-400">No class KPI records yet.</div> : (
+          {classKpis.length === 0 ? <div className="rounded-xl border bg-white p-6 text-center text-slate-500">{kpiError || 'No class KPI records yet for this section.'}</div> : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {classKpis.map((k, i) => {
                 const att = k.shortAttendancePct ?? k.attendancePct ?? k.shortTermAttPct

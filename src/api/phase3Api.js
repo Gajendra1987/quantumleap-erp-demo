@@ -10,6 +10,7 @@ export const phase3Api = {
   getCommandCenter: () => apiRequest('/api/v1/trust/command-center'),
   createCapex: (payload) => apiRequest('/api/v1/trust/capex', { method: 'POST', body: payload }),
   approveCapex: (id) => apiRequest(`/api/v1/trust/capex/${encodeURIComponent(id)}/approve`, { method: 'POST' }),
+  rejectCapex: (id, reason = '') => apiRequest(`/api/v1/trust/capex/${encodeURIComponent(id)}/reject`, { method: 'POST', body: { reason } }),
   trigger7pmDigest: (digestDate, recipient, consentGranted = false) =>
     apiRequest('/api/v1/trust/digest/trigger', { method: 'POST', body: { digestDate, recipient, consentGranted } }),
 

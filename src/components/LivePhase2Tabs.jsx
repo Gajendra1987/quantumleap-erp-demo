@@ -127,7 +127,7 @@ export function LiveKpiLoopsTab({ activeTab = 'pulse', can, campusId, notify, fa
     <div className="space-y-4 text-xs">
       {activeTab === 'pulse' && cockpit && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          <div className="rounded-xl border border-l-4 border-l-emerald-600 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Attendance Today</p><p className="text-lg font-extrabold tabular-nums text-emerald-700">{cockpit.todayMarked > 0 ? `${cockpit.todayAttendancePct}%` : 'Not marked'}</p><p className="text-[10px] text-slate-400">{cockpit.todayPresent}/{cockpit.todayMarked || cockpit.totalStudents} students</p></div>
+          <div className="rounded-xl border border-l-4 border-l-emerald-600 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Attendance Today</p><p className="text-lg font-extrabold tabular-nums text-emerald-700">{cockpit.todayMarked > 0 ? `${cockpit.todayAttendancePct}%` : 'Not marked'}</p><p className="text-[10px] text-slate-400">{cockpit.todayPresent}/{cockpit.todayMarked} marked · {cockpit.totalStudents} enrolled</p></div>
           <div className="rounded-xl border border-l-4 border-l-rose-500 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Absent Today</p><p className="text-lg font-extrabold tabular-nums text-rose-700">{cockpit.todayAbsent ?? 0}</p></div>
           <div className="rounded-xl border border-l-4 border-l-amber-500 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Pending Leaves</p><p className="text-lg font-extrabold tabular-nums text-amber-700">{cockpit.pendingLeaves ?? 0}</p></div>
           <div className="rounded-xl border border-l-4 border-l-sky-500 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Open Gate Passes</p><p className="text-lg font-extrabold tabular-nums">{cockpit.openGatePasses ?? 0}</p></div>
@@ -423,12 +423,13 @@ export function LiveCampusModulesTab({ can, campusId, notify, fail }) {
 
   const load = useCallback(async () => {
     try {
+      const canListSkus = can('FINANCE_READ') || can('SETUP_STORE_WRITE') || can('SETUP_ADMIN')
       const [ov, sk] = await Promise.all([
         campusModulesApi.getOverview(),
-        can('OPS_PROCUREMENT') ? setupApi.listStoreSkus().catch(() => []) : Promise.resolve([]),
+        canListSkus ? setupApi.listStoreSkus().catch(() => []) : Promise.resolve([]),
       ])
       setData(ov)
-      if (can('OPS_PROCUREMENT')) {
+      if (canListSkus) {
         setSkus(sk || [])
         setPoForm((p) => ({
           ...p,

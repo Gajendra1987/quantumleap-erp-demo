@@ -38,7 +38,7 @@ export function sortSectionsNaturally(sections = []) {
     const s = String(lbl).toUpperCase().trim()
     if (s.includes('NURSERY')) return -3
     if (s.includes('LKG')) return -2
-    if (s.includes('UKG')) return -1
+    if (s.includes('UKG') || s.includes('KG')) return -1
     const m = s.match(/(\d+)/)
     return m ? Number(m[1]) : 99
   }
@@ -49,3 +49,5 @@ export function sortSectionsNaturally(sections = []) {
     return String(a?.label || a).localeCompare(String(b?.label || b))
   })
 }
+
+export const CRM_STAGE_ORDER = { NEW: 1, CONTACTED: 2, TOUR: 3, KYC: 4, ENROLLED: 5, LOST: 6 }

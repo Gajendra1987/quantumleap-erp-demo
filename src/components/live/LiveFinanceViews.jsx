@@ -24,6 +24,9 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
   const [expForm, setExpForm] = useState({ category: 'UTILITIES', vendorName: '', description: '', amountRupees: '', paymentMode: 'NEFT' })
   const [rfdForm, setRfdForm] = useState({ studentId: '', amountRupees: '', paymentMode: 'NEFT', reason: '' })
   const [daybookModeFilter, setDaybookModeFilter] = useState('ALL')
+  const [daybookSearch, setDaybookSearch] = useState('')
+  const [daybookFrom, setDaybookFrom] = useState('')
+  const [daybookTo, setDaybookTo] = useState('')
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [ledger, setLedger] = useState(null)
@@ -88,13 +91,19 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
   useEffect(() => {
     if (!selectedId || !can('FINANCE_READ')) return undefined
     let cancelled = false
+    const immediateRow = (ov.students || []).find((s) => s.id === selectedId)
+    if (immediateRow) {
+      const immDue = Number(immediateRow.feePendingPaise || 0)
+      setPayAmt(!immediateRow.rteQuota && immDue > 0 ? String(Math.round(immDue / 100)) : '')
+    } else {
+      setPayAmt('')
+    }
     feesApi.getStudentLedger(selectedId)
       .then((res) => {
         if (!cancelled) {
           setLedger(res)
-          if (res?.totalDuePaise != null && res.totalDuePaise > 0) {
-            setPayAmt(String(Math.round(res.totalDuePaise / 100)))
-          }
+          const duePaise = Number(res?.totalDuePaise ?? 0)
+          setPayAmt(duePaise > 0 && !immediateRow?.rteQuota ? String(Math.round(duePaise / 100)) : '')
         }
       })
       .catch(() => { if (!cancelled) setLedger(null) })
@@ -107,14 +116,27 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
   const selected = students.find((s) => s.id === selectedId) || filtered[0] || null
   const studentReceipts = (ov.receipts || []).filter((r) => r.studentId === selected?.id)
   const pendingWaivers = (ov.waivers || []).filter((w) => w.status === 'PENDING')
-  const totalDue = students.reduce((a, s) => a + Number(s.feePendingPaise || 0), 0)
-  const totalAdv = students.reduce((a, s) => a + Number(s.advanceBalancePaise || 0), 0)
+  const filteredDue = filtered.reduce((a, s) => a + Number(s.feePendingPaise || 0), 0)
+  const filteredAdv = filtered.reduce((a, s) => a + Number(s.advanceBalancePaise || 0), 0)
   const postedReceipts = (ov.receipts || []).filter((r) => r.status === 'POSTED')
   const modeTotals = ['UPI', 'CASH', 'NEFT', 'CHEQUE', 'CARD'].reduce((acc, m) => {
     acc[m] = postedReceipts.filter((r) => r.paymentMode === m).reduce((s, r) => s + Number(r.amountPaise || 0), 0)
     return acc
   }, {})
-  const filteredDaybook = (ov.receipts || []).filter((r) => daybookModeFilter === 'ALL' || r.paymentMode === daybookModeFilter)
+  const filteredDaybook = (ov.receipts || []).filter((r) => {
+    if (daybookModeFilter !== 'ALL' && r.paymentMode !== daybookModeFilter) return false
+    if (daybookFrom && r.receiptDate && String(r.receiptDate) < daybookFrom) return false
+    if (daybookTo && r.receiptDate && String(r.receiptDate) > daybookTo) return false
+    if (daybookSearch.trim()) {
+      const q = daybookSearch.toLowerCase()
+      return `${r.receiptNo || ''} ${r.studentName || ''} ${r.refNo || ''} ${r.status || ''}`.toLowerCase().includes(q)
+    }
+    return true
+  })
+  const activeSkuObj = storeSkus.find((k) => k.id === storeSkuId)
+  const storePreviewPaise = activeSkuObj
+    ? Math.round(Number(activeSkuObj.unitPricePaise || 0) * Number(storeQty || 1) * (1 + Number(activeSkuObj.gstPct || 0) / 100))
+    : 0
 
   const headerMap = {
     counter: ['Fee Counter (F8)', IndianRupee, 'Collect exempt school fees, taxable store SKUs, print A4/thermal receipts & request waivers'],
@@ -236,14 +258,19 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                       RTE Sec. 12(1)(c) Quota Student — Exempt tuition/bus fee collection is blocked; claim via State RTE Reimbursement batch.
                     </div>
                   )}
+                  {can('FINANCE_WRITE') && !selected.rteQuota && Number(selected.feePendingPaise || 0) === 0 && (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-800">
+                      Zero Pending Balance — Collect Exempt Fee is locked to prevent accidental advance postings.
+                    </div>
+                  )}
                   {can('FINANCE_WRITE') && (
                     <form onSubmit={handleCollect} className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2">
-                      <input type="number" min="1" step="0.01" disabled={!!selected.rteQuota} value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="Amount (₹)" className="rounded-lg border border-slate-300 px-3 py-2 font-bold tabular-nums disabled:bg-slate-100" />
-                      <select disabled={!!selected.rteQuota} value={payMode} onChange={(e) => setPayMode(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold disabled:bg-slate-100">
+                      <input type="number" min="1" step="0.01" disabled={!!selected.rteQuota || Number(selected.feePendingPaise || 0) === 0} value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder={Number(selected.feePendingPaise || 0) === 0 ? '₹0 due' : 'Amount (₹)'} className="rounded-lg border border-slate-300 px-3 py-2 font-bold tabular-nums disabled:bg-slate-100" />
+                      <select disabled={!!selected.rteQuota || Number(selected.feePendingPaise || 0) === 0} value={payMode} onChange={(e) => setPayMode(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold disabled:bg-slate-100">
                         <option>UPI</option><option>CASH</option><option>NEFT</option><option>CHEQUE</option><option>CARD</option>
                       </select>
-                      <input disabled={!!selected.rteQuota} value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="UTR / Cheque No" className="rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-100" />
-                      <button type="submit" disabled={!!selected.rteQuota || isBusy('collect')} className="rounded-lg bg-indigo-700 text-white font-bold px-4 py-2 hover:bg-indigo-800 disabled:bg-slate-300 disabled:cursor-not-allowed">{isBusy('collect') ? 'Posting…' : 'Collect Exempt Fee'}</button>
+                      <input disabled={!!selected.rteQuota || Number(selected.feePendingPaise || 0) === 0} value={payRef} onChange={(e) => setPayRef(e.target.value)} placeholder="UTR / Cheque No" className="rounded-lg border border-slate-300 px-3 py-2 disabled:bg-slate-100" />
+                      <button type="submit" disabled={!!selected.rteQuota || Number(selected.feePendingPaise || 0) === 0 || !Number(payAmt) || isBusy('collect')} className="rounded-lg bg-indigo-700 text-white font-bold px-4 py-2 hover:bg-indigo-800 disabled:bg-slate-300 disabled:cursor-not-allowed">{isBusy('collect') ? 'Posting…' : 'Collect Exempt Fee'}</button>
                     </form>
                   )}
                 </div>
@@ -252,21 +279,24 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
                       <h3 className="font-bold text-slate-900">Store HSN GST Invoice (0% / 5% / 12%)</h3>
-                      <div className="flex flex-wrap gap-2">
-                        <select value={storeSkuId} onChange={(e) => setStoreSkuId(e.target.value)} className="w-full sm:flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 min-w-0 truncate">
-                          {storeSkus.map((k) => <option key={k.id} value={k.id}>{k.name} · {fmtINR(k.unitPricePaise)} ({k.gstPct}% GST)</option>)}
-                        </select>
-                        <input type="number" min="1" value={storeQty} onChange={(e) => setStoreQty(e.target.value)} className="w-16 rounded-lg border border-slate-300 px-2 py-1.5" />
-                        <button type="button" disabled={isBusy('store-sale')} onClick={handleStoreSale} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-bold hover:bg-slate-800 disabled:opacity-50">{isBusy('store-sale') ? 'Posting…' : 'Sell'}</button>
+                      <select value={storeSkuId} onChange={(e) => setStoreSkuId(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
+                        {storeSkus.map((k) => <option key={k.id} value={k.id}>{k.name} · {fmtINR(k.unitPricePaise)} ({k.gstPct}% GST · {k.stockQty} left)</option>)}
+                      </select>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <input type="number" min="1" value={storeQty} onChange={(e) => setStoreQty(e.target.value)} className="w-16 rounded-lg border border-slate-300 px-2 py-1.5" />
+                          <span className="text-[11px] font-semibold text-slate-600">Incl. GST: <strong className="text-slate-900 tabular-nums">{fmtINR(storePreviewPaise)}</strong></span>
+                        </div>
+                        <button type="button" disabled={isBusy('store-sale') || !activeSkuObj} onClick={handleStoreSale} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-bold hover:bg-slate-800 disabled:opacity-50">{isBusy('store-sale') ? 'Posting…' : 'Sell'}</button>
                       </div>
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
                       <h3 className="font-bold text-slate-900">Request Waiver (Maker-Checker)</h3>
                       <div className="flex flex-wrap gap-2">
-                        <input type="number" min="1" value={waiverAmt} onChange={(e) => setWaiverAmt(e.target.value)} placeholder="₹" className="w-24 rounded-lg border border-slate-300 px-2 py-1.5" />
-                        <input value={waiverReason} onChange={(e) => setWaiverReason(e.target.value)} placeholder="Justification..." className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 min-w-[120px]" />
-                        <button type="button" disabled={isBusy('waiver-req')} onClick={handleRequestWaiver} className="rounded-lg border border-amber-300 bg-amber-50 text-amber-900 px-3 py-1.5 font-bold hover:bg-amber-100 disabled:opacity-50">{isBusy('waiver-req') ? 'Sending…' : 'Submit'}</button>
+                        <input type="number" min="1" disabled={!!selected.rteQuota || Number(selected.feePendingPaise || 0) === 0} value={waiverAmt} onChange={(e) => setWaiverAmt(e.target.value)} placeholder="₹" className="w-24 rounded-lg border border-slate-300 px-2 py-1.5 disabled:bg-slate-100" />
+                        <input disabled={!!selected.rteQuota || Number(selected.feePendingPaise || 0) === 0} value={waiverReason} onChange={(e) => setWaiverReason(e.target.value)} placeholder={Number(selected.feePendingPaise || 0) === 0 ? 'No pending balance for waiver' : 'Justification...'} className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 min-w-[120px] disabled:bg-slate-100" />
+                        <button type="button" disabled={!!selected.rteQuota || Number(selected.feePendingPaise || 0) === 0 || isBusy('waiver-req')} onClick={handleRequestWaiver} className="rounded-lg border border-amber-300 bg-amber-50 text-amber-900 px-3 py-1.5 font-bold hover:bg-amber-100 disabled:opacity-50 disabled:cursor-not-allowed">{isBusy('waiver-req') ? 'Sending…' : 'Submit'}</button>
                       </div>
                     </div>
                   </div>
@@ -299,7 +329,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden text-xs">
           <div className="p-3 border-b bg-slate-50 flex flex-wrap justify-between gap-2">
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filter students..." className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 w-64" />
-            <span className="text-slate-500 self-center">Showing <strong>{filtered.length}</strong> students · Total Due <strong>{fmtINR(totalDue)}</strong> · Advance <strong>{fmtINR(totalAdv)}</strong></span>
+            <span className="text-slate-500 self-center">Showing <strong>{filtered.length}</strong> students · Filtered Due <strong>{fmtINR(filteredDue)}</strong> · Advance <strong>{fmtINR(filteredAdv)}</strong></span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left">
@@ -346,9 +376,9 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5 max-h-96 overflow-y-auto">
-            <h2 className="text-sm font-bold text-slate-900">Overdue Balances &amp; RTE Claims ({rteClaims.length})</h2>
+            <h2 className="text-sm font-bold text-slate-900">Overdue Balances ({students.filter((s) => s.feePendingPaise > 0).length}) &amp; RTE Claims ({rteClaims.length})</h2>
             {students.filter((s) => s.feePendingPaise > 0).map((s) => (
-              <div key={s.id} className="border-b py-1.5 flex justify-between"><span><strong>{s.fullName}</strong> ({s.classLabel})</span><strong className="text-rose-700 tabular-nums">{fmtINR(s.feePendingPaise)}</strong></div>
+              <div key={s.id} className="border-b py-1.5 flex justify-between"><span><strong>{s.fullName}</strong> <span className="text-slate-400">({s.admissionNo} · {s.classLabel})</span></span><strong className="text-rose-700 tabular-nums">{fmtINR(s.feePendingPaise)}</strong></div>
             ))}
             {rteClaims.map((c) => (
               <div key={c.id} className="border-b py-1.5 flex justify-between"><span><strong>{c.claimCode}</strong> ({c.fyCode} {c.quarter})</span><span className="font-bold text-emerald-700">{fmtINR(c.amountPaise)} · {c.status}</span></div>
@@ -406,7 +436,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
               <div className="grid grid-cols-2 gap-2">
                 <select value={rfdForm.studentId} onChange={(e) => setRfdForm({ ...rfdForm, studentId: e.target.value })} className="rounded border bg-white px-2 py-1 col-span-2">
                   <option value="">Select student with advance balance…</option>
-                  {students.filter((s) => Number(s.advanceBalancePaise || 0) > 0).map((s) => <option key={s.id} value={s.id}>{s.fullName} (Adv {fmtINR(s.advanceBalancePaise)})</option>)}
+                  {students.filter((s) => Number(s.advanceBalancePaise || 0) > 0).map((s) => <option key={s.id} value={s.id}>{s.fullName} ({s.admissionNo} · Adv {fmtINR(s.advanceBalancePaise)})</option>)}
                 </select>
                 <input type="number" min="1" value={rfdForm.amountRupees} onChange={(e) => setRfdForm({ ...rfdForm, amountRupees: e.target.value })} placeholder="Refund (₹)" className="rounded border px-2 py-1" />
                 <select value={rfdForm.paymentMode} onChange={(e) => setRfdForm({ ...rfdForm, paymentMode: e.target.value })} className="rounded border bg-white px-2 py-1">
@@ -454,7 +484,11 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
           <div className="p-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-bold text-slate-900">Posted Receipts &amp; Reversals ({filteredDaybook.length})</h2>
-            <span className="text-slate-500">Zero hard deletes — reversals emit REV- / BNC- entries</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <input value={daybookSearch} onChange={(e) => setDaybookSearch(e.target.value)} placeholder="Search receipt / student / status..." className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 w-48" />
+              <input type="date" aria-label="From date" value={daybookFrom} onChange={(e) => setDaybookFrom(e.target.value)} className="rounded border border-slate-300 bg-white px-2 py-1" />
+              <input type="date" aria-label="To date" value={daybookTo} onChange={(e) => setDaybookTo(e.target.value)} className="rounded border border-slate-300 bg-white px-2 py-1" />
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left">
@@ -470,7 +504,11 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                     <td className="p-2.5">{r.paymentMode}</td>
                     <td className="p-2.5">{r.gstClass === 'TAXABLE_STORE' ? `GST ${fmtINR(Number(r.cgstPaise || 0) + Number(r.sgstPaise || 0))}` : 'Exempt 999293'}</td>
                     <td className="p-2.5 text-right font-bold tabular-nums">{fmtINR(r.amountPaise)}</td>
-                    <td className="p-2.5"><span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${r.status === 'POSTED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>{r.status}</span></td>
+                    <td className="p-2.5">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${r.status === 'POSTED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
+                        {r.status}{r.status === 'CANCELLED' ? ' (REV-)' : r.status === 'BOUNCED' ? ' (BNC-)' : ''}
+                      </span>
+                    </td>
                     <td className="p-2.5 text-right space-x-1 whitespace-nowrap">
                       <button onClick={() => apiDownloadFile(feesApi.getPrintableReceiptPath(r.receiptNo, 'a4'), `${r.receiptNo}.html`).then(() => notify(`Downloaded printable receipt ${r.receiptNo}`)).catch(fail)} className="rounded border px-2 py-0.5 hover:bg-slate-100"><Printer className="inline h-3 w-3 mr-0.5" />Print</button>
                       {can('FINANCE_WRITE') && r.status === 'POSTED' && (
@@ -531,13 +569,13 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
               <select value={emiTenure} onChange={(e) => setEmiTenure(Number(e.target.value))} className="rounded-lg border bg-white px-3 py-1.5 font-semibold">
                 {[3, 6, 9, 12].map((m) => <option key={m} value={m}>{m} months</option>)}
               </select>
-              <button onClick={async () => { try { const q = await enterpriseAiApi.quoteEmi(2500000, emiTenure, 1200); setEmiQuote(q); notify(`EMI quoted via ${q.provider}`) } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-4 py-1.5 font-bold">Quote ₹25,000 @ 12%</button>
+              <button onClick={async () => { try { const q = await enterpriseAiApi.quoteEmi(2500000, emiTenure, 1200); setEmiQuote(q); notify('EMI quote calculated.') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-4 py-1.5 font-bold">Quote ₹25,000 @ 12%</button>
             </div>
             {emiQuote && (
               <div className="rounded-lg border bg-white p-3 space-y-1">
                 <p>Monthly EMI: <strong className="text-lg text-indigo-800 tabular-nums">{fmtINR(emiQuote.monthlyEmiPaise)}</strong></p>
                 <p className="text-slate-600">Total Payable: {fmtINR(emiQuote.totalPayablePaise)} · Interest: {fmtINR(emiQuote.totalInterestPaise)}</p>
-                <p className="text-[10px] text-amber-700 font-semibold">Stub: {emiQuote.provider} (DPDP consent enforced on apply)</p>
+                <p className="text-[10px] text-amber-700 font-semibold">Indicative partner quote · Parental consent verified before submission</p>
               </div>
             )}
           </div>

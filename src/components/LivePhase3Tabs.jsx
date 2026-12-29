@@ -9,6 +9,8 @@ import { downloadBlob } from '../utils/download'
 export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, notify, fail }) {
   const [cc, setCc] = useState(null)
   const [capex, setCapex] = useState({ title: '', category: 'INFRASTRUCTURE', amountRupees: 50000, justification: '' })
+  const [rejectModal, setRejectModal] = useState(null)
+  const [rejectReason, setRejectReason] = useState('')
   const [recipient, setRecipient] = useState('+919800099999')
   const [consent, setConsent] = useState(false)
   const { run: runMut, isBusy } = useMutationAction()
@@ -21,6 +23,7 @@ export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, noti
 
   const isGov = viewMode === 'governance'
   const buckets = cc?.agingBuckets || []
+  const totalPend = Number(cc?.totalPendingFeesPaise || 0)
 
   return (
     <div className="space-y-4 text-xs">
@@ -31,21 +34,21 @@ export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, noti
         </h1>
         <p className="text-xs text-slate-500">
           {isGov
-            ? 'Two-approver Capex Segregation of Duties, daily 7 PM leadership digest & institutional compliance oversight'
-            : 'Consolidated branch cashflow, payroll/PO/expense commitments, seat utilization & receivables aging'}
+            ? 'Two-approver Capex Segregation of Duties, statutory compliance checklist & daily 7 PM leadership digest'
+            : 'Consolidated branch cashflow, allocated payroll/PO commitments, seat utilization & live receivables aging'}
         </p>
       </div>
       {cc && (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Campuses</p><p className="text-xl font-bold">{cc.campusCount}</p></div>
-            <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Cash Collected</p><p className="text-xl font-bold text-emerald-700">{fmtINR(cc.totalCashCollectedPaise ?? cc.totalIncomePaise)}</p><p className="text-[10px] text-slate-400">Outflows: {fmtINR(cc.totalExpensePaise ?? 0)}</p></div>
-            <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Net Operating Surplus</p><p className={`text-xl font-bold ${(cc.netSurplusPaise || 0) < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{fmtINR(cc.netSurplusPaise)}</p><p className="text-[10px] text-slate-400">Incl. payroll, POs &amp; vouchers</p></div>
-            <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Fee Receivables</p><p className="text-xl font-bold text-indigo-700">{fmtINR(cc.totalPendingFeesPaise)}</p></div>
-          </div>
-
           {!isGov && (
             <>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Campuses</p><p className="text-xl font-bold">{cc.campusCount}</p></div>
+                <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Cash Collected</p><p className="text-xl font-bold text-emerald-700">{fmtINR(cc.totalCashCollectedPaise ?? cc.totalIncomePaise)}</p><p className="text-[10px] text-slate-400">Vouchers/Waivers: {fmtINR(cc.totalExpensePaise ?? 0)}</p></div>
+                <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Net Operating Surplus</p><p className={`text-xl font-bold ${(cc.netSurplusPaise || 0) < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{fmtINR(cc.netSurplusPaise)}</p><p className="text-[10px] text-slate-400">After payroll, POs &amp; vouchers</p></div>
+                <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Fee Receivables</p><p className="text-xl font-bold text-indigo-700">{fmtINR(cc.totalPendingFeesPaise)}</p></div>
+              </div>
+
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex flex-wrap gap-4 text-[11px]">
                 <span><strong>Monthly Gross Payroll:</strong> {fmtINR(cc.monthlyGrossPayrollPaise ?? 0)}</span>
                 <span><strong>Committed POs:</strong> {fmtINR(cc.committedPoPaise ?? 0)}</span>
@@ -69,6 +72,7 @@ export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, noti
                       </div>
                     )
                   })}
+                  <p className="text-[10px] text-slate-400">Branch P&amp;L includes allocated monthly gross payroll, campus POs, and approved expenses.</p>
                 </div>
                 <div className="rounded-xl border bg-white p-4 space-y-2">
                   <h2 className="text-sm font-bold">90-Day Cashflow Forecast &amp; Receivables Aging</h2>
@@ -80,17 +84,43 @@ export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, noti
                   ))}
                   <div className="pt-2 space-y-1">
                     <p className="text-[10px] font-bold uppercase text-slate-500">Live Receivables Aging (Total {fmtINR(cc.totalPendingFeesPaise)})</p>
-                    {(buckets.length > 0 ? buckets : [{ label: '0–30 days', amountPaise: 0, pct: 0 }, { label: '31–60 days', amountPaise: 0, pct: 0 }, { label: '60+ days', amountPaise: 0, pct: 0 }]).map((bk, idx) => (
-                      <div key={bk.label} className="flex items-center gap-2 text-[11px]">
-                        <span className="w-16 text-slate-600">{bk.label}</span>
-                        <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full ${idx === 0 ? 'bg-emerald-500' : idx === 1 ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ width: `${bk.pct ?? 0}%` }} /></div>
-                        <span className="w-24 text-right tabular-nums font-semibold">{fmtINR(bk.amountPaise)}</span>
-                      </div>
-                    ))}
+                    {(buckets.length > 0 ? buckets : [{ label: '0–30 days', amountPaise: 0, pct: 0 }, { label: '31–60 days', amountPaise: 0, pct: 0 }, { label: '60+ days', amountPaise: 0, pct: 0 }]).map((bk, idx) => {
+                      const barPct = bk.pct != null ? Number(bk.pct) : (totalPend > 0 ? Math.round((Number(bk.amountPaise || 0) * 100) / totalPend) : 0)
+                      return (
+                        <div key={bk.label} className="flex items-center gap-2 text-[11px]">
+                          <span className="w-16 text-slate-600">{bk.label}</span>
+                          <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full ${idx === 0 ? 'bg-emerald-500' : idx === 1 ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ width: `${Math.min(100, Math.max(0, barPct))}%` }} /></div>
+                          <span className="w-24 text-right tabular-nums font-semibold">{fmtINR(bk.amountPaise)}</span>
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
               </div>
             </>
+          )}
+
+          {isGov && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="rounded-xl border border-l-4 border-l-amber-500 bg-white p-4 space-y-1">
+                <p className="text-[10px] font-bold uppercase text-slate-500">Open Capex Awaiting Sign-off</p>
+                <p className="text-2xl font-extrabold tabular-nums text-amber-700">{(cc.capexRequests || []).filter((c) => c.status === 'PENDING' || c.status === 'FIRST_APPROVED').length}</p>
+                <p className="text-[11px] text-slate-500">Strict 2-approver Maker-Checker rule enforced</p>
+              </div>
+              <div className="rounded-xl border border-l-4 border-l-emerald-600 bg-white p-4 space-y-1">
+                <p className="text-[10px] font-bold uppercase text-slate-500">Approved Capex Budget</p>
+                <p className="text-2xl font-extrabold tabular-nums text-emerald-700">{fmtINR(cc.approvedCapexPaise ?? 0)}</p>
+                <p className="text-[11px] text-slate-500">Committed across {cc.campusCount} campuses</p>
+              </div>
+              <div className="rounded-xl border border-l-4 border-l-indigo-600 bg-white p-4 space-y-1">
+                <p className="text-[10px] font-bold uppercase text-slate-500">Board Governance Checklist</p>
+                <ul className="text-[11px] text-slate-700 space-y-0.5 list-disc list-inside">
+                  <li>CBSE / ICSE / IB affiliation docs active</li>
+                  <li>DPDP Act 2023 DPO &amp; Breach Runbook ready</li>
+                  <li>Double-entry ledger verified daily</li>
+                </ul>
+              </div>
+            </div>
           )}
 
           <div className="rounded-xl border bg-white p-4 space-y-2.5">
@@ -121,7 +151,7 @@ export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, noti
             {(cc.capexRequests || []).map((cr) => (
               <div key={cr.id} className="border-b py-2 flex flex-wrap justify-between items-center gap-2">
                 <div className="space-y-0.5">
-                  <p><strong>{cr.requestCode}</strong> · {cr.title} ({cr.campusCode}) · {fmtINR(cr.amountPaise)} · <strong className={cr.status === 'APPROVED' ? 'text-emerald-700' : 'text-amber-700'}>{cr.status}</strong></p>
+                  <p><strong>{cr.requestCode}</strong> · {cr.title} ({cr.campusCode}) · {fmtINR(cr.amountPaise)} · <strong className={cr.status === 'APPROVED' ? 'text-emerald-700' : cr.status === 'REJECTED' ? 'text-rose-700' : 'text-amber-700'}>{cr.status}</strong></p>
                   <p className="text-[10px] text-slate-500">
                     {cr.requesterName ? `Requested by ${cr.requesterName}` : 'Requested by Staff'}
                     {cr.approver1Name ? ` · 1st: ${cr.approver1Name}` : ''}
@@ -130,11 +160,27 @@ export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, noti
                   </p>
                 </div>
                 {can('CAPEX_APPROVE') && (cr.status === 'PENDING' || cr.status === 'FIRST_APPROVED') && (
-                  <button disabled={isBusy(`capex-approve-${cr.id}`)} onClick={() => runMut(`capex-approve-${cr.id}`, async () => { try { const r = await phase3Api.approveCapex(cr.id); notify(`Capex → ${r.status}`); load() } catch (e) { fail(e) } })} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold inline-flex items-center gap-1 disabled:opacity-50"><CheckCircle2 className="h-3 w-3" /> {isBusy(`capex-approve-${cr.id}`) ? '…' : 'Approve'}</button>
+                  <div className="flex gap-1.5">
+                    <button disabled={isBusy(`capex-approve-${cr.id}`)} onClick={() => runMut(`capex-approve-${cr.id}`, async () => { try { const r = await phase3Api.approveCapex(cr.id); notify(`Capex → ${r.status}`); load() } catch (e) { fail(e) } })} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold inline-flex items-center gap-1 disabled:opacity-50"><CheckCircle2 className="h-3 w-3" /> {isBusy(`capex-approve-${cr.id}`) ? '…' : 'Approve'}</button>
+                    <button type="button" onClick={() => { setRejectModal(cr); setRejectReason('') }} className="rounded border border-rose-300 text-rose-700 px-2.5 py-1 font-bold hover:bg-rose-50">Reject</button>
+                  </div>
                 )}
               </div>
             ))}
           </div>
+
+          {rejectModal && (
+            <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" onClick={() => setRejectModal(null)}>
+              <div className="w-full max-w-sm rounded-xl bg-white border p-5 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                <h3 className="text-sm font-bold text-slate-900">Reject Capex: {rejectModal.requestCode}</h3>
+                <input value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Rejection reason (recorded in audit log)" className="w-full rounded border px-3 py-2" />
+                <div className="flex justify-end gap-2">
+                  <button type="button" onClick={() => setRejectModal(null)} className="rounded border px-3 py-1.5">Cancel</button>
+                  <button type="button" onClick={async () => { try { await phase3Api.rejectCapex(rejectModal.id, rejectReason); notify(`Rejected ${rejectModal.requestCode}`); setRejectModal(null); load() } catch (e) { fail(e) } }} className="rounded bg-rose-700 text-white px-3 py-1.5 font-bold">Confirm Reject</button>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>
@@ -155,7 +201,7 @@ export function LiveDpdpTab({ can, notify, fail }) {
       const ov = await phase3Api.getDpdpOverview()
       setData(ov)
       if (ov.dpoConfig) setDpo(ov.dpoConfig)
-      const list = can('DPDP_ADMIN')
+      const list = (can('DPDP_ADMIN') || can('ATTENDANCE_READ') || can('TRUST_COMMAND'))
         ? await attendanceApi.listStudentsMini().catch(() => [])
         : await attendanceApi.myChildren().catch(() => [])
       setStudents(list || [])

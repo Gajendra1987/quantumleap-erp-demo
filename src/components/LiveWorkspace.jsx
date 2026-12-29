@@ -33,11 +33,21 @@ import { sortSectionsNaturally } from '../utils/formatters'
  */
 function LiveBroadcastCirculars({ campusId, can, notify, fail }) {
   const [items, setItems] = useState([])
-  const [form, setForm] = useState({ audience: 'ALL_PARENTS', subject: 'Circular', title: '', bodyMarkdown: '', consentRequired: false })
+  const [sections, setSections] = useState([])
+  const [form, setForm] = useState({ audience: 'ALL_PARENTS', targetSectionId: '', subject: 'Circular', title: '', bodyMarkdown: '', consentRequired: false })
 
   const load = useCallback(async () => {
-    try { setItems((await portalApi.listDiary()) || []) } catch (e) { fail(e) }
-  }, [fail])
+    try {
+      const [d, cls] = await Promise.all([
+        portalApi.listDiary(),
+        can('ATTENDANCE_READ') ? attendanceApi.listClasses().catch(() => []) : Promise.resolve([]),
+      ])
+      setItems(d || [])
+      const sorted = sortSectionsNaturally(cls || [])
+      setSections(sorted)
+      if (!form.targetSectionId && sorted[0]?.id) setForm((p) => ({ ...p, targetSectionId: sorted[0].id }))
+    } catch (e) { fail(e) }
+  }, [fail, can, form.targetSectionId])
   useEffect(() => { load() }, [load])
 
   return (
@@ -53,16 +63,21 @@ function LiveBroadcastCirculars({ campusId, can, notify, fail }) {
               <option value="FACULTY_INTERNAL">Faculty Internal</option>
               <option value="BOARD_ONLY">Trust Board Only</option>
             </select>
+            {form.audience === 'GRADE_SECTION' && sections.length > 0 && (
+              <select aria-label="Target class section" value={form.targetSectionId} onChange={(e) => setForm({ ...form, targetSectionId: e.target.value })} className="rounded border bg-white px-2.5 py-1.5 font-semibold">
+                {sections.map((s) => <option key={s.id} value={s.id}>{s.label} ({s.studentCount})</option>)}
+              </select>
+            )}
             <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Circular headline…" className="flex-1 min-w-[180px] rounded border px-3 py-1.5" />
             <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={form.consentRequired} onChange={(e) => setForm({ ...form, consentRequired: e.target.checked })} /> Ack required</label>
           </div>
-          <textarea value={form.bodyMarkdown} onChange={(e) => setForm({ ...form, bodyMarkdown: e.target.value })} rows={3} placeholder="Official message body (DPDP-safe, no PII)…" className="w-full rounded border p-2" />
+          <textarea value={form.bodyMarkdown} onChange={(e) => setForm({ ...form, bodyMarkdown: e.target.value })} rows={3} placeholder="Official message body…" className="w-full rounded border p-2" />
           <button
             disabled={!form.title.trim() || !form.bodyMarkdown.trim()}
             onClick={async () => {
               try {
-                await portalApi.createDiary({ ...form, campusId, attachmentsJson: '[]' })
-                notify(`Broadcast circular published to ${form.audience}!`)
+                await portalApi.createDiary({ ...form, campusId, targetSectionId: form.audience === 'GRADE_SECTION' ? form.targetSectionId : null, attachmentsJson: '[]' })
+                notify(`Broadcast circular published to ${form.audience === 'GRADE_SECTION' ? (sections.find((x) => x.id === form.targetSectionId)?.label || 'section') : form.audience}!`)
                 setForm({ ...form, title: '', bodyMarkdown: '' })
                 load()
               } catch (e) { fail(e) }
@@ -137,15 +152,25 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
   const perms = useMemo(() => new Set(user?.permissions || []), [user?.permissions])
   const can = useCallback((p) => perms.has(p), [perms])
 
-  // Build exact Demo NAV_TREE filtered to this role, plus Phase 2-3 Enterprise & Privacy extensions
+  // Build clean role-scoped nav (prunes Trustee from 36 clerk tabs to ~11 executive tabs + hides vendor ROI pitch — QLV2-150!)
   const navTree = useMemo(() => {
     let baseIds = ROLE_MODULES[personaId] || []
+    if (personaId === 'trustee') baseIds = ['trustee', 'principal', 'kpis', 'reports']
     if (personaId === 'wellbeing_counsellor') baseIds = []
     if (personaId === 'rbac_admin') baseIds = ['setup', 'reports']
     const baseGroups = NAV_TREE
       .filter((n) => baseIds.includes(n.id))
       .map((n) => {
         let children = getAllowedTabs(personaId, n.id, n.children, false)
+        if (n.id === 'trustee') {
+          children = children.filter((c) => c.id !== 'roi')
+        }
+        if (personaId === 'trustee' && n.id === 'principal') {
+          children = children.filter((c) => c.id === 'pulse' || c.id === 'actions')
+        }
+        if (personaId === 'trustee' && n.id === 'reports') {
+          children = children.filter((c) => c.id === 'library')
+        }
         // Strict RBAC guard on Ops tabs (fixes QLV2-104/109/110 — never show blank Gate Pass or unauthorized Migration!)
         if (n.id === 'ops') {
           children = n.children.filter((c) => {
@@ -170,12 +195,14 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
       extChildren.push({ id: 'wellbeing', label: 'Wellbeing & Discipline', icon: Activity })
     }
     if (can('OPS_LIBRARY') || can('OPS_HOSTEL') || can('OPS_PROCUREMENT') || can('OPS_RFID_ADMIN')) {
-      const campusLabel = can('OPS_LIBRARY') && can('OPS_HOSTEL') && can('OPS_PROCUREMENT')
-        ? 'Library, Hostel & PO'
-        : can('OPS_PROCUREMENT') && !can('OPS_LIBRARY')
-          ? 'Store Vendors & POs'
-          : 'Library'
-      extChildren.push({ id: 'campus', label: campusLabel, icon: Building2 })
+      if (personaId !== 'trustee') {
+        const campusLabel = can('OPS_LIBRARY') && can('OPS_HOSTEL') && can('OPS_PROCUREMENT')
+          ? 'Library, Hostel & PO'
+          : can('OPS_PROCUREMENT') && !can('OPS_LIBRARY')
+            ? 'Store Vendors & POs'
+            : 'Library'
+        extChildren.push({ id: 'campus', label: campusLabel, icon: Building2 })
+      }
     }
     if (can('DPDP_ADMIN') || can('DPDP_SELF_SERVICE')) {
       extChildren.push({ id: 'dpdp', label: 'DPDP Privacy', icon: Shield })
@@ -488,9 +515,9 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
                 <p className="text-xs text-slate-500">Morning campus loops, walkthrough observations, calendar &amp; action items (Live PG16)</p>
               </div>
               {activeTab === 'broadcast' ? (
-                <LiveBroadcastCirculars key={refreshKey} campusId={defaultCampusId} can={can} notify={notify} fail={fail} />
+                <LiveBroadcastCirculars key={`${refreshKey}:broadcast`} campusId={defaultCampusId} can={can} notify={notify} fail={fail} />
               ) : (
-                <LiveKpiLoopsTab key={refreshKey} activeTab={activeTab} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
+                <LiveKpiLoopsTab key={`${refreshKey}:${activeTab}`} activeTab={activeTab} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
               )}
             </div>
           )}
@@ -614,7 +641,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
             <LivePayrollTab key={refreshKey} can={can} notify={notify} fail={fail} />
           )}
           {activeModule === 'ops' && (activeTab === 'transport' || activeTab === 'gate' || activeTab === 'udise') && (
-            <LiveOpsTab key={refreshKey} activeTab={activeTab} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
+            <LiveOpsTab key={`${refreshKey}:${activeTab}`} activeTab={activeTab} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
           )}
 
           {/* SCHOOL SETUP (All 8 Demo tabs w/ SoD!) */}
