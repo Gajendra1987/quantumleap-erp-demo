@@ -13,7 +13,7 @@ import { enterpriseAiApi } from '../../api/enterpriseAiApi'
 import RichTextEditor, { FormattedText } from '../RichTextEditor'
 import AttachmentPicker, { AttachmentChips } from '../AttachmentPicker'
 import DirectMessagesPanel from './DirectMessagesPanel'
-import { maskPhone, sortSectionsNaturally } from '../../utils/formatters'
+import { maskPhone, sortSectionsNaturally, formatSectionLabel } from '../../utils/formatters'
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 const PERIODS = [1, 2, 3, 4, 5]
@@ -173,6 +173,14 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   useEffect(() => { loadBase() }, [])
 
   useEffect(() => {
+    if (activeTab === 'attendance' && sectionId && can('ATTENDANCE_READ')) {
+      let cancelled = false
+      setRoster([])
+      attendanceApi.getRoster(sectionId, attDate)
+        .then((r) => { if (!cancelled) setRoster(r?.students || []) })
+        .catch((err) => { if (!cancelled) fail(err) })
+      return () => { cancelled = true }
+    }
     if (activeTab === 'diary' && can('DIARY_READ')) portalApi.listDiary().then((d) => setDiary(d || [])).catch(() => {})
     if (activeTab === 'timetable' && sectionId && can('TIMETABLE_READ')) {
       sprint9Api.listSectionTimetable(sectionId).then((r) => setTimetable(r || [])).catch(() => {})
@@ -190,7 +198,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
         .then((r) => setClassKpis(r || []))
         .catch((err) => { setClassKpis([]); setKpiError(err?.message || 'Access restricted to your assigned class sections.') })
     }
-  }, [activeTab, sectionId])
+  }, [activeTab, sectionId, attDate])
 
   const presentCount = roster.filter((s) => (s.status || 'P') === 'P').length
   const absentCount = roster.filter((s) => s.status === 'A').length
@@ -243,8 +251,8 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
           <div className="xl:col-span-8 rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
               <div className="flex flex-wrap items-center gap-2.5">
-                <select value={sectionId} onChange={async (e) => { const next = e.target.value; setSectionId(next); try { const r = await attendanceApi.getRoster(next, attDate); setRoster(r?.students || []) } catch (err) { fail(err) } }} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900">
-                  {classes.map((c) => <option key={c.id} value={c.id}>{c.label} ({c.studentCount})</option>)}
+                <select value={sectionId} onChange={(e) => { setSectionId(e.target.value) }} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-900">
+                  {classes.map((c) => <option key={c.id} value={c.id}>{formatSectionLabel(c.label)} ({c.studentCount})</option>)}
                 </select>
                 <input
                   type="date"
@@ -482,8 +490,17 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">
-                <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
-                <select value={termId} onChange={(e) => { setTermId(e.target.value); setMarksGrid(null) }} className="rounded-lg border px-2.5 py-1.5 font-semibold">{terms.map((t) => <option key={t.id} value={t.id}>{t.name}{t.locked && !String(t.name).toUpperCase().includes('LOCKED') ? ' (LOCKED)' : ''}</option>)}</select>
+                <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{formatSectionLabel(c.label)}</option>)}</select>
+                <select value={termId} onChange={(e) => {
+                  const nextId = e.target.value
+                  setTermId(nextId)
+                  setMarksGrid(null)
+                  const nextTerm = terms.find((t) => t.id === nextId)
+                  const matchingSubjs = subjects.filter((s) => !nextTerm?.board || !s.board || s.board === nextTerm.board)
+                  if (matchingSubjs.length > 0 && !matchingSubjs.some((s) => s.id === subjectId)) {
+                    setSubjectId(matchingSubjs[0].id)
+                  }
+                }} className="rounded-lg border px-2.5 py-1.5 font-semibold">{terms.map((t) => <option key={t.id} value={t.id}>{t.name}{t.board ? ` · ${t.board}` : ''}{t.locked && !String(t.name).toUpperCase().includes('LOCKED') ? ' (LOCKED)' : ''}</option>)}</select>
                 <select value={subjectId} onChange={(e) => { setSubjectId(e.target.value); setMarksGrid(null) }} className="rounded-lg border px-2.5 py-1.5 font-semibold">{subjects.filter((s, idx, arr) => (!selectedTermObj?.board || !s.board || s.board === selectedTermObj.board) && arr.findIndex((x) => x.name === s.name) === idx).map((s) => <option key={s.id} value={s.id}>{s.name} (/{s.maxMarks})</option>)}</select>
                 <button disabled={!termId || !subjectId || !sectionId} onClick={async () => { try { setMarksGrid(await academicsApi.getMarksGrid(termId, subjectId, sectionId)) } catch (e) { fail(e) } }} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-bold disabled:bg-slate-300 disabled:cursor-not-allowed">Load Grid</button>
                 {can('MARKS_WRITE') && marksGrid && !isTermLocked && (

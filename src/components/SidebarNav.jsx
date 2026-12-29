@@ -402,7 +402,7 @@ export default function SidebarNav({
     <>
       {/* Desktop Sticky Collapsible Rail */}
       <aside
-        className={`no-print hidden md:flex flex-col shrink-0 border-r border-slate-200 bg-white transition-all duration-200 sticky top-[53px] z-10 h-[calc(100vh-53px)] overflow-hidden ${
+        className={`no-print hidden md:flex flex-col shrink-0 border-r border-slate-200 bg-white transition-all duration-200 sticky top-14 z-10 h-[calc(100vh-3.5rem)] overflow-hidden ${
           collapsed ? 'w-16' : 'w-60'
         }`}
       >

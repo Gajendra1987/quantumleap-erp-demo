@@ -69,7 +69,9 @@ export default function App() {
   })
   const [toast, setToast] = useState(null)
 
-  // Silently restore live session via HttpOnly refresh cookie on tab reload (QLV2-152)
+  const [sessionDrift, setSessionDrift] = useState(false)
+
+  // Silently restore live session via HttpOnly refresh cookie + multi-tab mismatch guard (QLV2-152 / Wave D)
   useEffect(() => {
     if (IS_DEMO_MODE) return undefined
     let active = true
@@ -81,8 +83,20 @@ export default function App() {
         }
       })
       .finally(() => { if (active) setRestoringSession(false) })
-    return () => { active = false }
-  }, [])
+    let bc = null
+    try {
+      if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+        bc = new window.BroadcastChannel('ql_auth')
+        bc.onmessage = (ev) => {
+          if (!active) return
+          if (ev?.data?.type === 'LOGIN' && liveUser?.id && ev.data.userId && ev.data.userId !== liveUser.id) {
+            setSessionDrift(true)
+          }
+        }
+      }
+    } catch {}
+    return () => { active = false; try { bc?.close() } catch {} }
+  }, [liveUser?.id])
 
   const brand = state.brand || DEFAULT_BRAND
 
@@ -422,10 +436,16 @@ export default function App() {
     return (
       <ErrorBoundary resetKey="live">
         <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-xs text-slate-500">Loading Workspace…</div>}>
+          {sessionDrift && (
+            <div role="alert" className="no-print bg-amber-100 border-b border-amber-300 px-4 py-2 text-xs text-amber-900 flex items-center justify-between gap-2">
+              <span><strong>Session updated in another tab.</strong> Reload this tab to sync your active account safely.</span>
+              <button type="button" onClick={() => window.location.reload()} className="rounded bg-amber-700 text-white px-2.5 py-1 text-[10px] font-bold">Reload</button>
+            </div>
+          )}
           <LiveWorkspace
             user={liveUser}
             brand={brand}
-            onLogout={() => { setLiveUser(null); setShowLogin(true) }}
+            onLogout={() => { setSessionDrift(false); setLiveUser(null); setShowLogin(true) }}
           />
         </Suspense>
       </ErrorBoundary>

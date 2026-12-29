@@ -41,6 +41,8 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
   const [storeQty, setStoreQty] = useState(1)
   const [emiQuote, setEmiQuote] = useState(null)
   const [emiTenure, setEmiTenure] = useState(6)
+  const [emiPrincipal, setEmiPrincipal] = useState(25000)
+  const [emiRate, setEmiRate] = useState(12)
   const [brsCsv, setBrsCsv] = useState('')
   const [brsResult, setBrsResult] = useState(null)
   const { run: runMut, isBusy } = useMutationAction()
@@ -97,8 +99,10 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
     if (immediateRow) {
       const immDue = Number(immediateRow.feePendingPaise || 0)
       setPayAmt(!immediateRow.rteQuota && immDue > 0 ? String(Math.round(immDue / 100)) : '')
+      setWaiverAmt(!immediateRow.rteQuota && immDue > 0 ? String(Math.min(200, Math.round(immDue / 100))) : '')
     } else {
       setPayAmt('')
+      setWaiverAmt('')
     }
     feesApi.getStudentLedger(selectedId)
       .then((res) => {
@@ -106,6 +110,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
           setLedger(res)
           const duePaise = Number(res?.totalDuePaise ?? 0)
           setPayAmt(duePaise > 0 && !immediateRow?.rteQuota ? String(Math.round(duePaise / 100)) : '')
+          setWaiverAmt(duePaise > 0 && !immediateRow?.rteQuota ? String(Math.min(200, Math.round(duePaise / 100))) : '')
         }
       })
       .catch(() => { if (!cancelled) setLedger(null) })
@@ -131,7 +136,8 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
     if (daybookTo && r.receiptDate && String(r.receiptDate) > daybookTo) return false
     if (daybookSearch.trim()) {
       const q = daybookSearch.toLowerCase()
-      return `${r.receiptNo || ''} ${r.studentName || ''} ${r.refNo || ''} ${r.status || ''}`.toLowerCase().includes(q)
+      const revTag = r.status === 'CANCELLED' ? 'rev-' : r.status === 'BOUNCED' ? 'bnc-' : ''
+      return `${r.receiptNo || ''} ${r.studentName || ''} ${r.refNo || ''} ${r.status || ''} ${r.reversalJournalNo || ''} ${revTag}`.toLowerCase().includes(q)
     }
     return true
   })
@@ -508,7 +514,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                     <td className="p-2.5 text-right font-bold tabular-nums">{fmtINR(r.amountPaise)}</td>
                     <td className="p-2.5">
                       <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${r.status === 'POSTED' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
-                        {r.status}{r.status === 'CANCELLED' ? ' (REV-)' : r.status === 'BOUNCED' ? ' (BNC-)' : ''}
+                        {r.status}{r.reversalJournalNo ? ` (${r.reversalJournalNo})` : r.status === 'CANCELLED' ? ' (REV-)' : r.status === 'BOUNCED' ? ' (BNC-)' : ''}
                       </span>
                     </td>
                     <td className="p-2.5 text-right space-x-1 whitespace-nowrap">
@@ -577,7 +583,19 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
           {/* Bank Reconciliation (BRS) CSV Auto-Match (QLV2-154) */}
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
             <h2 className="text-sm font-bold text-slate-900">Bank Reconciliation (BRS) — CSV Statement Matcher</h2>
-            <p className="text-[11px] text-slate-500">Paste bank statement rows (<code>UTR/Ref,AmountINR</code>) to auto-match against posted fee receipts.</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-slate-500">Upload or paste bank statement rows (<code>UTR/Ref,AmountINR</code>) to auto-match against posted fee receipts.</p>
+              <label className="rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 px-3 py-1 text-[10.5px] font-bold cursor-pointer hover:bg-indigo-100">
+                Upload CSV
+                <input type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (!file) return
+                  const reader = new FileReader()
+                  reader.onload = () => { setBrsCsv(String(reader.result || '')); notify(`Loaded ${file.name} for BRS matching.`) }
+                  reader.readAsText(file, 'utf-8')
+                }} />
+              </label>
+            </div>
             <textarea
               rows={3}
               value={brsCsv}
@@ -634,11 +652,19 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
 
           <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
             <h2 className="text-sm font-bold flex items-center gap-1.5"><Calculator className="h-4 w-4 text-indigo-700" /> Embedded Fee-EMI Quote</h2>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-1 rounded-lg border bg-white px-2.5 py-1.5">
+                <span className="text-slate-500">₹</span>
+                <input type="number" min="1000" value={emiPrincipal} onChange={(e) => setEmiPrincipal(Number(e.target.value))} className="w-24 outline-none tabular-nums font-semibold" aria-label="EMI principal amount" />
+              </label>
+              <label className="inline-flex items-center gap-1 rounded-lg border bg-white px-2.5 py-1.5">
+                <input type="number" min="0" max="36" step="0.5" value={emiRate} onChange={(e) => setEmiRate(Number(e.target.value))} className="w-14 outline-none tabular-nums font-semibold" aria-label="Annual interest rate" />
+                <span className="text-slate-500">% p.a.</span>
+              </label>
               <select value={emiTenure} onChange={(e) => setEmiTenure(Number(e.target.value))} className="rounded-lg border bg-white px-3 py-1.5 font-semibold">
                 {[3, 6, 9, 12].map((m) => <option key={m} value={m}>{m} months</option>)}
               </select>
-              <button onClick={async () => { try { const q = await enterpriseAiApi.quoteEmi(2500000, emiTenure, 1200); setEmiQuote(q); notify('EMI quote calculated.') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-4 py-1.5 font-bold">Quote ₹25,000 @ 12%</button>
+              <button onClick={async () => { try { const q = await enterpriseAiApi.quoteEmi(Math.round(Number(emiPrincipal || 0) * 100), emiTenure, Math.round(Number(emiRate || 0) * 100)); setEmiQuote(q); notify('EMI quote calculated.') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-4 py-1.5 font-bold">Calculate EMI</button>
             </div>
             {emiQuote && (
               <div className="rounded-lg border bg-white p-3 space-y-1">

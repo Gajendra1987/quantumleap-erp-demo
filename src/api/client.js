@@ -87,16 +87,24 @@ export async function apiDownloadFile(path, fallbackName = 'export.csv', retryOn
 }
 
 export async function tryRefreshSession() {
+  try {
+    if (localStorage.getItem('ql_has_session') !== '1') return null
+  } catch {
+    return null
+  }
   if (inflightRefresh) return inflightRefresh
   inflightRefresh = (async () => {
     try {
       const data = await apiRequest('/api/v1/auth/refresh', { method: 'POST', retryOn401: false })
       if (data?.accessToken) {
         setAccessToken(data.accessToken)
+        try { localStorage.setItem('ql_has_session', '1') } catch {}
         return data
       }
+      try { localStorage.removeItem('ql_has_session') } catch {}
     } catch {
       setAccessToken(null)
+      try { localStorage.removeItem('ql_has_session') } catch {}
     } finally {
       inflightRefresh = null
     }
@@ -105,18 +113,30 @@ export async function tryRefreshSession() {
   return inflightRefresh
 }
 
+const markSessionHint = (res) => {
+  if (res?.accessToken) {
+    try { localStorage.setItem('ql_has_session', '1') } catch {}
+    try { if (typeof window !== 'undefined' && 'BroadcastChannel' in window) new window.BroadcastChannel('ql_auth').postMessage({ type: 'LOGIN', userId: res?.user?.id || null }) } catch {}
+  }
+  return res
+}
+
 export const authApi = {
   staffLogin: (tenantCode, email, password, totpCode) =>
     apiRequest('/api/v1/auth/staff/login', {
       method: 'POST',
       body: { tenantCode, email, password, totpCode: totpCode || undefined },
       retryOn401: false,
-    }),
+    }).then(markSessionHint),
   requestParentOtp: (tenantCode, phone) =>
     apiRequest('/api/v1/auth/parent/otp/request', { method: 'POST', body: { tenantCode, phone }, retryOn401: false }),
   verifyParentOtp: (tenantCode, phone, otp) =>
-    apiRequest('/api/v1/auth/parent/otp/verify', { method: 'POST', body: { tenantCode, phone, otp }, retryOn401: false }),
-  logout: () => apiRequest('/api/v1/auth/logout', { method: 'POST', retryOn401: false }).finally(() => setAccessToken(null)),
+    apiRequest('/api/v1/auth/parent/otp/verify', { method: 'POST', body: { tenantCode, phone, otp }, retryOn401: false }).then(markSessionHint),
+  logout: () => apiRequest('/api/v1/auth/logout', { method: 'POST', retryOn401: false }).finally(() => {
+    setAccessToken(null)
+    try { localStorage.removeItem('ql_has_session') } catch {}
+    try { if (typeof window !== 'undefined' && 'BroadcastChannel' in window) new window.BroadcastChannel('ql_auth').postMessage({ type: 'LOGOUT' }) } catch {}
+  }),
   me: () => apiRequest('/api/v1/auth/me'),
 }
 

@@ -6,7 +6,7 @@ describe('formatters (QLV2-131)', () => {
   it('formats paise into Indian INR notation accurately', () => {
     expect(fmtINR(0)).toBe('₹0')
     expect(fmtINR(1950000)).toBe('₹19,500')
-    expect(fmtINR(125050)).toBe('₹1,250.5')
+    expect(fmtINR(125050)).toBe('₹1,250.50')
   })
 
   it('masks phone numbers leaving only last 4 digits', () => {

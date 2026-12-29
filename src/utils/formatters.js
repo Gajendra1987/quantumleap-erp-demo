@@ -1,9 +1,11 @@
 /**
- * Shared Indian K-12 formatting & fiscal-year utilities (QLV2-131).
+ * Shared Indian K-12 formatting & fiscal-year utilities (QLV2-131 / Wave D).
  */
 export function fmtINR(paise) {
-  return `₹${(Number(paise || 0) / 100).toLocaleString('en-IN', {
-    minimumFractionDigits: 0,
+  const num = Number(paise || 0)
+  const hasPaise = Math.abs(Math.round(num) % 100) !== 0
+  return `₹${(num / 100).toLocaleString('en-IN', {
+    minimumFractionDigits: hasPaise ? 2 : 0,
     maximumFractionDigits: 2,
   })}`
 }
@@ -12,6 +14,20 @@ export function maskPhone(phone) {
   if (!phone) return '—'
   const d = String(phone).replace(/\D/g, '')
   return d.length >= 4 ? `+91 ••••••${d.slice(-4)}` : '••••'
+}
+
+export function formatSectionLabel(label = '') {
+  return String(label || '')
+    .replace(/^Grade\s+Nursery([A-Z])$/i, 'Nursery $1')
+    .replace(/^Grade\s+(LKG|UKG|KG)([A-Z])$/i, '$1 $2')
+}
+
+export function formatPrivacyCode(code = '') {
+  return String(code || '').replace(/^DSAR-/i, 'PRV-')
+}
+
+export function cleanDisplayName(name = '') {
+  return String(name || '').replace(/\s*\(Synthetic\)\s*/gi, '').trim()
 }
 
 /**

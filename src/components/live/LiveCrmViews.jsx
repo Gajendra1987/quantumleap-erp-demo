@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Kanban, Table2, Archive, Plus, CheckCircle2, Calendar, UserPlus, Phone, XCircle, MessageCircle } from 'lucide-react'
 import { crmApi } from '../../api/crmApi'
-import { sortSectionsNaturally, CRM_STAGE_ORDER } from '../../utils/formatters'
+import { sortSectionsNaturally, CRM_STAGE_ORDER, formatSectionLabel } from '../../utils/formatters'
 
 const STAGES = ['NEW', 'CONTACTED', 'TOUR', 'KYC', 'ENROLLED']
 const LOST_REASONS = ['FEE_BUDGET', 'DISTANCE', 'COMPETITOR', 'TIMING', 'RELOCATED', 'OTHER']
@@ -18,6 +18,7 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
   const [classes, setClasses] = useState([])
   const [search, setSearch] = useState('')
   const [stageFilter, setStageFilter] = useState('ALL')
+  const [lostReasonFilter, setLostReasonFilter] = useState('ALL')
   const [priorityOnly, setPriorityOnly] = useState(false)
   const [activeLead, setActiveLead] = useState(null)
   const [notes, setNotes] = useState([])
@@ -84,7 +85,7 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
   }
 
   const activeLeads = sortRows(filtered.filter((l) => l.stage !== 'LOST'))
-  const lostLeads = sortRows(filtered.filter((l) => l.stage === 'LOST'))
+  const lostLeads = sortRows(filtered.filter((l) => l.stage === 'LOST' && (lostReasonFilter === 'ALL' || String(l.lostReason || '').startsWith(lostReasonFilter))))
   const activePipelineCount = funnel?.stageCounts
     ? Object.entries(funnel.stageCounts).filter(([k]) => k !== 'LOST' && k !== 'ENROLLED').reduce((s, [, v]) => s + Number(v || 0), 0)
     : activeLeads.filter((l) => l.stage !== 'ENROLLED').length
@@ -137,7 +138,11 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
             {activeTab === 'kanban' ? <Kanban className="h-5 w-5 text-indigo-700" /> : activeTab === 'table' ? <Table2 className="h-5 w-5 text-indigo-700" /> : <Archive className="h-5 w-5 text-indigo-700" />}
             {{ kanban: 'Admissions Pipeline Board', table: 'Leads Table', lost: 'Lost Archive' }[activeTab] || 'Admissions CRM'}
           </h1>
-          <p className="text-xs text-slate-500">Enquiry-to-enrollment funnel · Call notes, WhatsApp follow-ups &amp; audited phone reveal</p>
+          <p className="text-xs text-slate-500">
+            {activeTab === 'lost'
+              ? 'Archived enquiries with structured lost reasons · Search, filter by reason & restore anytime'
+              : 'Enquiry-to-enrollment funnel · Call notes, WhatsApp follow-ups & audited phone reveal'}
+          </p>
         </div>
       </div>
 
@@ -155,7 +160,12 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
         <button type="button" onClick={() => setPriorityOnly((v) => !v)} className={`rounded-lg border px-3 py-1.5 font-bold transition ${priorityOnly ? 'bg-amber-100 border-amber-400 text-amber-900' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
           {priorityOnly ? 'Priority Follow-ups: ON' : 'Priority Follow-ups'}
         </button>
-        {activeTab !== 'lost' && (
+        {activeTab === 'lost' ? (
+          <select aria-label="Filter by lost reason" value={lostReasonFilter} onChange={(e) => setLostReasonFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
+            <option value="ALL">All Reasons</option>
+            {LOST_REASONS.map((r) => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}
+          </select>
+        ) : (
           <div className="flex flex-wrap gap-1">
             {['ALL', ...STAGES].map((st) => (
               <button key={st} type="button" onClick={() => setStageFilter(st)} className={`rounded-full px-2.5 py-1 text-[10px] font-bold border ${stageFilter === st ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-200'}`}>{st}</button>
@@ -308,13 +318,45 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
               </p>
               <p><strong>Stage:</strong> {activeLead.stage}</p>
               <p><strong>SLA Due:</strong> {activeLead.slaDueAt ? new Date(activeLead.slaDueAt).toLocaleString('en-IN') : '—'} ({activeLead.slaOverdue ? 'Overdue' : 'On Track'})</p>
-              <p><strong>Sibling Match:</strong> {activeLead.siblingVerified ? 'Verified (25% discount eligible)' : activeLead.siblingMatchFlag ? 'Match found — pending review' : 'None'}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p><strong>Sibling Match:</strong> {activeLead.siblingVerified ? 'Verified (25% discount eligible)' : activeLead.siblingMatchFlag ? 'Match found — pending review' : 'None'}</p>
+                {can('CRM_WRITE') && activeLead.siblingMatchFlag && !activeLead.siblingVerified && (
+                  <div className="flex gap-1">
+                    <button type="button" onClick={async () => { try { await crmApi.updateKyc(activeLead.id, activeLead.kycStatusJson || '{}', true); notify('Sibling match verified!'); setActiveLead({ ...activeLead, siblingVerified: true }); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2 py-0.5 text-[10px] font-bold">Confirm Match</button>
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="rounded-lg border p-3 space-y-1">
-              <p className="font-bold text-slate-800">KYC Checklist</p>
-              {Object.entries(parseKyc(activeLead.kycStatusJson)).map(([k, v]) => (
-                <div key={k} className="flex justify-between capitalize"><span>{k === 'birth' ? 'Birth Certificate' : k === 'tc' ? 'Transfer Certificate' : 'Previous Marksheet'}</span><strong className={v === 'verified' ? 'text-emerald-700' : 'text-amber-700'}>{String(v)}</strong></div>
-              ))}
+            <div className="rounded-lg border p-3 space-y-1.5">
+              <p className="font-bold text-slate-800">KYC Checklist (Click status to toggle)</p>
+              {Object.entries(parseKyc(activeLead.kycStatusJson)).map(([k, v]) => {
+                const isVer = String(v).toLowerCase() === 'verified'
+                return (
+                  <div key={k} className="flex items-center justify-between capitalize py-0.5">
+                    <span>{k === 'birth' ? 'Birth Certificate' : k === 'tc' ? 'Transfer Certificate' : 'Previous Marksheet'}</span>
+                    {can('CRM_WRITE') && v !== 'na' ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const cur = { ...parseKyc(activeLead.kycStatusJson), [k]: isVer ? 'pending' : 'verified' }
+                          const raw = JSON.stringify(cur)
+                          try {
+                            await crmApi.updateKyc(activeLead.id, raw, !!activeLead.siblingVerified)
+                            setActiveLead({ ...activeLead, kycStatusJson: raw })
+                            notify(`Marked ${k === 'birth' ? 'Birth Certificate' : k === 'tc' ? 'TC' : 'Marksheet'} ${isVer ? 'pending' : 'verified'}.`)
+                            load()
+                          } catch (e) { fail(e) }
+                        }}
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold border ${isVer ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-emerald-50'}`}
+                      >
+                        {isVer ? 'verified' : 'pending → verify'}
+                      </button>
+                    ) : (
+                      <strong className={isVer ? 'text-emerald-700' : 'text-amber-700'}>{String(v)}</strong>
+                    )}
+                  </div>
+                )
+              })}
             </div>
             {can('CRM_WRITE') && (
               <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3 space-y-2">
@@ -365,7 +407,7 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
             <h3 className="text-sm font-bold text-slate-900">Confirm Student Enrolment</h3>
             <p className="text-slate-600">Enrol <strong>{enrolLeadTarget.childName}</strong> ({enrolLeadTarget.grade}) into an active class section:</p>
             <select value={enrolSectionId} onChange={(e) => setEnrolSectionId(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold">
-              {classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+              {classes.map((c) => <option key={c.id} value={c.id}>{formatSectionLabel(c.label)}</option>)}
             </select>
             {hasPendingKyc(enrolLeadTarget) && (
               <p className="rounded bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-900">Warning: Required KYC documents are still pending for {enrolLeadTarget.childName}. You may still confirm provisional enrolment.</p>

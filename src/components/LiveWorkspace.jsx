@@ -14,6 +14,7 @@ import { sprint9Api } from '../api/sprint9Api'
 import { portalApi } from '../api/portalApi'
 import { i18nPushApi } from '../api/i18nPushApi'
 import { LANGUAGES, t } from '../i18n/translations'
+import { formatSectionLabel } from '../utils/formatters'
 import LiveFinanceViews from './live/LiveFinanceViews'
 import LiveCrmViews from './live/LiveCrmViews'
 import LiveSetupViews from './live/LiveSetupViews'
@@ -321,15 +322,23 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
         }).catch(() => {})
       }
       if (activeTab === 'teachers' && can('KPI_READ')) {
+        let cancelled = false
+        setMyTeacherKpi(null)
         sprint9Api.listTeachers().then((ts) => {
+          if (cancelled) return
           const list = ts || []
           setKpiTeachers(list)
           const targetId = selectedTeacherKpiId || (list.some((x) => x.id === user?.id) ? user?.id : list[0]?.id) || user?.id
           if (targetId && !selectedTeacherKpiId) setSelectedTeacherKpiId(targetId)
-          if (targetId) sprint9Api.getTeacherKpi(targetId).then(setMyTeacherKpi).catch(() => setMyTeacherKpi(null))
+          if (targetId) {
+            sprint9Api.getTeacherKpi(targetId)
+              .then((res) => { if (!cancelled) setMyTeacherKpi(res) })
+              .catch(() => { if (!cancelled) setMyTeacherKpi(null) })
+          }
         }).catch(() => {
-          if (user?.id) sprint9Api.getTeacherKpi(user.id).then(setMyTeacherKpi).catch(() => setMyTeacherKpi(null))
+          if (!cancelled && user?.id) sprint9Api.getTeacherKpi(user.id).then(setMyTeacherKpi).catch(() => setMyTeacherKpi(null))
         })
+        return () => { cancelled = true }
       }
     }
   }, [activeModule, activeTab, sectionId, selectedTeacherKpiId, refreshKey])
@@ -388,7 +397,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
       <div className="no-print bg-slate-900 text-slate-200 px-2.5 sm:px-4 py-1.5">
         <div className="mx-auto max-w-[1440px] flex items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 sm:px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shrink-0">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 sm:px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shrink-0 mr-1">
               <ShieldCheck className="h-3 w-3" /> <span className="hidden sm:inline">{t(lang, 'securePortal')}</span><span className="sm:hidden">Secure</span>
             </span>
             <span className="text-slate-300 truncate">
@@ -424,8 +433,8 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
       </div>
 
       {/* White-Label Product Header (100% identical to Demo CSS!) */}
-      <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto max-w-[1440px] px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
+      <header className="no-print sticky top-0 z-30 h-14 border-b border-slate-200 bg-white/95 backdrop-blur flex items-center">
+        <div className="mx-auto w-full max-w-[1440px] px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <button aria-label="Open menu" onClick={() => setMobileNavOpen(true)} className="md:hidden shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50">
               <Menu className="h-4 w-4" />
@@ -471,7 +480,14 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           mobileOpen={mobileNavOpen}
           crmOnlyMode={false}
           isLiveMode={true}
-          navTreeOverride={navTree}
+          navTreeOverride={navTree.map((g) => ({
+            ...g,
+            label: t(lang, `nav_${g.id}`) !== `nav_${g.id}` ? t(lang, `nav_${g.id}`) : g.label,
+            children: g.children.map((c) => ({
+              ...c,
+              label: t(lang, `tab_${c.id}`) !== `tab_${c.id}` ? t(lang, `tab_${c.id}`) : c.label,
+            })),
+          }))}
           onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
           onCloseMobile={() => setMobileNavOpen(false)}
           onSelect={handleSelect}
@@ -532,7 +548,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
                 </h1>
                 {activeTab === 'students' && classes.length > 0 && (
                   <select aria-label="Select section" value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
-                    {classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                    {classes.map((c) => <option key={c.id} value={c.id}>{formatSectionLabel(c.label)}</option>)}
                   </select>
                 )}
                 {activeTab === 'teachers' && kpiTeachers.length > 0 && (

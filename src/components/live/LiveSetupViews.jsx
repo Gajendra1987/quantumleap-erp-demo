@@ -168,6 +168,10 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
                 <input type="number" min="0" value={skuForm.unitPriceRupees} onChange={(e) => setSkuForm({ ...skuForm, unitPriceRupees: Number(e.target.value) })} className="w-20 outline-none tabular-nums" />
               </label>
               <select value={skuForm.gstPct} onChange={(e) => setSkuForm({ ...skuForm, gstPct: Number(e.target.value) })} className="rounded-lg border bg-white px-2 py-1.5"><option value={0}>0%</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option></select>
+              <span className="self-center text-[11px] font-semibold text-slate-600 tabular-nums">
+                Incl. GST: <strong className="text-indigo-800">{fmtINR(Math.round(Number(skuForm.unitPriceRupees || 0) * 100 * (1 + Number(skuForm.gstPct || 0) / 100)))}</strong>
+                {skuForm.gstPct > 0 ? ` (CGST ${(skuForm.gstPct / 2)}% + SGST ${(skuForm.gstPct / 2)}%)` : ' (Exempt)'}
+              </span>
               <button onClick={async () => { try { await setupApi.createStoreSku({ skuCode: skuForm.skuCode, name: skuForm.name, hsnCode: skuForm.hsnCode, gstPct: skuForm.gstPct, unitPricePaise: Math.round(Number(skuForm.unitPriceRupees || 0) * 100), stockQty: skuForm.stockQty, reorderThreshold: skuForm.reorderThreshold }); notify('SKU created!'); setSkuForm({ ...skuForm, skuCode: '', name: '' }); loadTab('store') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Add SKU</button>
             </div>
           )}

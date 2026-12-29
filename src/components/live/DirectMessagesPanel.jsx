@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { MessageSquare, Moon, Send } from 'lucide-react'
 import { wellbeingFinanceApi } from '../../api/wellbeingFinanceApi'
+import { t } from '../../i18n/translations'
 
-export default function DirectMessagesPanel({ isParent = false, notify, fail }) {
+export default function DirectMessagesPanel({ isParent = false, lang = 'en', notify, fail }) {
   const [contacts, setContacts] = useState([])
   const [selected, setSelected] = useState(null)
   const [messages, setMessages] = useState([])
@@ -59,10 +60,10 @@ export default function DirectMessagesPanel({ isParent = false, notify, fail }) 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold text-slate-900 flex items-center gap-1.5">
           <MessageSquare className="h-4 w-4 text-indigo-700" />
-          {isParent ? 'Direct Messages (Teachers & Office)' : 'Direct Messages with Parents'}
+          {isParent ? t(lang, 'parent_directMessages') : 'Direct Messages with Parents'}
         </h2>
         <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold text-indigo-800">
-          <Moon className="h-3 w-3" /> Quiet Hours 6 PM–8 AM · Phone Hidden
+          <Moon className="h-3 w-3" /> {t(lang, 'teacher_quietHours')}
         </span>
       </div>
 
@@ -120,7 +121,7 @@ export default function DirectMessagesPanel({ isParent = false, notify, fail }) 
               disabled={busy || !body.trim()}
               className="rounded-lg bg-indigo-700 text-white px-3.5 py-1.5 font-bold inline-flex items-center gap-1 hover:bg-indigo-800 disabled:opacity-50"
             >
-              <Send className="h-3.5 w-3.5" /> {busy ? '…' : 'Send'}
+              <Send className="h-3.5 w-3.5" /> {busy ? '…' : t(lang, 'send')}
             </button>
           </form>
         </>

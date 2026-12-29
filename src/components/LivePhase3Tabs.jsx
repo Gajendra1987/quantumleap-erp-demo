@@ -3,7 +3,7 @@ import { CheckCircle2, ShieldAlert, TrendingUp, Send, AlertTriangle, Landmark, D
 import { attendanceApi } from '../api/client'
 import { phase3Api } from '../api/phase3Api'
 import { useMutationAction } from '../hooks/useMutationAction'
-import { fmtINR } from '../utils/formatters'
+import { fmtINR, formatPrivacyCode, cleanDisplayName } from '../utils/formatters'
 import { downloadBlob } from '../utils/download'
 
 export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, notify, fail }) {
@@ -44,7 +44,7 @@ export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, noti
             <>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Campuses</p><p className="text-xl font-bold">{cc.campusCount}</p></div>
-                <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Cash Collected</p><p className="text-xl font-bold text-emerald-700">{fmtINR(cc.totalCashCollectedPaise ?? cc.totalIncomePaise)}</p><p className="text-[10px] text-slate-400">Vouchers/Waivers: {fmtINR(cc.totalExpensePaise ?? 0)}</p></div>
+                <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Cash Collected</p><p className="text-xl font-bold text-emerald-700">{fmtINR(cc.totalCashCollectedPaise ?? cc.totalIncomePaise)}</p><p className="text-[10px] text-slate-400">Fee Waivers: {fmtINR(Math.max(0, Number(cc.totalExpensePaise || 0) - Number(cc.voucherExpensePaise || 0)))}</p></div>
                 <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Net Operating Surplus</p><p className={`text-xl font-bold ${(cc.netSurplusPaise || 0) < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{fmtINR(cc.netSurplusPaise)}</p><p className="text-[10px] text-slate-400">After payroll, POs &amp; vouchers</p></div>
                 <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Fee Receivables</p><p className="text-xl font-bold text-indigo-700">{fmtINR(cc.totalPendingFeesPaise)}</p></div>
               </div>
@@ -53,6 +53,7 @@ export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, noti
                 <span><strong>Monthly Gross Payroll:</strong> {fmtINR(cc.monthlyGrossPayrollPaise ?? 0)}</span>
                 <span><strong>Committed POs:</strong> {fmtINR(cc.committedPoPaise ?? 0)}</span>
                 <span><strong>Approved Vouchers:</strong> {fmtINR(cc.voucherExpensePaise ?? 0)}</span>
+                <span><strong>Fee Waivers:</strong> {fmtINR(Math.max(0, Number(cc.totalExpensePaise || 0) - Number(cc.voucherExpensePaise || 0)))}</span>
                 <span><strong>Approved Capex:</strong> {fmtINR(cc.approvedCapexPaise ?? 0)}</span>
               </div>
 
@@ -123,6 +124,8 @@ export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, noti
             </div>
           )}
 
+          {isGov && (
+          <>
           <div className="rounded-xl border bg-white p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold">7 PM Daily Trustee WhatsApp Digest</h2>
@@ -151,7 +154,7 @@ export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, noti
             {(cc.capexRequests || []).map((cr) => (
               <div key={cr.id} className="border-b py-2 flex flex-wrap justify-between items-center gap-2">
                 <div className="space-y-0.5">
-                  <p><strong>{cr.requestCode}</strong> · {cr.title} ({cr.campusCode}) · {fmtINR(cr.amountPaise)} · <strong className={cr.status === 'APPROVED' ? 'text-emerald-700' : cr.status === 'REJECTED' ? 'text-rose-700' : 'text-amber-700'}>{cr.status}</strong></p>
+                  <p><strong>{cr.requestCode}</strong> · {cr.title} ({cr.campusCode}) · {fmtINR(cr.amountPaise)} · <strong className={cr.status === 'APPROVED' ? 'text-emerald-700' : cr.status === 'REJECTED' ? 'text-rose-700' : 'text-amber-700'}>{cr.status.replace('_', ' ')}</strong></p>
                   <p className="text-[10px] text-slate-500">
                     {cr.requesterName ? `Requested by ${cr.requesterName}` : 'Requested by Staff'}
                     {cr.approver1Name ? ` · 1st: ${cr.approver1Name}` : ''}
@@ -168,6 +171,8 @@ export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, noti
               </div>
             ))}
           </div>
+          </>
+          )}
 
           {rejectModal && (
             <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" onClick={() => setRejectModal(null)}>
@@ -241,7 +246,7 @@ export function LiveDpdpTab({ can, notify, fail }) {
               <button onClick={async () => { try { await phase3Api.upsertDpo(dpo); notify('DPO config saved!'); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Save DPO</button>
             </div>
           ) : data.dpoConfig ? (
-            <p><strong>{data.dpoConfig.dpoName}</strong> · {data.dpoConfig.dpoEmail} (Notice {data.dpoConfig.noticeVersion})</p>
+            <p><strong>{cleanDisplayName(data.dpoConfig.dpoName)}</strong> · {data.dpoConfig.dpoEmail} (Notice {data.dpoConfig.noticeVersion})</p>
           ) : <p className="text-slate-500">DPO details not configured yet.</p>}
         </div>
 
@@ -249,7 +254,10 @@ export function LiveDpdpTab({ can, notify, fail }) {
           <h2 className="text-sm font-bold">Submit DPDP Sec. 11/12 Data Request / Grievance</h2>
           <div className="flex flex-wrap gap-1.5">
             <select value={dsar.requestType} onChange={(e) => setDsar({ ...dsar, requestType: e.target.value })} className="rounded border px-2 py-1">
-              <option>ACCESS_SUMMARY</option><option>CORRECTION</option><option>ERASURE</option><option>GRIEVANCE</option>
+              <option value="ACCESS_SUMMARY">Access My Data Summary</option>
+              <option value="CORRECTION">Correct Student Record</option>
+              <option value="ERASURE">Request Data Erasure</option>
+              <option value="GRIEVANCE">Raise Privacy Grievance</option>
             </select>
             <input value={dsar.description} onChange={(e) => setDsar({ ...dsar, description: e.target.value })} placeholder="Request details..." className="rounded border px-2 py-1 flex-1 min-w-[140px]" />
             <button onClick={async () => { try { await phase3Api.submitDsar(dsar); notify('Data request submitted!'); setDsar({ ...dsar, description: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-slate-900 text-white px-3 py-1 font-bold">Submit</button>
@@ -267,7 +275,7 @@ export function LiveDpdpTab({ can, notify, fail }) {
               students.map((s) => <option key={s.id} value={s.id}>{s.fullName} ({s.admissionNo})</option>)
             )}
           </select>
-          <button disabled={!exportStudentId} onClick={handleExportSummary} className="rounded bg-indigo-700 text-white px-3 py-1.5 font-bold inline-flex items-center gap-1 disabled:bg-slate-300"><Download className="h-3.5 w-3.5" /> Export JSON</button>
+          <button disabled={!exportStudentId} onClick={handleExportSummary} className="rounded bg-indigo-700 text-white px-3 py-1.5 font-bold inline-flex items-center gap-1 disabled:bg-slate-300"><Download className="h-3.5 w-3.5" /> Download My Data</button>
         </div>
         {exportSummary && (
           <p className="text-[11px] text-indigo-900">Loaded summary for <strong>{exportSummary.fullName}</strong> ({exportSummary.admissionNo}) — JSON downloaded.</p>
@@ -279,7 +287,7 @@ export function LiveDpdpTab({ can, notify, fail }) {
         {(data.dsarRequests || []).length === 0 && <p className="text-slate-400">No DPDP requests submitted yet.</p>}
         {(data.dsarRequests || []).map((r) => (
           <div key={r.id} className="border-b py-1.5 flex flex-wrap justify-between items-center gap-2">
-            <div><strong>{r.requestCode}</strong> · {r.requestType} · <span className="font-semibold">{r.status}</span><p className="text-[11px] text-slate-600">{r.description}</p></div>
+            <div><strong>{formatPrivacyCode(r.requestCode)}</strong> · {String(r.requestType || '').replace('_', ' ')} · <span className="font-semibold">{String(r.status || '').replace('_', ' ')}</span><p className="text-[11px] text-slate-600">{r.description}</p></div>
             {can('DPDP_ADMIN') && r.status === 'OPEN' && (
               <button onClick={async () => { try { await phase3Api.resolveDsar(r.id, 'COMPLETED', ''); notify('Request marked completed!'); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold">Complete</button>
             )}

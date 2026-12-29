@@ -19,18 +19,19 @@ export function LivePayrollTab({ can, notify, fail }) {
   const [monthYear, setMonthYear] = useState(activeFy.currentMonth)
   const { run: runMut, isBusy } = useMutationAction()
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (forceFirst = false) => {
     try {
-      const list = await sprint9Api.listPayrollRuns()
-      setRuns(list || [])
-      if (!selectedRun && list?.[0]) {
-        setSelectedRun(list[0])
-        setLines((await sprint9Api.listPayrollLines(list[0].id)) || [])
+      const list = (await sprint9Api.listPayrollRuns()) || []
+      setRuns(list)
+      const target = forceFirst ? list[0] : (selectedRun || list[0])
+      if (target) {
+        setSelectedRun(target)
+        setLines((await sprint9Api.listPayrollLines(target.id)) || [])
       }
     } catch (e) { fail(e) }
   }, [selectedRun, fail])
 
-  useEffect(() => { refresh() }, [])
+  useEffect(() => { refresh(true) }, [])
 
   const openRun = async (r) => {
     setSelectedRun(r)
@@ -42,7 +43,7 @@ export function LivePayrollTab({ can, notify, fail }) {
       <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-bold">Statutory Payroll &amp; Tax Exports</h2>
-          <p className="text-[11px] text-slate-500">FY 25-26/26-27 integer-paise EPF, ESI, PT, Sec. 87A TDS, Payslip PDF, NEFT &amp; Form 24Q</p>
+          <p className="text-[11px] text-slate-500">FY 25-26/26-27 EPF, ESI, PT, Sec. 87A TDS, Payslip PDF, NEFT &amp; Form 24Q</p>
         </div>
         {can('PAYROLL_WRITE') && (
           <div className="flex flex-wrap gap-2">
@@ -238,8 +239,10 @@ export function LiveKpiLoopsTab({ activeTab = 'pulse', can, campusId, notify, fa
                       <strong>{f.fullName}</strong>
                       <p className="text-[10px] text-slate-500">{f.observationCount} walkthroughs · {f.pendingLeavesCount} pending leaves</p>
                     </div>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${f.latestRating === 'NEEDS_COACHING' ? 'bg-rose-50 text-rose-700 border-rose-200' : f.latestRating === 'EXEMPLARY' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
-                      {f.latestRating || 'UNRATED'}
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${f.needsCoachingCount > 0 && f.latestRating !== 'NEEDS_COACHING' ? 'bg-amber-50 text-amber-800 border-amber-200' : f.latestRating === 'NEEDS_COACHING' ? 'bg-rose-50 text-rose-700 border-rose-200' : f.latestRating === 'EXEMPLARY' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
+                      {f.needsCoachingCount > 0 && f.latestRating && f.latestRating !== 'NEEDS_COACHING'
+                        ? `${f.needsCoachingCount} Needs Coaching · Latest: ${f.latestRating}`
+                        : (f.latestRating || 'UNRATED').replace('_', ' ')}
                     </span>
                   </div>
                 ))}
