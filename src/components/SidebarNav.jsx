@@ -6,7 +6,7 @@ import {
   BarChart3, Landmark, Calculator, Megaphone, ClipboardCheck, ListChecks,
   GraduationCap, Receipt, FileText, Settings2, CheckSquare, CalendarDays,
   ArrowLeftRight, UserCheck, Target, Home, Bus, Kanban, Table2, Archive,
-  UploadCloud, Wallet, DoorOpen, Building2, Layers, Tags, ShoppingBag, Award, UserCog
+  UploadCloud, Wallet, DoorOpen, Building2, Layers, Tags, ShoppingBag, Award, UserCog, Lock
 } from 'lucide-react'
 
 export const NAV_TREE = [
@@ -349,8 +349,17 @@ export default function SidebarNav({
                                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium'
                             }`}
                           >
-                            <SubIcon className={`h-3.5 w-3.5 shrink-0 ${subActive ? 'text-indigo-100' : 'text-slate-400'}`} />
-                            <span className="truncate">{sub.label}</span>
+                            <SubIcon className={`h-3.5 w-3.5 shrink-0 ${subActive ? 'text-indigo-100' : sub.locked ? 'text-slate-300' : 'text-slate-400'}`} />
+                            <span className={`truncate flex-1 ${sub.locked && !subActive ? 'text-slate-400' : ''}`}>{sub.label}</span>
+                            {sub.locked && (
+                              <span className={`shrink-0 inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9px] font-bold uppercase ${subActive ? 'bg-white/20 text-white' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
+                                <Lock className="h-2.5 w-2.5" />
+                                {sub.requiredPlan === 'ENTERPRISE' ? 'Ent' : sub.requiredPlan === 'CRM_WEDGE' ? 'CRM' : 'Grow'}
+                              </span>
+                            )}
+                            {!sub.locked && sub.readOnly && (
+                              <span className="shrink-0 rounded px-1 py-0.5 text-[9px] font-bold uppercase bg-slate-100 text-slate-500 border border-slate-200">RO</span>
+                            )}
                           </button>
                         )
                       })}

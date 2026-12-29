@@ -13,6 +13,7 @@ import { academicsApi } from '../api/academicsApi'
 import { sprint9Api } from '../api/sprint9Api'
 import { portalApi } from '../api/portalApi'
 import { i18nPushApi } from '../api/i18nPushApi'
+import { planApi } from '../api/planApi'
 import { LANGUAGES, t } from '../i18n/translations'
 import { formatSectionLabel } from '../utils/formatters'
 import LiveFinanceViews from './live/LiveFinanceViews'
@@ -22,6 +23,7 @@ import LiveAcademicsViews, { KpiHorizonCards } from './live/LiveAcademicsViews'
 import LiveParentViews from './live/LiveParentViews'
 import LiveEnterpriseView from './live/LiveEnterpriseView'
 import LiveWellbeingView from './live/LiveWellbeingView'
+import PlanUpgradeCard from './live/PlanUpgradeCard'
 import { LivePayrollTab, LiveKpiLoopsTab, LiveOpsTab, LiveMigrationTab, LiveCampusModulesTab } from './LivePhase2Tabs'
 import { LiveTrustCommandTab, LiveDpdpTab } from './LivePhase3Tabs'
 import { sortSectionsNaturally } from '../utils/formatters'
@@ -162,12 +164,60 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
   const perms = useMemo(() => new Set(user?.permissions || []), [user?.permissions])
   const can = useCallback((p) => perms.has(p), [perms])
 
-  // Build clean role-scoped nav (prunes Trustee from 36 clerk tabs to ~11 executive tabs + hides vendor ROI pitch — QLV2-150!)
+  const [refreshKey, setRefreshKey] = useState(0)
+
+  // Live plan entitlement state (refreshes cleanly from /api/v1/plan/current so Control Plane upgrades appear immediately)
+  const [planInfo, setPlanInfo] = useState(() => (user?.planCode ? {
+    planCode: user.planCode,
+    planDisplayName: user.planDisplayName,
+    subscriptionStatus: user.subscriptionStatus,
+    entitlements: user.entitlements || [],
+    readOnlyFeatures: user.readOnlyFeatures || [],
+    limits: user.limits || null,
+    impersonation: user.impersonation || { active: false },
+  } : null))
+  useEffect(() => {
+    let active = true
+    planApi.getCurrent().then((res) => { if (active && res?.planCode) setPlanInfo(res) }).catch(() => {})
+    return () => { active = false }
+  }, [user?.tenantId, refreshKey])
+
+  const entitledSet = useMemo(() => new Set(planInfo?.entitlements || user?.entitlements || []), [planInfo, user?.entitlements])
+  const readOnlySet = useMemo(() => new Set(planInfo?.readOnlyFeatures || user?.readOnlyFeatures || []), [planInfo, user?.readOnlyFeatures])
+  const hasPlanInfo = Boolean(planInfo?.planCode || user?.planCode)
+  const isDecisionMaker = personaId === 'trustee' || personaId === 'principal' || personaId === 'accountant' || personaId === 'rbac_admin'
+
+  const featureForTab = useCallback((modId, tabId) => {
+    if (modId === 'trustee' && (tabId === 'overview' || tabId === 'governance')) return { key: 'MULTI_BRANCH', minPlan: 'ENTERPRISE' }
+    if (modId === 'kpis') return { key: 'KPI_HUB', minPlan: 'GROWTH' }
+    if (modId === 'finance' && tabId === 'tally') return { key: 'TALLY_XML', minPlan: 'GROWTH' }
+    if (modId === 'teacher' && (tabId === 'my-kpi' || tabId === 'class-kpi')) return { key: 'KPI_HUB', minPlan: 'GROWTH' }
+    if (modId === 'crm') return { key: 'CRM', minPlan: 'CRM_WEDGE' }
+    if (modId === 'ops' && tabId === 'migration') return { key: 'MIGRATION', minPlan: 'GROWTH' }
+    if (modId === 'ops' && tabId === 'payroll') return { key: 'PAYROLL', minPlan: 'GROWTH' }
+    if (modId === 'setup' && tabId === 'store') return { key: 'STORE_GST', minPlan: 'GROWTH' }
+    if (modId === 'enterprise' && tabId === 'enterprise') return { key: 'AI_INSIGHTS', minPlan: 'ENTERPRISE' }
+    if (modId === 'enterprise' && tabId === 'campus') return { key: 'LIBRARY', minPlan: 'GROWTH' }
+    return null
+  }, [])
+
+  // Build clean role-scoped + plan-entitlement-scoped nav
+  // - Teachers/Parents: unentitled tabs are HIDDEN (zero clutter)
+  // - Trustee/Principal/Accountant: unentitled tabs stay visible with lock badge + Upgrade Request card
   const navTree = useMemo(() => {
     let baseIds = ROLE_MODULES[personaId] || []
     if (personaId === 'trustee') baseIds = ['trustee', 'principal', 'kpis', 'reports']
     if (personaId === 'wellbeing_counsellor') baseIds = []
     if (personaId === 'rbac_admin') baseIds = ['setup', 'reports']
+    const decorateChild = (modId, c) => {
+      if (!hasPlanInfo) return c
+      const req = featureForTab(modId, c.id)
+      if (!req) return c
+      const ok = entitledSet.has(req.key)
+      const ro = !ok && readOnlySet.has(req.key)
+      if (!ok && !ro && !isDecisionMaker) return null
+      return { ...c, featureKey: req.key, requiredPlan: req.minPlan, locked: !ok && !ro, readOnly: ro }
+    }
     const baseGroups = NAV_TREE
       .filter((n) => baseIds.includes(n.id))
       .map((n) => {
@@ -196,6 +246,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
         if (n.id === 'reports') {
           children = children.map((c) => c.id === 'library' ? { ...c, label: 'Report Library' } : c)
         }
+        children = children.map((c) => decorateChild(n.id, c)).filter(Boolean)
         return { ...n, children }
       })
       .filter((n) => n.children.length > 0)
@@ -211,18 +262,20 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           : can('OPS_PROCUREMENT') && !can('OPS_LIBRARY')
             ? 'Store Vendors & POs'
             : 'Library'
-        extChildren.push({ id: 'campus', label: campusLabel, icon: Building2 })
+        const decorated = decorateChild('enterprise', { id: 'campus', label: campusLabel, icon: Building2 })
+        if (decorated) extChildren.push(decorated)
       }
     }
     if (can('DPDP_ADMIN') || can('DPDP_SELF_SERVICE')) {
       extChildren.push({ id: 'dpdp', label: 'DPDP Privacy', icon: Shield })
     }
     if (can('ENTERPRISE_ADMIN') || can('AI_INSIGHTS')) {
-      extChildren.push({
+      const decorated = decorateChild('enterprise', {
         id: 'enterprise',
         label: can('ENTERPRISE_ADMIN') ? 'SSO, Silo DB & AI' : 'AI Early-Warning',
         icon: KeyRound,
       })
+      if (decorated) extChildren.push(decorated)
     }
     if (extChildren.length > 0) {
       baseGroups.push({
@@ -234,7 +287,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
       })
     }
     return baseGroups
-  }, [personaId, can])
+  }, [personaId, can, hasPlanInfo, entitledSet, readOnlySet, isDecisionMaker, featureForTab])
 
   const defaultModule = useMemo(() => {
     const preferred = personaId === 'rbac_admin' ? 'setup' : (user?.landingModule || navTree[0]?.id || 'setup')
@@ -254,7 +307,6 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
   const [lang, setLang] = useState(() => {
     try { return localStorage.getItem('ql_lang') || 'en' } catch { return 'en' }
   })
-  const [refreshKey, setRefreshKey] = useState(0)
   const [defaultCampusId, setDefaultCampusId] = useState(user?.campusIds?.[0] || '')
   const [toast, setToast] = useState(null)
   const [error, setError] = useState('')
@@ -317,7 +369,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
         }).catch(() => {})
       }
     }
-    if (activeModule === 'kpis') {
+    if (activeModule === 'kpis' && (!hasPlanInfo || entitledSet.has('KPI_HUB') || readOnlySet.has('KPI_HUB'))) {
       if (activeTab === 'students' && can('ATTENDANCE_READ')) {
         attendanceApi.listClasses().then(async (cls) => {
           const sorted = sortSectionsNaturally(cls || [])
@@ -522,7 +574,36 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
             </div>
           )}
 
+          {planInfo?.impersonation?.active && (
+            <div className="rounded-xl border border-amber-400 bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-950 flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-2">
+                <Shield className="h-4 w-4 text-amber-700 shrink-0" />
+                <span>Support View ({planInfo.impersonation.readOnly ? 'Read-Only' : 'Elevated'}) · Operator: {planInfo.impersonation.operatorEmail} · Ticket: {planInfo.impersonation.ticketRef}</span>
+              </span>
+              <span className="text-[10px] font-bold uppercase tracking-wide text-amber-800">Expires {new Date(planInfo.impersonation.expiresAt).toLocaleTimeString()}</span>
+            </div>
+          )}
+
+          {isDecisionMaker && planInfo?.limits && (planInfo.limits.studentWarning || planInfo.limits.campusWarning) && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2 text-xs text-amber-900 flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                <span>Approaching {planInfo.planDisplayName || planInfo.planCode} plan limit — Students: <strong>{planInfo.limits.studentCount}/{planInfo.limits.studentCap}</strong> · Campuses: <strong>{planInfo.limits.campusCount}/{planInfo.limits.campusCap}</strong></span>
+              </span>
+            </div>
+          )}
+
+          {currentTabMeta?.readOnly && (
+            <div className="rounded-xl border border-slate-300 bg-slate-100 px-4 py-2 text-xs text-slate-700">
+              <strong>Read-Only Mode:</strong> This feature is no longer in your active <strong>{planInfo?.planDisplayName || planInfo?.planCode}</strong> plan. Historical records remain viewable; edits are disabled until upgraded.
+            </div>
+          )}
+
           <ErrorBoundary resetKey={`${activeModule}:${activeTab}`}>
+
+          {currentTabMeta?.locked ? (
+            <PlanUpgradeCard featureKey={currentTabMeta.featureKey} planInfo={planInfo} notify={notify} fail={fail} />
+          ) : (<>
 
           {/* TRUSTEE: Command Center */}
           {activeModule === 'trustee' && (activeTab === 'overview' || activeTab === 'governance') && (
@@ -714,6 +795,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           {activeModule === 'enterprise' && activeTab === 'enterprise' && (
             <LiveEnterpriseView key={refreshKey} can={can} notify={notify} fail={fail} />
           )}
+          </>)}
           </ErrorBoundary>
         </main>
         {/* Clean Branded Footer inside right column so sticky sidebar never gets pushed under header */}
