@@ -29,3 +29,23 @@ export function getCurrentIndianFY(date = new Date()) {
     currentMonth: `${year}-${String(month).padStart(2, '0')}`,
   }
 }
+
+/**
+ * Natural Indian K-12 class ordering: Nursery -> LKG -> UKG -> 1A..12Z (fixes QLV2-146).
+ */
+export function sortSectionsNaturally(sections = []) {
+  const rank = (lbl = '') => {
+    const s = String(lbl).toUpperCase().trim()
+    if (s.includes('NURSERY')) return -3
+    if (s.includes('LKG')) return -2
+    if (s.includes('UKG')) return -1
+    const m = s.match(/(\d+)/)
+    return m ? Number(m[1]) : 99
+  }
+  return [...sections].sort((a, b) => {
+    const ra = rank(a?.label || a)
+    const rb = rank(b?.label || b)
+    if (ra !== rb) return ra - rb
+    return String(a?.label || a).localeCompare(String(b?.label || b))
+  })
+}

@@ -8,6 +8,7 @@ import { feesApi } from '../../api/feesApi'
 import { setupApi } from '../../api/setupApi'
 import { enterpriseAiApi } from '../../api/enterpriseAiApi'
 import { opsApi } from '../../api/opsApi'
+import { wellbeingFinanceApi } from '../../api/wellbeingFinanceApi'
 import { useMutationAction, newIdempotencyKey } from '../../hooks/useMutationAction'
 import { fmtINR, getCurrentIndianFY } from '../../utils/formatters'
 
@@ -18,6 +19,11 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
   const [storeSkus, setStoreSkus] = useState([])
   const [busZones, setBusZones] = useState([])
   const [rteClaims, setRteClaims] = useState([])
+  const [expenses, setExpenses] = useState([])
+  const [refunds, setRefunds] = useState([])
+  const [expForm, setExpForm] = useState({ category: 'UTILITIES', vendorName: '', description: '', amountRupees: '', paymentMode: 'NEFT' })
+  const [rfdForm, setRfdForm] = useState({ studentId: '', amountRupees: '', paymentMode: 'NEFT', reason: '' })
+  const [daybookModeFilter, setDaybookModeFilter] = useState('ALL')
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [ledger, setLedger] = useState(null)
@@ -66,6 +72,14 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
         const ops = await opsApi.getOverview().catch(() => null)
         setRteClaims(ops?.rteClaims || [])
       }
+      if (can('EXPENSE_READ')) {
+        const [ex, rf] = await Promise.all([
+          wellbeingFinanceApi.listExpenses().catch(() => []),
+          wellbeingFinanceApi.listRefunds().catch(() => []),
+        ])
+        setExpenses(ex || [])
+        setRefunds(rf || [])
+      }
     } catch (err) { fail(err) }
   }, [can, fail, selectedId, storeSkuId])
 
@@ -75,26 +89,40 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
     if (!selectedId || !can('FINANCE_READ')) return undefined
     let cancelled = false
     feesApi.getStudentLedger(selectedId)
-      .then((res) => { if (!cancelled) setLedger(res) })
+      .then((res) => {
+        if (!cancelled) {
+          setLedger(res)
+          if (res?.totalDuePaise != null && res.totalDuePaise > 0) {
+            setPayAmt(String(Math.round(res.totalDuePaise / 100)))
+          }
+        }
+      })
       .catch(() => { if (!cancelled) setLedger(null) })
     return () => { cancelled = true }
   }, [selectedId, can])
 
   const students = ov.students || []
   const filtered = students.filter((s) =>
-    `${s.fullName} ${s.admissionNo} ${s.classLabel}`.toLowerCase().includes(search.toLowerCase()))
+    `${s.fullName} ${s.admissionNo} ${s.classLabel} ${s.rteQuota ? 'rte quota' : ''}`.toLowerCase().includes(search.toLowerCase()))
   const selected = students.find((s) => s.id === selectedId) || filtered[0] || null
+  const studentReceipts = (ov.receipts || []).filter((r) => r.studentId === selected?.id)
   const pendingWaivers = (ov.waivers || []).filter((w) => w.status === 'PENDING')
   const totalDue = students.reduce((a, s) => a + Number(s.feePendingPaise || 0), 0)
   const totalAdv = students.reduce((a, s) => a + Number(s.advanceBalancePaise || 0), 0)
+  const postedReceipts = (ov.receipts || []).filter((r) => r.status === 'POSTED')
+  const modeTotals = ['UPI', 'CASH', 'NEFT', 'CHEQUE', 'CARD'].reduce((acc, m) => {
+    acc[m] = postedReceipts.filter((r) => r.paymentMode === m).reduce((s, r) => s + Number(r.amountPaise || 0), 0)
+    return acc
+  }, {})
+  const filteredDaybook = (ov.receipts || []).filter((r) => daybookModeFilter === 'ALL' || r.paymentMode === daybookModeFilter)
 
   const headerMap = {
     counter: ['Fee Counter (F8)', IndianRupee, 'Collect exempt school fees, taxable store SKUs, print A4/thermal receipts & request waivers'],
     students: ['Student Master', Users, 'Unified PostgreSQL student sub-ledger snapshots, RTE flags, dues & advance liability'],
     dues: ['Dues & RTE Claims', Landmark, 'Overdue balance tracker, Maker-Checker waivers & RTE Sec. 12(1)(c) claim batches'],
     daybook: ['Daybook (F9)', Receipt, 'Immutable posted receipts, GST splits, receipt cancel (REV-) & cheque bounce (BNC-) reversals'],
-    tally: ['Tally XML', FileSpreadsheet, 'Balanced double-entry trial balance (Dr == Cr), Tally Prime XML & CWE-1236 safe CSV exports'],
-    config: ['Fee Rules', Settings2, 'Fee heads, SAC/HSN tax slabs, bus zones & embedded NBFC Fee-EMI calculator (MOCK-010)'],
+    tally: ['Tally XML', FileSpreadsheet, 'Balanced double-entry trial balance (Dr == Cr), Tally Prime XML & safe CSV exports'],
+    config: ['Fee Rules', Settings2, 'Fee heads, SAC/HSN tax slabs, bus zones & Fee-EMI calculator'],
   }
   const [title, Icon, desc] = headerMap[activeTab] || headerMap.counter
 
@@ -246,11 +274,11 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
 
                 {ledger && (
                   <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-                    <h3 className="font-bold text-slate-900">Live Sub-Ledger Receipts ({ledger.receipts?.length || 0})</h3>
-                    {(ledger.receipts || []).length === 0 ? <p className="text-slate-400">No receipts posted yet for {selected.fullName}.</p> : (
-                    <div className="divide-y">{ledger.receipts.map((r) => (
+                    <h3 className="font-bold text-slate-900">Student Receipt History ({studentReceipts.length})</h3>
+                    {studentReceipts.length === 0 ? <p className="text-slate-400">No receipts posted yet for {selected.fullName}.</p> : (
+                    <div className="divide-y">{studentReceipts.map((r) => (
                         <div key={r.receiptNo || r.id} className="py-1.5 flex items-center justify-between gap-2">
-                          <span><strong>{r.receiptNo}</strong> · {r.paymentMode} · {r.status}</span>
+                          <span><strong>{r.receiptNo}</strong> · {r.receiptDate} · {r.paymentMode} · <span className={r.status === 'POSTED' ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>{r.status}</span></span>
                           <div className="flex items-center gap-2">
                             <span className="font-bold tabular-nums">{fmtINR(r.amountPaise)}</span>
                             <button type="button" onClick={() => apiDownloadFile(feesApi.getPrintableReceiptPath(r.receiptNo, 'a4'), `${r.receiptNo}.html`).then(() => notify(`Downloaded printable receipt ${r.receiptNo}`)).catch(fail)} className="rounded border px-2 py-0.5 hover:bg-slate-100 inline-flex items-center gap-1"><Printer className="h-3 w-3" /> Print</button>
@@ -297,9 +325,10 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
         </div>
       )}
 
-      {/* DUES & RTE CLAIMS */}
+      {/* DUES, RTE, EXPENSES & REFUNDS */}
       {activeTab === 'dues' && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+        <div className="space-y-4 text-xs">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
             <h2 className="text-sm font-bold text-slate-900">Pending Waivers ({pendingWaivers.length})</h2>
             {(ov.waivers || []).length === 0 && <p className="text-slate-400">No waiver requests recorded yet.</p>}
@@ -316,7 +345,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
             ))}
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5 max-h-96 overflow-y-auto">
             <h2 className="text-sm font-bold text-slate-900">Overdue Balances &amp; RTE Claims ({rteClaims.length})</h2>
             {students.filter((s) => s.feePendingPaise > 0).map((s) => (
               <div key={s.id} className="border-b py-1.5 flex justify-between"><span><strong>{s.fullName}</strong> ({s.classLabel})</span><strong className="text-rose-700 tabular-nums">{fmtINR(s.feePendingPaise)}</strong></div>
@@ -326,13 +355,105 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
             ))}
           </div>
         </div>
+
+        {/* Operating Expenses & Advance Refunds (QLV2-145) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+            <h2 className="text-sm font-bold text-slate-900">Operating Expense Vouchers ({expenses.length})</h2>
+            {can('EXPENSE_WRITE') && (
+              <div className="grid grid-cols-2 gap-2">
+                <select value={expForm.category} onChange={(e) => setExpForm({ ...expForm, category: e.target.value })} className="rounded border bg-white px-2 py-1">
+                  {['UTILITIES', 'MAINTENANCE', 'TRANSPORT_FUEL', 'ACADEMIC_SUPPLIES', 'SALARY_ADVANCE', 'EVENTS', 'MISC'].map((c) => <option key={c} value={c}>{c.replace('_', ' ')}</option>)}
+                </select>
+                <input value={expForm.vendorName} onChange={(e) => setExpForm({ ...expForm, vendorName: e.target.value })} placeholder="Vendor / Payee" className="rounded border px-2 py-1" />
+                <input value={expForm.description} onChange={(e) => setExpForm({ ...expForm, description: e.target.value })} placeholder="Expense description" className="rounded border px-2 py-1 col-span-2" />
+                <input type="number" min="1" value={expForm.amountRupees} onChange={(e) => setExpForm({ ...expForm, amountRupees: e.target.value })} placeholder="Amount (₹)" className="rounded border px-2 py-1" />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const amt = Math.round(Number(expForm.amountRupees || 0) * 100)
+                      await wellbeingFinanceApi.createExpense({ ...expForm, amountPaise: amt })
+                      notify('Expense voucher recorded (awaiting approval).')
+                      setExpForm({ ...expForm, vendorName: '', description: '', amountRupees: '' })
+                      load()
+                    } catch (e) { fail(e) }
+                  }}
+                  className="rounded bg-indigo-700 text-white px-3 py-1 font-bold"
+                >
+                  Record Voucher
+                </button>
+              </div>
+            )}
+            <div className="divide-y max-h-48 overflow-y-auto">
+              {expenses.length === 0 ? <p className="text-slate-400">No expense vouchers logged yet.</p> : expenses.map((ex) => (
+                <div key={ex.id} className="py-1.5 flex items-center justify-between gap-2">
+                  <div><strong>{ex.expenseNo}</strong> · {ex.vendorName} ({ex.category})<p className="text-[10px] text-slate-500">{ex.description} · {ex.status}</p></div>
+                  <div className="flex items-center gap-1.5">
+                    <strong className="tabular-nums">{fmtINR(ex.amountPaise)}</strong>
+                    {can('CAPEX_APPROVE') && ex.status === 'DRAFT' && (
+                      <button type="button" onClick={async () => { try { await wellbeingFinanceApi.approveExpense(ex.id); notify(`Approved ${ex.expenseNo}`); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2 py-0.5 text-[10px] font-bold">Approve</button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+            <h2 className="text-sm font-bold text-slate-900">Advance Liability Refunds ({refunds.length})</h2>
+            {can('FINANCE_WRITE') && (
+              <div className="grid grid-cols-2 gap-2">
+                <select value={rfdForm.studentId} onChange={(e) => setRfdForm({ ...rfdForm, studentId: e.target.value })} className="rounded border bg-white px-2 py-1 col-span-2">
+                  <option value="">Select student with advance balance…</option>
+                  {students.filter((s) => Number(s.advanceBalancePaise || 0) > 0).map((s) => <option key={s.id} value={s.id}>{s.fullName} (Adv {fmtINR(s.advanceBalancePaise)})</option>)}
+                </select>
+                <input type="number" min="1" value={rfdForm.amountRupees} onChange={(e) => setRfdForm({ ...rfdForm, amountRupees: e.target.value })} placeholder="Refund (₹)" className="rounded border px-2 py-1" />
+                <select value={rfdForm.paymentMode} onChange={(e) => setRfdForm({ ...rfdForm, paymentMode: e.target.value })} className="rounded border bg-white px-2 py-1">
+                  <option>NEFT</option><option>CHEQUE</option><option>UPI</option><option>CASH</option>
+                </select>
+                <input value={rfdForm.reason} onChange={(e) => setRfdForm({ ...rfdForm, reason: e.target.value })} placeholder="Reason (e.g. TC withdrawal / excess fee)" className="rounded border px-2 py-1 col-span-2" />
+                <button
+                  type="button"
+                  disabled={!rfdForm.studentId}
+                  onClick={async () => {
+                    try {
+                      await wellbeingFinanceApi.createRefund({ ...rfdForm, amountPaise: Math.round(Number(rfdForm.amountRupees || 0) * 100) })
+                      notify('Refund processed against Advance Liability.')
+                      setRfdForm({ studentId: '', amountRupees: '', paymentMode: 'NEFT', reason: '' })
+                      load()
+                    } catch (e) { fail(e) }
+                  }}
+                  className="col-span-2 rounded bg-slate-900 text-white px-3 py-1 font-bold disabled:opacity-50"
+                >
+                  Process Advance Refund
+                </button>
+              </div>
+            )}
+            <div className="divide-y max-h-48 overflow-y-auto">
+              {refunds.length === 0 ? <p className="text-slate-400">No advance refunds recorded yet.</p> : refunds.map((rf) => (
+                <div key={rf.id} className="py-1.5 flex justify-between"><span><strong>{rf.refundNo}</strong> · {rf.studentName} ({rf.paymentMode})</span><strong className="tabular-nums text-rose-700">{fmtINR(rf.amountPaise)}</strong></div>
+              ))}
+            </div>
+          </div>
+        </div>
+        </div>
       )}
 
       {/* DAYBOOK (F9) */}
       {activeTab === 'daybook' && (
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden text-xs">
-          <div className="p-3 border-b bg-slate-50 flex items-center justify-between">
-            <h2 className="font-bold text-slate-900">Posted Receipts &amp; Reversals ({ov.receipts?.length || 0})</h2>
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {[['ALL', postedReceipts.reduce((s, r) => s + Number(r.amountPaise || 0), 0)], ...Object.entries(modeTotals)].map(([m, tot]) => (
+              <button key={m} type="button" onClick={() => setDaybookModeFilter(m)} className={`rounded-xl border p-3 text-left transition ${daybookModeFilter === m ? 'border-indigo-600 bg-indigo-50' : 'bg-white border-slate-200 hover:bg-slate-50'}`}>
+                <p className="text-[10px] font-bold uppercase text-slate-500">{m === 'ALL' ? 'Net Posted' : m}</p>
+                <p className="text-sm font-extrabold tabular-nums text-slate-900">{fmtINR(tot)}</p>
+              </button>
+            ))}
+          </div>
+        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+          <div className="p-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-slate-900">Posted Receipts &amp; Reversals ({filteredDaybook.length})</h2>
             <span className="text-slate-500">Zero hard deletes — reversals emit REV- / BNC- entries</span>
           </div>
           <div className="overflow-x-auto">
@@ -341,7 +462,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                 <tr><th className="p-2.5">Receipt</th><th className="p-2.5">Date</th><th className="p-2.5">Student</th><th className="p-2.5">Mode</th><th className="p-2.5">Type</th><th className="p-2.5 text-right">Amount</th><th className="p-2.5">Status</th><th className="p-2.5 text-right">Actions</th></tr>
               </thead>
               <tbody className="divide-y">
-                {(ov.receipts || []).map((r) => (
+                {filteredDaybook.map((r) => (
                   <tr key={r.id}>
                     <td className="p-2.5 font-mono font-semibold">{r.receiptNo}</td>
                     <td className="p-2.5">{r.receiptDate}</td>
@@ -355,7 +476,9 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
                       {can('FINANCE_WRITE') && r.status === 'POSTED' && (
                         <>
                           <button onClick={() => { setRevModal({ type: 'cancel', receiptNo: r.receiptNo }); setRevReason('') }} className="rounded border px-2 py-0.5 hover:bg-slate-100"><Ban className="inline h-3 w-3 mr-0.5" />Cancel</button>
-                          <button onClick={() => { setRevModal({ type: 'bounce', receiptNo: r.receiptNo }); setRevReason('') }} className="rounded border border-rose-200 text-rose-700 px-2 py-0.5 hover:bg-rose-50"><RotateCcw className="inline h-3 w-3 mr-0.5" />Bounce</button>
+                          {r.paymentMode === 'CHEQUE' && (
+                            <button onClick={() => { setRevModal({ type: 'bounce', receiptNo: r.receiptNo }); setRevReason('') }} className="rounded border border-rose-200 text-rose-700 px-2 py-0.5 hover:bg-rose-50"><RotateCcw className="inline h-3 w-3 mr-0.5" />Bounce</button>
+                          )}
                         </>
                       )}
                     </td>
@@ -364,6 +487,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
               </tbody>
             </table>
           </div>
+        </div>
         </div>
       )}
 
@@ -381,7 +505,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
             <h2 className="text-sm font-bold text-slate-900">Export Balanced Accounting Batches</h2>
             <div className="flex flex-wrap gap-2">
               <button onClick={() => apiDownloadFile(feesApi.getTallyXmlPath(activeFy.fromDate, activeFy.toDate), 'tally-prime.xml').then(() => notify('Downloaded balanced Tally Prime XML!')).catch(fail)} className="rounded-lg bg-indigo-700 text-white px-4 py-2 font-bold inline-flex items-center gap-1.5"><Download className="h-3.5 w-3.5" /> Tally Prime XML</button>
-              <button onClick={() => apiDownloadFile(feesApi.getReceiptsCsvPath(activeFy.fromDate, activeFy.toDate), 'receipts.csv').then(() => notify('Downloaded CWE-1236 safe Receipts CSV!')).catch(fail)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50"><Download className="h-3.5 w-3.5" /> Receipts CSV</button>
+              <button onClick={() => apiDownloadFile(feesApi.getReceiptsCsvPath(activeFy.fromDate, activeFy.toDate), 'receipts.csv').then(() => notify('Downloaded Receipts CSV!')).catch(fail)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold inline-flex items-center gap-1.5 hover:bg-slate-50"><Download className="h-3.5 w-3.5" /> Receipts CSV</button>
             </div>
           </div>
         </div>
@@ -402,7 +526,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
           </div>
 
           <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
-            <h2 className="text-sm font-bold flex items-center gap-1.5"><Calculator className="h-4 w-4 text-indigo-700" /> Embedded NBFC Fee-EMI Quote (MOCK-010)</h2>
+            <h2 className="text-sm font-bold flex items-center gap-1.5"><Calculator className="h-4 w-4 text-indigo-700" /> Embedded Fee-EMI Quote</h2>
             <div className="flex flex-wrap gap-2">
               <select value={emiTenure} onChange={(e) => setEmiTenure(Number(e.target.value))} className="rounded-lg border bg-white px-3 py-1.5 font-semibold">
                 {[3, 6, 9, 12].map((m) => <option key={m} value={m}>{m} months</option>)}

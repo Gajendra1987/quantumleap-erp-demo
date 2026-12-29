@@ -6,6 +6,7 @@ import { opsApi } from '../api/opsApi'
 import { migrationApi } from '../api/migrationApi'
 import { campusModulesApi } from '../api/campusModulesApi'
 import { setupApi } from '../api/setupApi'
+import { wellbeingFinanceApi } from '../api/wellbeingFinanceApi'
 import { useMutationAction } from '../hooks/useMutationAction'
 import { fmtINR, getCurrentIndianFY } from '../utils/formatters'
 
@@ -40,7 +41,7 @@ export function LivePayrollTab({ can, notify, fail }) {
     <div className="space-y-4 text-xs">
       <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-bold">Statutory Payroll &amp; Tax Exports (Live PG16)</h2>
+          <h2 className="text-sm font-bold">Statutory Payroll &amp; Tax Exports</h2>
           <p className="text-[11px] text-slate-500">FY 25-26/26-27 integer-paise EPF, ESI, PT, Sec. 87A TDS, Payslip PDF, NEFT &amp; Form 24Q</p>
         </div>
         {can('PAYROLL_WRITE') && (
@@ -72,8 +73,8 @@ export function LivePayrollTab({ can, notify, fail }) {
                   {can('PAYROLL_WRITE') && selectedRun.status === 'DRAFT' && (
                     <button disabled={isBusy(`payroll-lock-${selectedRun.id}`)} onClick={() => runMut(`payroll-lock-${selectedRun.id}`, async () => { try { await sprint9Api.lockPayrollRun(selectedRun.id); notify('Payroll run locked!'); refresh() } catch (e) { fail(e) } })} className="rounded bg-amber-600 text-white px-2.5 py-1 font-bold inline-flex items-center gap-1 disabled:opacity-50"><Lock className="h-3 w-3" /> {isBusy(`payroll-lock-${selectedRun.id}`) ? 'Locking…' : 'Lock'}</button>
                   )}
-                  <button onClick={() => apiDownloadFile(sprint9Api.getNeftAdviceUrl(selectedRun.id), `neft-${selectedRun.monthYear}.csv`).then(() => notify('Downloaded NEFT Advice CSV!')).catch(fail)} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1"><Download className="h-3 w-3" /> NEFT CSV</button>
-                  <button onClick={() => apiDownloadFile(sprint9Api.getForm24QUrl(selectedRun.id), `form-24q-${selectedRun.monthYear}.csv`).then(() => notify('Downloaded Form 24Q TDS CSV!')).catch(fail)} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1"><Download className="h-3 w-3" /> Form 24Q</button>
+                  <button disabled={selectedRun.status === 'DRAFT'} title={selectedRun.status === 'DRAFT' ? 'Lock payroll run before exporting bank advice' : ''} onClick={() => apiDownloadFile(sprint9Api.getNeftAdviceUrl(selectedRun.id), `neft-${selectedRun.monthYear}.csv`).then(() => notify('Downloaded NEFT Advice CSV!')).catch(fail)} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"><Download className="h-3 w-3" /> NEFT CSV</button>
+                  <button disabled={selectedRun.status === 'DRAFT'} title={selectedRun.status === 'DRAFT' ? 'Lock payroll run before exporting Form 24Q' : ''} onClick={() => apiDownloadFile(sprint9Api.getForm24QUrl(selectedRun.id), `form-24q-${selectedRun.monthYear}.csv`).then(() => notify('Downloaded Form 24Q TDS CSV!')).catch(fail)} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"><Download className="h-3 w-3" /> Form 24Q</button>
                 </div>
               </div>
               <div className="divide-y">
@@ -94,6 +95,7 @@ export function LivePayrollTab({ can, notify, fail }) {
 
 export function LiveKpiLoopsTab({ activeTab = 'pulse', can, campusId, notify, fail }) {
   const [overview, setOverview] = useState({ observations: [], calendarEvents: [], ptmSlots: [], actionItems: [] })
+  const [cockpit, setCockpit] = useState(null)
   const [teachers, setTeachers] = useState([])
   const [actionForm, setActionForm] = useState({ title: '', ownerName: '', dueDate: new Date().toISOString().slice(0, 10), priority: 'HIGH' })
   const [obsForm, setObsForm] = useState({ teacherUserId: '', classLabel: 'Grade 7A', rating: 'EXEMPLARY', note: '' })
@@ -102,12 +104,14 @@ export function LiveKpiLoopsTab({ activeTab = 'pulse', can, campusId, notify, fa
 
   const load = useCallback(async () => {
     try {
-      const [ov, ts] = await Promise.all([
+      const [ov, ts, cp] = await Promise.all([
         sprint9Api.getLoopsOverview(),
         sprint9Api.listTeachers().catch(() => []),
+        wellbeingFinanceApi.getMorningCockpit().catch(() => null),
       ])
       setOverview(ov)
       setTeachers(ts || [])
+      setCockpit(cp)
       if (!obsForm.teacherUserId && ts?.[0]?.id) setObsForm((p) => ({ ...p, teacherUserId: ts[0].id }))
       if (!ptmForm.teacherUserId && ts?.[0]?.id) setPtmForm((p) => ({ ...p, teacherUserId: ts[0].id }))
     } catch (e) { fail(e) }
@@ -117,9 +121,20 @@ export function LiveKpiLoopsTab({ activeTab = 'pulse', can, campusId, notify, fa
 
   const showObs = activeTab === 'pulse' || activeTab === 'observations'
   const showActions = activeTab === 'pulse' || activeTab === 'actions'
+  const todayIso = new Date().toISOString().slice(0, 10)
 
   return (
     <div className="space-y-4 text-xs">
+      {activeTab === 'pulse' && cockpit && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div className="rounded-xl border border-l-4 border-l-emerald-600 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Attendance Today</p><p className="text-lg font-extrabold tabular-nums text-emerald-700">{cockpit.todayMarked > 0 ? `${cockpit.todayAttendancePct}%` : 'Not marked'}</p><p className="text-[10px] text-slate-400">{cockpit.todayPresent}/{cockpit.todayMarked || cockpit.totalStudents} students</p></div>
+          <div className="rounded-xl border border-l-4 border-l-rose-500 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Absent Today</p><p className="text-lg font-extrabold tabular-nums text-rose-700">{cockpit.todayAbsent ?? 0}</p></div>
+          <div className="rounded-xl border border-l-4 border-l-amber-500 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Pending Leaves</p><p className="text-lg font-extrabold tabular-nums text-amber-700">{cockpit.pendingLeaves ?? 0}</p></div>
+          <div className="rounded-xl border border-l-4 border-l-sky-500 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Open Gate Passes</p><p className="text-lg font-extrabold tabular-nums">{cockpit.openGatePasses ?? 0}</p></div>
+          <div className="rounded-xl border border-l-4 border-l-rose-600 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Fleet / Overdue</p><p className="text-lg font-extrabold tabular-nums text-rose-700">{(cockpit.openSafetyAlerts ?? 0) + (cockpit.overdueActions ?? 0)}</p><p className="text-[10px] text-slate-400">{cockpit.openSafetyAlerts ?? 0} fleet · {cockpit.overdueActions ?? 0} tasks</p></div>
+          <div className="rounded-xl border border-l-4 border-l-indigo-600 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Wellbeing Open</p><p className="text-lg font-extrabold tabular-nums text-indigo-800">{cockpit.openWellbeingCases ?? 0}</p></div>
+        </div>
+      )}
       <div className={`grid grid-cols-1 ${activeTab === 'pulse' ? 'lg:grid-cols-2' : ''} gap-4`}>
         {showObs && (
         <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
@@ -154,14 +169,20 @@ export function LiveKpiLoopsTab({ activeTab = 'pulse', can, campusId, notify, fa
             </div>
           )}
           <div className="divide-y max-h-56 overflow-y-auto">
-            {(overview.actionItems || []).length === 0 ? <p className="text-slate-400 py-2">No campus action items yet.</p> : (overview.actionItems || []).map((a) => (
+            {(overview.actionItems || []).length === 0 ? <p className="text-slate-400 py-2">No campus action items yet.</p> : (overview.actionItems || []).map((a) => {
+              const isOverdue = !a.done && a.dueDate && String(a.dueDate) < todayIso
+              return (
               <div key={a.id} className="py-1.5 flex items-center justify-between gap-2">
-                <span className={a.done ? 'line-through text-slate-400' : ''}><strong>{a.title}</strong> · {a.ownerName} ({a.dueDate})</span>
+                <span className={a.done ? 'line-through text-slate-400' : ''}>
+                  <strong>{a.title}</strong> · {a.ownerName} ({a.dueDate}){' '}
+                  {isOverdue && <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[9px] font-bold text-rose-700">Overdue</span>}
+                </span>
                 {can('PRINCIPAL_LOOPS_WRITE') && (
                   <button onClick={async () => { try { await sprint9Api.toggleActionItem(a.id, !a.done); load() } catch (e) { fail(e) } }} className="rounded border px-2 py-0.5 font-semibold">{a.done ? 'Reopen' : 'Done'}</button>
                 )}
               </div>
-            ))}
+              )
+            })}
           </div>
         </div>
         )}
@@ -332,7 +353,7 @@ export function LiveMigrationTab({ campusId, notify, fail }) {
   return (
     <div className="space-y-4 text-xs">
       <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-        <h2 className="text-sm font-bold flex items-center gap-1.5"><Upload className="h-4 w-4 text-indigo-700" /> 48-Hr CSV Migration Studio (Live PG16)</h2>
+        <h2 className="text-sm font-bold flex items-center gap-1.5"><Upload className="h-4 w-4 text-indigo-700" /> 48-Hr CSV Migration Studio</h2>
         <div className="flex flex-wrap gap-2">
           <select value={sourceSystem} onChange={(e) => setSourceSystem(e.target.value)} className="rounded border px-2.5 py-1.5">
             <option>ENTAB</option><option>FEDENA</option><option>NEXTOS</option><option>EXCEL</option><option>GENERIC</option>
@@ -431,7 +452,7 @@ export function LiveCampusModulesTab({ can, campusId, notify, fail }) {
     <div className="space-y-4 text-xs">
       <div>
         <h1 className="text-xl font-bold tracking-tight text-slate-900">{heading}</h1>
-        <p className="text-xs text-slate-500">Live PostgreSQL 16 + RLS campus operations module</p>
+        <p className="text-xs text-slate-500">Campus library, hostel, procurement &amp; attendance device management</p>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       {can('OPS_LIBRARY') && (

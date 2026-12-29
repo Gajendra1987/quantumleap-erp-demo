@@ -12,7 +12,7 @@ const STAFF_ACCOUNTS = [
   { personaId: 'trustee', label: 'Trustee', email: 'trustee@vidyatrust.edu.in', name: 'Rajendra Kulkarni' },
   { personaId: 'principal', label: 'Principal', email: 'principal@vidyatrust.edu.in', name: 'Dr. Meenakshi Deshmukh' },
   { personaId: 'accountant', label: 'Accountant', email: 'accounts@vidyatrust.edu.in', name: 'Prakash Nair' },
-  { personaId: 'counsellor', label: 'Counsellor', email: 'admissions@vidyatrust.edu.in', name: 'Ankita Joshi' },
+  { personaId: 'counsellor', label: 'Admissions Counsellor', email: 'admissions@vidyatrust.edu.in', name: 'Ankita Joshi' },
   { personaId: 'teacher', label: 'Teacher', email: 'sunita.verma@vidyatrust.edu.in', name: 'Mrs. Sunita Verma' },
 ]
 
@@ -185,7 +185,7 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
         <div className="w-full max-w-5xl rounded-3xl border border-slate-200 bg-white shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12">
           {/* Left White-Label Brand & Security Panel */}
           <div
-            className="lg:col-span-5 p-8 sm:p-10 text-white flex flex-col justify-between gap-8 relative overflow-hidden"
+            className="order-2 lg:order-1 lg:col-span-5 p-6 sm:p-10 text-white flex flex-col justify-between gap-6 relative overflow-hidden"
             style={{
               background: `linear-gradient(155deg, ${brand.primary || '#3730A3'} 0%, #0F172A 100%)`,
             }}
@@ -214,9 +214,9 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
 
             <div className="space-y-3 relative z-10 text-xs">
               {[
-                ['Need-to-Know RBAC & SoD', 'Each user sees only their campus, classes & approved modules.'],
+                ['Role-Based Access Control', 'Each user sees only their campus, classes & approved modules.'],
                 ['DPDP Act 2023 Compliant', 'Opt-in parental consents · Strictly zero ads or profiling.'],
-                ['Production Security Gate', 'MFA for staff · 6-digit CSPRNG OTP · WORM audit logs.'],
+                ['Enterprise Security', 'Two-factor auth for staff · 6-digit OTP · Immutable audit logs.'],
               ].map(([title, desc]) => (
                 <div key={title} className="flex items-start gap-2.5 rounded-xl bg-white/10 border border-white/15 p-3">
                   <ShieldCheck className="h-4 w-4 text-emerald-300 shrink-0 mt-0.5" />
@@ -231,7 +231,7 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
           </div>
 
           {/* Right Auth Form Card */}
-          <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between gap-6">
+          <div className="order-1 lg:order-2 lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between gap-6">
             <div className="space-y-6">
             {/* School Code input (production/live-API mode) + Role Category Switcher */}
               <div className="space-y-3">

@@ -9,6 +9,8 @@ export const crmApi = {
   createLead: (payload) => apiRequest('/api/v1/crm/leads', { method: 'POST', body: payload }),
   updateKyc: (id, kycStatusJson, siblingVerified) =>
     apiRequest(`/api/v1/crm/leads/${id}/kyc`, { method: 'PATCH', body: { kycStatusJson, siblingVerified } }),
+  updateStage: (id, stage, lostReason = '') =>
+    apiRequest(`/api/v1/crm/leads/${id}/stage`, { method: 'PATCH', body: { stage, lostReason } }),
   bookTour: (payload) => apiRequest('/api/v1/crm/tours', { method: 'POST', body: payload }),
   enrolLead: (id, sectionId) => apiRequest(`/api/v1/crm/leads/${id}/enrol`, { method: 'POST', body: { sectionId } }),
   getFunnel: () => apiRequest('/api/v1/crm/funnel'),

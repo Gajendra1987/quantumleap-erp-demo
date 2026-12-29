@@ -6,7 +6,7 @@ import { useMutationAction } from '../hooks/useMutationAction'
 import { fmtINR } from '../utils/formatters'
 import { downloadBlob } from '../utils/download'
 
-export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
+export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, notify, fail }) {
   const [cc, setCc] = useState(null)
   const [capex, setCapex] = useState({ title: '', category: 'INFRASTRUCTURE', amountRupees: 50000, justification: '' })
   const [recipient, setRecipient] = useState('+919800099999')
@@ -19,61 +19,83 @@ export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
 
   useEffect(() => { load() }, [])
 
+  const isGov = viewMode === 'governance'
+  const buckets = cc?.agingBuckets || []
+
   return (
     <div className="space-y-4 text-xs">
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><Landmark className="h-5 w-5 text-indigo-700" /> Multi-Campus Trust Command Center</h1>
-        <p className="text-xs text-slate-500">Consolidated Branch P&amp;L, 90-day cashflow forecast, 7 PM WhatsApp digest &amp; 2-approver Capex SoD</p>
+        <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
+          <Landmark className="h-5 w-5 text-indigo-700" />
+          {isGov ? 'Board Governance & Capex Approvals' : 'Multi-Campus Trust Command Center'}
+        </h1>
+        <p className="text-xs text-slate-500">
+          {isGov
+            ? 'Two-approver Capex Segregation of Duties, daily 7 PM leadership digest & institutional compliance oversight'
+            : 'Consolidated branch cashflow, payroll/PO/expense commitments, seat utilization & receivables aging'}
+        </p>
       </div>
       {cc && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Campuses</p><p className="text-xl font-bold">{cc.campusCount}</p></div>
-            <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Total Income</p><p className="text-xl font-bold text-emerald-700">{fmtINR(cc.totalIncomePaise)}</p></div>
-            <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Net Surplus</p><p className="text-xl font-bold">{fmtINR(cc.netSurplusPaise)}</p></div>
+            <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Cash Collected</p><p className="text-xl font-bold text-emerald-700">{fmtINR(cc.totalCashCollectedPaise ?? cc.totalIncomePaise)}</p><p className="text-[10px] text-slate-400">Outflows: {fmtINR(cc.totalExpensePaise ?? 0)}</p></div>
+            <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Net Operating Surplus</p><p className={`text-xl font-bold ${(cc.netSurplusPaise || 0) < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{fmtINR(cc.netSurplusPaise)}</p><p className="text-[10px] text-slate-400">Incl. payroll, POs &amp; vouchers</p></div>
             <div className="rounded-xl border bg-white p-3.5"><p className="text-slate-500">Fee Receivables</p><p className="text-xl font-bold text-indigo-700">{fmtINR(cc.totalPendingFeesPaise)}</p></div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="rounded-xl border bg-white p-4 space-y-2">
-              <h2 className="text-sm font-bold flex items-center gap-1.5"><TrendingUp className="h-4 w-4 text-indigo-700" /> Branch P&amp;L &amp; Capacity Targets</h2>
-              {cc.branches.map((b) => {
-                const capPct = Math.min(100, Math.round(((b.studentCount || 0) / Math.max(1, b.seatCap || 100)) * 100))
-                return (
-                  <div key={b.campusId} className="border-b py-2 space-y-1">
-                    <div className="flex justify-between">
-                      <div><strong>{b.name}</strong> ({b.board}) · {b.studentCount} students</div>
-                      <span>Surplus <strong>{fmtINR(b.netSurplusPaise)}</strong> · Due {fmtINR(b.pendingFeesPaise)}</span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div className="h-full rounded-full bg-indigo-600" style={{ width: `${capPct}%` }} /></div>
-                  </div>
-                )
-              })}
-            </div>
-            <div className="rounded-xl border bg-white p-4 space-y-2">
-              <h2 className="text-sm font-bold">90-Day Cashflow Forecast &amp; Receivables Aging</h2>
-              {cc.forecast90Days.map((f) => (
-                <div key={f.horizonDays} className="border-b py-1.5 flex justify-between">
-                  <strong>Next {f.horizonDays}d</strong>
-                  <span>In {fmtINR(f.projectedInflowPaise)} · Out {fmtINR(f.projectedOutflowPaise)} · Net <strong className={f.projectedNetPaise >= 0 ? 'text-emerald-700' : 'text-rose-700'}>{fmtINR(f.projectedNetPaise)}</strong></span>
-                </div>
-              ))}
-              <div className="pt-2 space-y-1">
-                <p className="text-[10px] font-bold uppercase text-slate-500">Receivables Aging Estimate (Total {fmtINR(cc.totalPendingFeesPaise)})</p>
-                {[['0–30 days', 55, 'bg-emerald-500'], ['31–60 days', 28, 'bg-amber-500'], ['60+ days', 17, 'bg-rose-500']].map(([lbl, pct, col]) => (
-                  <div key={lbl} className="flex items-center gap-2 text-[11px]">
-                    <span className="w-16 text-slate-600">{lbl}</span>
-                    <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full ${col}`} style={{ width: `${pct}%` }} /></div>
-                    <span className="w-20 text-right tabular-nums font-semibold">{fmtINR(Math.round((cc.totalPendingFeesPaise || 0) * pct / 100))}</span>
-                  </div>
-                ))}
+          {!isGov && (
+            <>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex flex-wrap gap-4 text-[11px]">
+                <span><strong>Monthly Gross Payroll:</strong> {fmtINR(cc.monthlyGrossPayrollPaise ?? 0)}</span>
+                <span><strong>Committed POs:</strong> {fmtINR(cc.committedPoPaise ?? 0)}</span>
+                <span><strong>Approved Vouchers:</strong> {fmtINR(cc.voucherExpensePaise ?? 0)}</span>
+                <span><strong>Approved Capex:</strong> {fmtINR(cc.approvedCapexPaise ?? 0)}</span>
               </div>
-            </div>
-          </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="rounded-xl border bg-white p-4 space-y-2">
+                  <h2 className="text-sm font-bold flex items-center gap-1.5"><TrendingUp className="h-4 w-4 text-indigo-700" /> Branch P&amp;L &amp; Seat Utilization</h2>
+                  {cc.branches.map((b) => {
+                    const seatCap = Math.max(1, Number(b.seatCap || 100))
+                    const capPct = Math.min(100, Math.round(((b.studentCount || 0) / seatCap) * 100))
+                    return (
+                      <div key={b.campusId} className="border-b py-2 space-y-1">
+                        <div className="flex flex-wrap justify-between gap-1">
+                          <div><strong>{b.name}</strong> ({b.board}) · {b.studentCount}/{seatCap} seats ({capPct}%)</div>
+                          <span>Surplus <strong className={(b.netSurplusPaise || 0) < 0 ? 'text-rose-700' : 'text-emerald-700'}>{fmtINR(b.netSurplusPaise)}</strong> · Due {fmtINR(b.pendingFeesPaise)}</span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div className="h-full rounded-full bg-indigo-600" style={{ width: `${capPct}%` }} /></div>
+                      </div>
+                    )
+                  })}
+                </div>
+                <div className="rounded-xl border bg-white p-4 space-y-2">
+                  <h2 className="text-sm font-bold">90-Day Cashflow Forecast &amp; Receivables Aging</h2>
+                  {cc.forecast90Days.map((f) => (
+                    <div key={f.horizonDays} className="border-b py-1.5 flex justify-between">
+                      <strong>Next {f.horizonDays}d</strong>
+                      <span>In {fmtINR(f.projectedInflowPaise)} · Out {fmtINR(f.projectedOutflowPaise)} · Net <strong className={f.projectedNetPaise >= 0 ? 'text-emerald-700' : 'text-rose-700'}>{fmtINR(f.projectedNetPaise)}</strong></span>
+                    </div>
+                  ))}
+                  <div className="pt-2 space-y-1">
+                    <p className="text-[10px] font-bold uppercase text-slate-500">Live Receivables Aging (Total {fmtINR(cc.totalPendingFeesPaise)})</p>
+                    {(buckets.length > 0 ? buckets : [{ label: '0–30 days', amountPaise: 0, pct: 0 }, { label: '31–60 days', amountPaise: 0, pct: 0 }, { label: '60+ days', amountPaise: 0, pct: 0 }]).map((bk, idx) => (
+                      <div key={bk.label} className="flex items-center gap-2 text-[11px]">
+                        <span className="w-16 text-slate-600">{bk.label}</span>
+                        <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full ${idx === 0 ? 'bg-emerald-500' : idx === 1 ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ width: `${bk.pct ?? 0}%` }} /></div>
+                        <span className="w-24 text-right tabular-nums font-semibold">{fmtINR(bk.amountPaise)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
 
           <div className="rounded-xl border bg-white p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold">7 PM Daily Trustee WA Digest (Idempotent)</h2>
+              <h2 className="text-sm font-bold">7 PM Daily Trustee WhatsApp Digest</h2>
               <div className="flex flex-wrap items-center gap-2">
                 <input value={recipient} onChange={(e) => setRecipient(e.target.value)} className="w-36 rounded border px-2 py-1" />
                 <label className="inline-flex items-center gap-1"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> Opt-in granted</label>
@@ -84,7 +106,7 @@ export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
           </div>
 
           <div className="rounded-xl border bg-white p-4 space-y-2.5">
-            <h2 className="text-sm font-bold">2-Approver Capex Requests (Strict SoD)</h2>
+            <h2 className="text-sm font-bold">2-Approver Capex Requests (Segregation of Duties)</h2>
             {can('CAPEX_REQUEST') && (
               <div className="flex flex-wrap gap-1.5">
                 <input value={capex.title} onChange={(e) => setCapex({ ...capex, title: e.target.value })} placeholder="Capex title" className="rounded border px-2 py-1 flex-1 min-w-[140px]" />
@@ -97,8 +119,16 @@ export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
               </div>
             )}
             {(cc.capexRequests || []).map((cr) => (
-              <div key={cr.id} className="border-b py-1.5 flex justify-between items-center gap-2">
-                <span><strong>{cr.requestCode}</strong> · {cr.title} ({cr.campusCode}) · {fmtINR(cr.amountPaise)} · <strong>{cr.status}</strong></span>
+              <div key={cr.id} className="border-b py-2 flex flex-wrap justify-between items-center gap-2">
+                <div className="space-y-0.5">
+                  <p><strong>{cr.requestCode}</strong> · {cr.title} ({cr.campusCode}) · {fmtINR(cr.amountPaise)} · <strong className={cr.status === 'APPROVED' ? 'text-emerald-700' : 'text-amber-700'}>{cr.status}</strong></p>
+                  <p className="text-[10px] text-slate-500">
+                    {cr.requesterName ? `Requested by ${cr.requesterName}` : 'Requested by Staff'}
+                    {cr.approver1Name ? ` · 1st: ${cr.approver1Name}` : ''}
+                    {cr.approver2Name ? ` · 2nd: ${cr.approver2Name}` : ''}
+                    {cr.justification ? ` · “${cr.justification}”` : ''}
+                  </p>
+                </div>
                 {can('CAPEX_APPROVE') && (cr.status === 'PENDING' || cr.status === 'FIRST_APPROVED') && (
                   <button disabled={isBusy(`capex-approve-${cr.id}`)} onClick={() => runMut(`capex-approve-${cr.id}`, async () => { try { const r = await phase3Api.approveCapex(cr.id); notify(`Capex → ${r.status}`); load() } catch (e) { fail(e) } })} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold inline-flex items-center gap-1 disabled:opacity-50"><CheckCircle2 className="h-3 w-3" /> {isBusy(`capex-approve-${cr.id}`) ? '…' : 'Approve'}</button>
                 )}

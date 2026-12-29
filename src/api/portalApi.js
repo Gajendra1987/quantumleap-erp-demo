@@ -14,6 +14,7 @@ export const portalApi = {
   decideLeave: (id, approve) => apiRequest(`/api/v1/leaves/${id}/decision`, { method: 'POST', body: { approve } }),
 
   getParentSummary: () => apiRequest('/api/v1/parent/summary'),
+  getParentReceipts: () => apiRequest('/api/v1/parent/receipts'),
   setConsent: (studentId, purpose, granted) =>
     apiRequest('/api/v1/notify/consents', { method: 'PUT', body: { studentId, purpose, granted } }),
   listOutbox: () => apiRequest('/api/v1/notify/outbox'),

@@ -20,8 +20,10 @@ import LiveSetupViews from './live/LiveSetupViews'
 import LiveAcademicsViews, { KpiHorizonCards } from './live/LiveAcademicsViews'
 import LiveParentViews from './live/LiveParentViews'
 import LiveEnterpriseView from './live/LiveEnterpriseView'
+import LiveWellbeingView from './live/LiveWellbeingView'
 import { LivePayrollTab, LiveKpiLoopsTab, LiveOpsTab, LiveMigrationTab, LiveCampusModulesTab } from './LivePhase2Tabs'
 import { LiveTrustCommandTab, LiveDpdpTab } from './LivePhase3Tabs'
+import { sortSectionsNaturally } from '../utils/formatters'
 
 /**
  * Demo-Exact Live API Workspace (VITE_DEMO_MODE === 'false').
@@ -46,6 +48,7 @@ function LiveBroadcastCirculars({ campusId, can, notify, fail }) {
           <div className="flex flex-wrap gap-2">
             <select value={form.audience} onChange={(e) => setForm({ ...form, audience: e.target.value })} className="rounded border bg-white px-2.5 py-1.5 font-semibold">
               <option value="ALL_PARENTS">All Parents</option>
+              <option value="GRADE_SECTION">Specific Class / Section</option>
               <option value="WING_9_12">Senior Wing (9–12)</option>
               <option value="FACULTY_INTERNAL">Faculty Internal</option>
               <option value="BOARD_ONLY">Trust Board Only</option>
@@ -78,7 +81,7 @@ function LiveBroadcastCirculars({ campusId, can, notify, fail }) {
               <div key={d.id} className="py-2 space-y-0.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <strong>{d.title}</strong>
-                  <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-800">{d.audience || 'ALL_PARENTS'}</span>
+                  <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-800">{d.audience || 'ALL_PARENTS'}{d.ackCount != null ? ` · ${d.ackCount} ack` : ''}</span>
                 </div>
                 <p className="text-slate-600">{d.body || d.bodyMarkdown}</p>
               </div>
@@ -137,6 +140,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
   // Build exact Demo NAV_TREE filtered to this role, plus Phase 2-3 Enterprise & Privacy extensions
   const navTree = useMemo(() => {
     let baseIds = ROLE_MODULES[personaId] || []
+    if (personaId === 'wellbeing_counsellor') baseIds = []
     if (personaId === 'rbac_admin') baseIds = ['setup', 'reports']
     const baseGroups = NAV_TREE
       .filter((n) => baseIds.includes(n.id))
@@ -162,6 +166,9 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
       .filter((n) => n.children.length > 0)
 
     const extChildren = []
+    if (can('WELLBEING_READ')) {
+      extChildren.push({ id: 'wellbeing', label: 'Wellbeing & Discipline', icon: Activity })
+    }
     if (can('OPS_LIBRARY') || can('OPS_HOSTEL') || can('OPS_PROCUREMENT') || can('OPS_RFID_ADMIN')) {
       const campusLabel = can('OPS_LIBRARY') && can('OPS_HOSTEL') && can('OPS_PROCUREMENT')
         ? 'Library, Hostel & PO'
@@ -260,8 +267,8 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
       academicsApi.listReportsLibrary().then((r) => setReportLib(r || [])).catch(fail)
       if (can('ATTENDANCE_READ')) {
         attendanceApi.listClasses().then((cls) => {
-          setClasses(cls || [])
-          if (!sectionId && cls?.[0]?.id) setSectionId(cls[0].id)
+          setClasses(sortSectionsNaturally(cls || []))
+          if (!sectionId && cls?.[0]?.id) setSectionId(sortSectionsNaturally(cls)[0].id)
         }).catch(() => {})
       }
       if (can('MARKS_READ') || can('SETUP_EXAMS_WRITE') || can('SETUP_ADMIN')) {
@@ -275,8 +282,10 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
     if (activeModule === 'kpis') {
       if (activeTab === 'students' && can('ATTENDANCE_READ')) {
         attendanceApi.listClasses().then(async (cls) => {
-          setClasses(cls || [])
-          const sid = sectionId || cls?.[0]?.id
+          const sorted = sortSectionsNaturally(cls || [])
+          setClasses(sorted)
+          const defaultSec = sorted.find((x) => x.label?.includes('7A')) || sorted[0]
+          const sid = sectionId || defaultSec?.id
           if (sid) {
             if (!sectionId) setSectionId(sid)
             const k = await sprint9Api.getSectionStudentKpis(sid).catch(() => [])
@@ -300,6 +309,22 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
 
   const currentMod = navTree.find((n) => n.id === activeModule) || navTree[0]
   const currentTabMeta = currentMod?.children?.find((c) => c.id === activeTab) || currentMod?.children?.[0]
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'F8' && can('FINANCE_READ')) {
+        e.preventDefault()
+        setActiveModule('finance')
+        setActiveTab('counter')
+      } else if (e.key === 'F9' && can('FINANCE_READ')) {
+        e.preventDefault()
+        setActiveModule('finance')
+        setActiveTab('daybook')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [can])
 
   const handleSelect = (modId, tabId) => {
     setError('')
@@ -337,10 +362,10 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
         <div className="mx-auto max-w-[1440px] flex items-center justify-between gap-3 text-[11px]">
           <div className="flex items-center gap-2 min-w-0">
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-              <ShieldCheck className="h-3 w-3" /> Live PG16 + RLS
+              <ShieldCheck className="h-3 w-3" /> Secure Portal
             </span>
             <span className="text-slate-300 truncate">
-              Signed in as <strong className="text-white">{user?.fullName || user?.email}</strong> ({role})
+              Signed in as <strong className="text-white">{user?.fullName || user?.email}</strong> ({role === 'COUNSELLOR' ? 'ADMISSIONS COUNSELLOR' : role.replace('_', ' ')})
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -447,7 +472,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
 
           {/* TRUSTEE: Command Center */}
           {activeModule === 'trustee' && (activeTab === 'overview' || activeTab === 'governance') && (
-            <LiveTrustCommandTab key={refreshKey} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
+            <LiveTrustCommandTab key={`${refreshKey}:${activeTab}`} viewMode={activeTab} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
           )}
           {activeModule === 'trustee' && activeTab === 'roi' && (
             <LiveRoiEstimator />
@@ -495,8 +520,8 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                     {kpiData.map((k, i) => {
-                      const att = k.attendancePct ?? k.shortTermAttPct
-                      const avg = k.avgScorePct ?? k.mediumTermScorePct
+                      const att = k.shortAttendancePct ?? k.attendancePct ?? k.shortTermAttPct
+                      const avg = k.mediumScorePct ?? k.avgScorePct ?? k.mediumTermScorePct
                       return (
                         <div key={k.studentId || i} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
                           <p className="font-bold text-slate-900">{k.studentName}</p>
@@ -598,6 +623,9 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           )}
 
           {/* PHASE 2–3 ENTERPRISE & PRIVACY EXTENSIONS */}
+          {activeModule === 'enterprise' && activeTab === 'wellbeing' && (
+            <LiveWellbeingView key={refreshKey} can={can} notify={notify} fail={fail} />
+          )}
           {activeModule === 'enterprise' && activeTab === 'campus' && (
             <LiveCampusModulesTab key={refreshKey} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
           )}
@@ -611,9 +639,9 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
         </main>
       </div>
 
-      {/* Exact Demo Footer */}
+      {/* Clean Branded Footer */}
       <footer className="no-print border-t border-slate-200 bg-white px-4 py-3 pb-4 text-center text-[11px] text-slate-500">
-        {brand?.schoolName || 'Vidya Education Trust'} ({brand?.affiliation || 'CBSE · ICSE · IB'}) · Powered by QuantumLeap Live OS · PostgreSQL 16 + Forced RLS · WORM Audit · DPDP Act 2023
+        {brand?.schoolName || 'Vidya Education Trust'}{brand?.affiliation && !brand.affiliation.trim().startsWith('·') ? ` (${brand.affiliation})` : ''} · Powered by QuantumLeap School ERP · DPDP Act 2023 Compliant
       </footer>
 
       {quickOpen && (

@@ -78,6 +78,7 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
                 <div className="flex justify-between"><strong>{c.name}</strong><span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-800">{c.board}</span></div>
                 <p className="text-slate-500">Code: {c.code} · Seats: {c.enrolled}/{c.seatCap}</p>
                 {c.trustBankName && <p className="text-[11px] text-slate-600">Trust Bank: {c.trustBankName} ({c.trustIfsc || '—'})</p>}
+                {c.storeBankName && <p className="text-[11px] text-slate-600">Store Bank: {c.storeBankName} ({c.storeIfsc || '—'})</p>}
               </div>
             ))}
           </div>
@@ -170,7 +171,18 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
               <button onClick={async () => { try { await setupApi.createStoreSku({ skuCode: skuForm.skuCode, name: skuForm.name, hsnCode: skuForm.hsnCode, gstPct: skuForm.gstPct, unitPricePaise: Math.round(Number(skuForm.unitPriceRupees || 0) * 100), stockQty: skuForm.stockQty, reorderThreshold: skuForm.reorderThreshold }); notify('SKU created!'); setSkuForm({ ...skuForm, skuCode: '', name: '' }); loadTab('store') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Add SKU</button>
             </div>
           )}
-          <div className="divide-y">{storeSkus.map((k) => <div key={k.id} className="py-2 flex justify-between"><span><strong>{k.name}</strong> (HSN {k.hsnCode} · {k.gstPct}% GST)</span><span className="tabular-nums"><strong>{fmtINR(k.unitPricePaise)}</strong> · {k.stockQty} in stock</span></div>)}</div>
+          <div className="divide-y">{storeSkus.map((k) => {
+            const low = Number(k.stockQty ?? 0) <= Number(k.reorderThreshold ?? 0)
+            return (
+              <div key={k.id} className="py-2 flex items-center justify-between gap-2">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <strong>{k.name}</strong> (HSN {k.hsnCode} · {k.gstPct}% GST)
+                  {low && <span className="rounded-full bg-rose-50 border border-rose-200 px-2 py-0.5 text-[10px] font-bold text-rose-700">Low Stock</span>}
+                </span>
+                <span className={`tabular-nums ${low ? 'text-rose-700 font-bold' : ''}`}><strong>{fmtINR(k.unitPricePaise)}</strong> · {k.stockQty} in stock</span>
+              </div>
+            )
+          })}</div>
         </div>
       )}
 
