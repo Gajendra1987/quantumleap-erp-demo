@@ -71,8 +71,10 @@ export const NAV_TREE = [
     id: 'teacher',
     label: 'Academics',
     icon: BookOpen,
-    defaultTab: 'attendance',
+    defaultTab: 'my-day',
     children: [
+      { id: 'my-day', label: 'My Day', icon: LayoutDashboard },
+      { id: 'my-schedule', label: 'My Teaching Schedule', icon: CalendarDays },
       { id: 'attendance', label: '10-Sec Attendance', icon: CheckSquare },
       { id: 'diary', label: 'Diary & Leaves', icon: BookOpen },
       { id: 'marks', label: 'Marks & NEP HPC', icon: FileText },

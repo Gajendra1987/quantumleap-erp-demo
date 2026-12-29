@@ -5,6 +5,7 @@ import { safeId } from '../data/mockData'
 export const MAX_ATTACH_FILES = 5
 export const MAX_ATTACH_BYTES = 10 * 1024 * 1024
 export const ALLOWED_ATTACH_EXT = /\.(pdf|doc|docx|png|jpe?g|webp|csv|xlsx)$/i
+export const DEFAULT_ACCEPT_EXT = '.pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.csv,.xlsx'
 
 export function validateFilesDetailed(fileList, existingCount = 0) {
   const picked = Array.from(fileList || [])
@@ -105,7 +106,7 @@ export default function AttachmentPicker({
   hint = 'PDF, DOC, JPG, PNG, CSV',
   sampleLabel,
   compact = false,
-  accept = '.pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.csv,.xlsx',
+  accept = DEFAULT_ACCEPT_EXT,
 }) {
   const inputRef = useRef(null)
   const [rejectErrors, setRejectErrors] = useState([])
@@ -140,7 +141,7 @@ export default function AttachmentPicker({
   return (
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        <input ref={inputRef} type="file" multiple accept={accept} onChange={handleFiles} className="hidden" />
+        <input ref={inputRef} type="file" multiple accept={accept || DEFAULT_ACCEPT_EXT} onChange={handleFiles} className="hidden" />
         <button
           type="button"
           onClick={() => inputRef.current?.click()}

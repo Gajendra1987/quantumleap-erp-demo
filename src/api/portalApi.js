@@ -6,10 +6,17 @@ import { apiRequest } from './client'
  */
 export const portalApi = {
   listDiary: (limit = 15, offset = 0) => apiRequest(`/api/v1/diary?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}`),
+  getDiaryDetail: (id) => apiRequest(`/api/v1/diary/${encodeURIComponent(id)}`),
   createDiary: (payload) => apiRequest('/api/v1/diary', { method: 'POST', body: payload }),
+  updateDiary: (id, payload) => apiRequest(`/api/v1/diary/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }),
+  withdrawDiary: (id, reason) => apiRequest(`/api/v1/diary/${encodeURIComponent(id)}/withdraw`, { method: 'POST', body: { reason } }),
   ackDiary: (id, studentId) => apiRequest(`/api/v1/diary/${id}/ack`, { method: 'POST', body: { studentId } }),
   presignUpload: (payload) => apiRequest('/api/v1/attachments/presign-upload', { method: 'POST', body: payload }),
   completeUpload: (id) => apiRequest(`/api/v1/attachments/${id}/complete`, { method: 'POST' }),
+  presignDownload: (id) => apiRequest(`/api/v1/attachments/${encodeURIComponent(id)}/presign-download`),
+
+  getMyDay: (date) => apiRequest(`/api/v1/teacher/my-day${date ? `?date=${encodeURIComponent(date)}` : ''}`),
+  getMySchedule: (date) => apiRequest(`/api/v1/teacher/my-schedule${date ? `?date=${encodeURIComponent(date)}` : ''}`),
 
   listLeaves: () => apiRequest('/api/v1/leaves'),
   submitLeave: (payload) => apiRequest('/api/v1/leaves', { method: 'POST', body: payload }),

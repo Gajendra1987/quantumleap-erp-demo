@@ -635,9 +635,9 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
             <LiveFinanceViews key={refreshKey} activeTab={activeTab} can={can} notify={notify} fail={fail} />
           )}
 
-          {/* ACADEMICS (All 7 Demo tabs!) */}
+          {/* ACADEMICS (My Day, Schedule + all 7 Demo tabs!) */}
           {activeModule === 'teacher' && (
-            <LiveAcademicsViews key={refreshKey} activeTab={activeTab} user={user} campusId={defaultCampusId} can={can} notify={notify} fail={fail} />
+            <LiveAcademicsViews key={refreshKey} activeTab={activeTab} user={user} campusId={defaultCampusId} can={can} notify={notify} fail={fail} onNavigate={setActiveTab} />
           )}
 
           {/* PARENT APP (All 3 Demo tabs!) */}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import {
   CheckSquare, BookOpen, FileText, CalendarDays, ArrowLeftRight, Target, UserCheck,
-  Send, Sparkles, Undo2, Wifi, WifiOff, ClipboardList, Lock, Moon, CheckCircle2, Plus
+  Send, Sparkles, Undo2, Wifi, WifiOff, ClipboardList, Lock, Moon, CheckCircle2, Plus, LayoutDashboard, Paperclip
 } from 'lucide-react'
 import { attendanceApi } from '../../api/client'
 import { saveQueuedRollCall, listQueuedRollCalls, clearQueuedRollCall } from '../../api/offlineQueue'
@@ -11,8 +11,9 @@ import { academicsApi } from '../../api/academicsApi'
 import { sprint9Api } from '../../api/sprint9Api'
 import { enterpriseAiApi } from '../../api/enterpriseAiApi'
 import RichTextEditor, { FormattedText } from '../RichTextEditor'
-import AttachmentPicker, { AttachmentChips } from '../AttachmentPicker'
+import AttachmentPicker, { AttachmentChips, DEFAULT_ACCEPT_EXT } from '../AttachmentPicker'
 import DirectMessagesPanel from './DirectMessagesPanel'
+import { TeacherMyDayPanel, TeacherMySchedulePanel, DiaryDetailDrawer } from './TeacherWorkspacePanels'
 import { maskPhone, sortSectionsNaturally, formatSectionLabel } from '../../utils/formatters'
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
@@ -86,7 +87,7 @@ export function KpiHorizonCards({ data }) {
   )
 }
 
-export default function LiveAcademicsViews({ activeTab = 'attendance', user, campusId, can, notify, fail }) {
+export default function LiveAcademicsViews({ activeTab = 'attendance', user, campusId, can, notify, fail, onNavigate }) {
   const [classes, setClasses] = useState([])
   const [sectionId, setSectionId] = useState('')
   const [attDate, setAttDate] = useState(new Date().toISOString().slice(0, 10))
@@ -107,6 +108,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const [diary, setDiary] = useState([])
   const [diaryLimit, setDiaryLimit] = useState(10)
   const [expandedDiaryIds, setExpandedDiaryIds] = useState({})
+  const [selectedDiaryId, setSelectedDiaryId] = useState(null)
   const [leaves, setLeaves] = useState([])
   const [diaryForm, setDiaryForm] = useState({ grade: 'All', subject: 'Mathematics', title: '', body: '', dueDate: '', consentRequired: false })
   const [diaryFiles, setDiaryFiles] = useState([])
@@ -213,6 +215,8 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const isTermLocked = !!selectedTermObj?.locked
 
   const headerMap = {
+    'my-day': ['My Day', LayoutDashboard],
+    'my-schedule': ['My Teaching Schedule', CalendarDays],
     attendance: ['10-Sec Attendance', CheckSquare],
     diary: ['Diary & Leave Requests', BookOpen],
     marks: ['Marks Grid & NEP 2020 HPC', FileText],
@@ -246,6 +250,14 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
         <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><Icon className="h-5 w-5 text-indigo-700" /> {title}</h1>
         <p className="text-xs text-slate-500">Academics · Daily classroom workspace · Switch sub-views from the left menu</p>
       </div>
+
+      {/* 0. MY DAY & MY TEACHING SCHEDULE (Sprint Fix 2: QLV2-162, QLV2-165) */}
+      {activeTab === 'my-day' && (
+        <TeacherMyDayPanel onNavigate={onNavigate} fail={fail} />
+      )}
+      {activeTab === 'my-schedule' && (
+        <TeacherMySchedulePanel onNavigate={onNavigate} fail={fail} />
+      )}
 
       {/* 1. ATTENDANCE */}
       {activeTab === 'attendance' && (
@@ -431,7 +443,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                   <span>Title: {diaryForm.title.length}/160 · Body: {diaryForm.body.length}/5000</span>
                 </div>
                 <RichTextEditor value={diaryForm.body} onChange={(v) => setDiaryForm({ ...diaryForm, body: v.slice(0, 5000) })} rows={4} placeholder={'## Instructions\n- Solve **Q1 to Q5** in your fair notebook'} />
-                <AttachmentPicker files={diaryFiles} onChange={setDiaryFiles} label="Attach Worksheet / Notes" sampleLabel="worksheet.pdf" />
+                <AttachmentPicker files={diaryFiles} onChange={setDiaryFiles} label="Attach Worksheet / Notes" sampleLabel="worksheet.pdf" accept={DEFAULT_ACCEPT_EXT} />
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
                   <label className="inline-flex items-center gap-1.5 text-slate-600"><input type="checkbox" checked={diaryForm.consentRequired} onChange={(e) => setDiaryForm({ ...diaryForm, consentRequired: e.target.checked })} /> Require parent acknowledgement</label>
                   <button
@@ -498,10 +510,29 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                   const expanded = !!expandedDiaryIds[d.id]
                   const rawBody = d.bodyMarkdown || d.body || ''
                   const isLong = rawBody.length > 220
+                  const dStatus = String(d.status || 'PUBLISHED').toUpperCase()
+                  const dBadge = dStatus === 'WITHDRAWN'
+                    ? 'bg-slate-100 text-slate-600 border-slate-300'
+                    : dStatus === 'UPDATED'
+                      ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  let attCount = 0
+                  try { attCount = JSON.parse(d.attachmentsJson || '[]').length } catch { attCount = 0 }
                   return (
-                    <div key={d.id} className="py-2 space-y-1">
+                    <div
+                      key={d.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelectedDiaryId(d.id)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedDiaryId(d.id) } }}
+                      className="py-2.5 px-2 -mx-2 rounded-lg space-y-1 cursor-pointer hover:bg-indigo-50/40 transition"
+                    >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <strong className="truncate max-w-[320px]" title={d.title}>{d.title}</strong>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <strong className={`truncate max-w-[260px] ${dStatus === 'WITHDRAWN' ? 'line-through text-slate-500' : 'text-slate-900'}`} title={d.title}>{d.title}</strong>
+                          <span className={`rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold shrink-0 ${dBadge}`}>{dStatus}</span>
+                          {(d.revisionNo || 1) > 1 && <span className="text-[9.5px] font-semibold text-slate-400">v{d.revisionNo}</span>}
+                        </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {d.dueDate && <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">Due: {d.dueDate}</span>}
                           <span className="text-[10px] text-slate-400">{d.subject}</span>
@@ -510,11 +541,18 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                       <div className={expanded ? '' : 'line-clamp-3'}>
                         <FormattedText text={rawBody} />
                       </div>
-                      {isLong && (
-                        <button type="button" onClick={() => setExpandedDiaryIds((p) => ({ ...p, [d.id]: !expanded }))} className="text-[10px] font-bold text-indigo-700 hover:underline">
-                          {expanded ? 'Show less' : 'Read more'}
-                        </button>
-                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[10px] text-slate-500">
+                        <div className="flex items-center gap-2">
+                          {attCount > 0 && <span className="inline-flex items-center gap-0.5 font-medium text-indigo-700"><Paperclip className="h-3 w-3" /> {attCount}</span>}
+                          <span>{d.ackCount || 0} ack</span>
+                          {isLong && (
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setExpandedDiaryIds((p) => ({ ...p, [d.id]: !expanded })) }} className="font-bold text-indigo-700 hover:underline">
+                              {expanded ? 'Show less' : 'Read more'}
+                            </button>
+                          )}
+                        </div>
+                        <span className="font-bold text-indigo-700">View details →</span>
+                      </div>
                     </div>
                   )
                 })}</div>
@@ -887,6 +925,18 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
             </div>
           )}
         </div>
+      )}
+
+      {selectedDiaryId && (
+        <DiaryDetailDrawer
+          diaryId={selectedDiaryId}
+          onClose={() => setSelectedDiaryId(null)}
+          onMutated={async () => {
+            try { setDiary((await portalApi.listDiary(diaryLimit, 0)) || []) } catch (e) { fail(e) }
+          }}
+          notify={notify}
+          fail={fail}
+        />
       )}
 
       {student360 && (
