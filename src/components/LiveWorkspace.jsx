@@ -66,7 +66,7 @@ function LiveBroadcastCirculars({ campusId, can, notify, fail }) {
             </select>
             {form.audience === 'GRADE_SECTION' && sections.length > 0 && (
               <select aria-label="Target class section" value={form.targetSectionId} onChange={(e) => setForm({ ...form, targetSectionId: e.target.value })} className="rounded border bg-white px-2.5 py-1.5 font-semibold">
-                {sections.map((s) => <option key={s.id} value={s.id}>{s.label} ({s.studentCount})</option>)}
+                {sections.map((s) => <option key={s.id} value={s.id}>{formatSectionLabel(s.label)} ({s.studentCount})</option>)}
               </select>
             )}
             <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Circular headline…" className="flex-1 min-w-[180px] rounded border px-3 py-1.5" />
@@ -493,6 +493,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           onSelect={handleSelect}
         />
 
+        <div className="flex-1 flex flex-col min-w-0">
         <main className={`flex-1 ${density === 'compact' ? 'p-3 md:p-4 pb-16 sm:pb-6 space-y-2.5' : 'p-4 md:p-6 pb-16 sm:pb-6 space-y-4'} min-w-0`}>
           {/* Exact Demo Breadcrumb */}
           <div className="no-print flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
@@ -596,7 +597,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
               {activeTab === 'marksheets' && (can('MARKS_READ') || can('HPC_RENDER')) && (
                 <div className="space-y-3">
                   <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-wrap items-center gap-2">
-                    <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+                    <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5">{classes.map((c) => <option key={c.id} value={c.id}>{formatSectionLabel(c.label)}</option>)}</select>
                     <select value={termId} onChange={(e) => setTermId(e.target.value)} className="rounded-lg border px-2.5 py-1.5">{terms.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
                     <select value={board} onChange={(e) => setBoard(e.target.value)} className="rounded-lg border px-2.5 py-1.5"><option>CBSE</option><option>ICSE</option><option>IB</option></select>
                     <button onClick={async () => { try { setRegister(await academicsApi.getRegister(sectionId, termId, board)) } catch (e) { fail(e) } }} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-semibold">Compute Register</button>
@@ -680,12 +681,12 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           )}
           </ErrorBoundary>
         </main>
+        {/* Clean Branded Footer inside right column so sticky sidebar never gets pushed under header */}
+        <footer className="no-print border-t border-slate-200 bg-white px-4 py-3 pb-4 text-center text-[11px] text-slate-500">
+          {brand?.schoolName || 'Vidya Education Trust'}{brand?.affiliation && !brand.affiliation.trim().startsWith('·') ? ` (${brand.affiliation})` : ''} · Powered by QuantumLeap School ERP · DPDP Act 2023 Compliant
+        </footer>
+        </div>
       </div>
-
-      {/* Clean Branded Footer */}
-      <footer className="no-print border-t border-slate-200 bg-white px-4 py-3 pb-4 text-center text-[11px] text-slate-500">
-        {brand?.schoolName || 'Vidya Education Trust'}{brand?.affiliation && !brand.affiliation.trim().startsWith('·') ? ` (${brand.affiliation})` : ''} · Powered by QuantumLeap School ERP · DPDP Act 2023 Compliant
-      </footer>
 
       {quickOpen && (
         <div

@@ -8,7 +8,7 @@ import { campusModulesApi } from '../api/campusModulesApi'
 import { setupApi } from '../api/setupApi'
 import { wellbeingFinanceApi } from '../api/wellbeingFinanceApi'
 import { useMutationAction } from '../hooks/useMutationAction'
-import { fmtINR, getCurrentIndianFY } from '../utils/formatters'
+import { fmtINR, getCurrentIndianFY, cleanDisplayName } from '../utils/formatters'
 
 export function LivePayrollTab({ can, notify, fail }) {
   const [runs, setRuns] = useState([])
@@ -639,7 +639,7 @@ export function LiveCampusModulesTab({ can, campusId, notify, fail }) {
             return (
               <div key={p.id} className="border-b py-1.5 space-y-1.5">
                 <div className="flex justify-between items-center">
-                  <span><strong>{p.poNo}</strong> · {p.vendorName} · {fmtINR(p.totalPaise)} ({p.status})</span>
+                  <span><strong>{p.poNo}</strong> · {cleanDisplayName(p.vendorName)} · {fmtINR(p.totalPaise)} ({p.status})</span>
                   {p.status === 'DRAFT' && <button disabled={isBusy(`approve-po-${p.id}`)} onClick={() => runMut(`approve-po-${p.id}`, async () => { try { await campusModulesApi.approvePo(p.id); notify(`Approved ${p.poNo}`); load() } catch (e) { fail(e) } })} className="rounded bg-emerald-700 text-white px-2 py-0.5 font-bold disabled:opacity-50">{isBusy(`approve-po-${p.id}`) ? '…' : 'Approve'}</button>}
                 </div>
                 {(p.status === 'APPROVED' || p.status === 'PARTIAL_RECEIVED') && skus.length > 0 && (

@@ -417,7 +417,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                 <div className="flex flex-wrap gap-2">
                   <select value={diaryForm.grade} onChange={(e) => setDiaryForm({ ...diaryForm, grade: e.target.value })} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
                     <option value="All">All My Classes</option>
-                    {classes.map((c) => <option key={c.id} value={c.label}>{c.label}</option>)}
+                    {classes.map((c) => <option key={c.id} value={c.label}>{formatSectionLabel(c.label)}</option>)}
                   </select>
                   <select value={diaryForm.subject} onChange={(e) => setDiaryForm({ ...diaryForm, subject: e.target.value })} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
                     {['Mathematics', 'Science', 'English', 'Social Studies', 'Hindi', 'Notice'].map((s) => <option key={s}>{s}</option>)}
@@ -622,7 +622,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => setMyOnlyTimetable((v) => !v)} className={`rounded-lg border px-2.5 py-1.5 font-bold ${myOnlyTimetable ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-300'}`}>{myOnlyTimetable ? 'My Timetable: ON' : 'My Timetable'}</button>
-              <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+              <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold">{classes.map((c) => <option key={c.id} value={c.id}>{formatSectionLabel(c.label)}</option>)}</select>
             </div>
           </div>
           <div className="overflow-x-auto">
@@ -701,7 +701,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
               <h2 className="text-sm font-bold">Available Free Substitutes ({freeSubs.length})</h2>
               {can('TIMETABLE_WRITE') && (
                 <select aria-label="Target class for substitution" value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded border bg-white px-2 py-1 text-[11px]">
-                  {classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  {classes.map((c) => <option key={c.id} value={c.id}>{formatSectionLabel(c.label)}</option>)}
                 </select>
               )}
             </div>
@@ -748,7 +748,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
         <div className="space-y-3 text-xs">
           <div className="flex items-center justify-between">
             <p className="font-bold text-slate-700">Class Student KPIs ({classKpis.length})</p>
-            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold bg-white">{classes.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
+            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold bg-white">{classes.map((c) => <option key={c.id} value={c.id}>{formatSectionLabel(c.label)}</option>)}</select>
           </div>
           {classKpis.length === 0 ? <div className="rounded-xl border bg-white p-6 text-center text-slate-500">{kpiError || 'No class KPI records yet for this section.'}</div> : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">

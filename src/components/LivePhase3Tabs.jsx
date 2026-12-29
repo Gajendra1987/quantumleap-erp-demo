@@ -205,7 +205,7 @@ export function LiveDpdpTab({ can, notify, fail }) {
     try {
       const ov = await phase3Api.getDpdpOverview()
       setData(ov)
-      if (ov.dpoConfig) setDpo(ov.dpoConfig)
+      if (ov.dpoConfig) setDpo({ ...ov.dpoConfig, dpoName: cleanDisplayName(ov.dpoConfig.dpoName) })
       const list = (can('DPDP_ADMIN') || can('ATTENDANCE_READ') || can('TRUST_COMMAND'))
         ? await attendanceApi.listStudentsMini().catch(() => [])
         : await attendanceApi.myChildren().catch(() => [])
