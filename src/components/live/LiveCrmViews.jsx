@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Kanban, Table2, Archive, Plus, CheckCircle2, Calendar, UserPlus, Phone, XCircle, MessageCircle } from 'lucide-react'
 import { crmApi } from '../../api/crmApi'
-import { sortSectionsNaturally, CRM_STAGE_ORDER, formatSectionLabel } from '../../utils/formatters'
+import { sortSectionsNaturally, CRM_STAGE_ORDER, formatSectionLabel, formatDateTimeWithTz, localDateTimeIsoWithOffset } from '../../utils/formatters'
 
 const STAGES = ['NEW', 'CONTACTED', 'TOUR', 'KYC', 'ENROLLED']
 const LOST_REASONS = ['FEE_BUDGET', 'DISTANCE', 'COMPETITOR', 'TIMING', 'RELOCATED', 'OTHER']
@@ -317,7 +317,7 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
                 )}
               </p>
               <p><strong>Stage:</strong> {activeLead.stage}</p>
-              <p><strong>SLA Due:</strong> {activeLead.slaDueAt ? new Date(activeLead.slaDueAt).toLocaleString('en-IN') : '—'} ({activeLead.slaOverdue ? 'Overdue' : 'On Track'})</p>
+              <p><strong>SLA Due:</strong> {activeLead.slaDueAt ? formatDateTimeWithTz(activeLead.slaDueAt) : '—'} ({activeLead.slaOverdue ? 'Overdue' : 'On Track'})</p>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p><strong>Sibling Match:</strong> {activeLead.siblingVerified ? 'Verified (25% discount eligible)' : activeLead.siblingMatchFlag ? 'Match found — pending review' : 'None'}</p>
                 {can('CRM_WRITE') && activeLead.siblingMatchFlag && !activeLead.siblingVerified && (
@@ -379,7 +379,7 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
                   </div>
                   <div className="flex gap-1.5">
                     <input value={noteForm.body} onChange={(e) => setNoteForm({ ...noteForm, body: e.target.value })} placeholder="Add call summary or note…" className="flex-1 rounded border px-2.5 py-1 text-[11px]" />
-                    <button type="button" onClick={async () => { try { await crmApi.addNote(activeLead.id, { noteType: noteForm.noteType, outcome: noteForm.outcome, body: noteForm.body, nextFollowUpAt: noteForm.nextFollowUpDate ? `${noteForm.nextFollowUpDate}T10:00:00Z` : null }); setNoteForm({ ...noteForm, body: '', nextFollowUpDate: '' }); notify('Note saved!'); crmApi.listNotes(activeLead.id).then((r) => setNotes(r || [])) } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 text-[10px] font-bold">Save</button>
+                    <button type="button" onClick={async () => { try { await crmApi.addNote(activeLead.id, { noteType: noteForm.noteType, outcome: noteForm.outcome, body: noteForm.body, nextFollowUpAt: localDateTimeIsoWithOffset(noteForm.nextFollowUpDate) }); setNoteForm({ ...noteForm, body: '', nextFollowUpDate: '' }); notify('Note saved!'); crmApi.listNotes(activeLead.id).then((r) => setNotes(r || [])) } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 text-[10px] font-bold">Save</button>
                   </div>
                 </div>
               )}

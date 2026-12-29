@@ -318,19 +318,20 @@ export function LiveKpiLoopsTab({ activeTab = 'pulse', can, campusId, notify, fa
           {(overview.calendarEvents || []).map((ev) => <div key={ev.id} className="flex justify-between border-b py-1"><span><strong>{ev.title}</strong> ({ev.eventType})</span><span className="text-slate-500">{ev.eventDate}</span></div>)}
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-          <h3 className="font-bold">PTM Slots ({overview.ptmSlots?.length || 0})</h3>
+          <h3 className="font-bold">PTM Slots ({overview.ptmSlots?.length || 0}) · IST</h3>
           {can('PRINCIPAL_LOOPS_WRITE') && (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5 items-center">
               <select value={ptmForm.teacherUserId} onChange={(e) => setPtmForm({ ...ptmForm, teacherUserId: e.target.value })} className="rounded border bg-white px-2 py-1 min-w-[120px]">
                 {teachers.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}
               </select>
               <input type="date" value={ptmForm.slotDate} onChange={(e) => setPtmForm({ ...ptmForm, slotDate: e.target.value })} className="rounded border px-2 py-1" />
-              <input value={ptmForm.startTime} onChange={(e) => setPtmForm({ ...ptmForm, startTime: e.target.value })} className="w-16 rounded border px-2 py-1" placeholder="10:00" />
-              <input value={ptmForm.endTime} onChange={(e) => setPtmForm({ ...ptmForm, endTime: e.target.value })} className="w-16 rounded border px-2 py-1" placeholder="10:20" />
-              <button onClick={async () => { try { await sprint9Api.createPtmSlot({ ...ptmForm, campusId }); notify('PTM slot created!'); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Add Slot</button>
+              <input value={ptmForm.startTime} onChange={(e) => setPtmForm({ ...ptmForm, startTime: e.target.value })} className="w-16 rounded border px-2 py-1" placeholder="10:00" aria-label="Start time IST" />
+              <input value={ptmForm.endTime} onChange={(e) => setPtmForm({ ...ptmForm, endTime: e.target.value })} className="w-16 rounded border px-2 py-1" placeholder="10:20" aria-label="End time IST" />
+              <span className="text-[10px] font-semibold text-slate-400">IST</span>
+              <button onClick={async () => { try { await sprint9Api.createPtmSlot({ ...ptmForm, campusId }); notify('PTM slot created (IST)!'); load() } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-3 py-1 font-bold">Add Slot</button>
             </div>
           )}
-          {(overview.ptmSlots || []).length === 0 ? <p className="text-slate-400">No PTM slots scheduled yet.</p> : (overview.ptmSlots || []).map((s) => <div key={s.id} className="flex justify-between border-b py-1"><span>{s.slotDate} {s.startTime}-{s.endTime}</span><span className="font-semibold">{s.status}</span></div>)}
+          {(overview.ptmSlots || []).length === 0 ? <p className="text-slate-400">No PTM slots scheduled yet.</p> : (overview.ptmSlots || []).map((s) => <div key={s.id} className="flex justify-between border-b py-1"><span>{s.slotDate} {s.startTime}–{s.endTime} IST</span><span className="font-semibold">{s.status}</span></div>)}
         </div>
       </div>
       )}

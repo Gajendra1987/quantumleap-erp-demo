@@ -23,8 +23,12 @@ export const sprint9Api = {
   // Timetable & Clash-Free Auto-Substitution (QLV2-65)
   saveTimetableSlot: (payload) => apiRequest('/api/v1/timetable/slots', { method: 'PUT', body: payload }),
   listSectionTimetable: (sectionId) => apiRequest(`/api/v1/timetable/sections/${encodeURIComponent(sectionId)}`),
-  findFreeSubstitutes: (date, day, periodNo, absentTeacherId) =>
-    apiRequest(`/api/v1/timetable/substitutes/free?date=${encodeURIComponent(date)}&day=${encodeURIComponent(day)}&periodNo=${periodNo}&absentTeacherId=${encodeURIComponent(absentTeacherId)}`),
+  findFreeSubstitutes: (date, day, periodNo, absentTeacherId, sectionId = '', subjectId = '') => {
+    const params = new URLSearchParams({ date, day, periodNo: String(periodNo), absentTeacherId })
+    if (sectionId) params.set('sectionId', sectionId)
+    if (subjectId) params.set('subjectId', subjectId)
+    return apiRequest(`/api/v1/timetable/substitutes/free?${params.toString()}`)
+  },
   autoAssignSubstitution: (payload) => apiRequest('/api/v1/timetable/substitutions/auto-assign', { method: 'POST', body: payload }),
 
   // Principal Loops (QLV2-66)

@@ -93,7 +93,7 @@ export const TRANSLATIONS = {
     parent_deviceAlerts: 'Device Notifications',
     parent_directMessages: 'Direct Messages (Teachers & Office)',
     // Teacher & common strings
-    teacher_quietHours: 'Quiet Hours 6 PM–8 AM · Phone Hidden',
+    teacher_quietHours: 'Quiet Hours 6 PM–8 AM IST · Phone Hidden',
     teacher_submitAlert: 'Submit & Alert Parents',
     teacher_allPresent: 'Mark All Present',
     teacher_saveDraft: 'Save Draft',
@@ -182,7 +182,7 @@ export const TRANSLATIONS = {
     parent_deviceAlerts: 'डिवाइस सूचनाएं',
     parent_directMessages: 'सीधे संदेश (शिक्षक और कार्यालय)',
     // Teacher & common strings
-    teacher_quietHours: 'शांत समय शाम 6–सुबह 8 · व्यक्तिगत फ़ोन सुरक्षित',
+    teacher_quietHours: 'शांत समय शाम 6–सुबह 8 IST · व्यक्तिगत फ़ोन सुरक्षित',
     teacher_submitAlert: 'सहेजें और अभिभावकों को सूचित करें',
     teacher_allPresent: 'सभी उपस्थित चिह्नित करें',
     teacher_saveDraft: 'ड्राफ्ट सहेजें',

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { MessageSquare, Moon, Send } from 'lucide-react'
 import { wellbeingFinanceApi } from '../../api/wellbeingFinanceApi'
 import { t } from '../../i18n/translations'
+import { formatDateTimeWithTz, DEFAULT_TZ_LABEL } from '../../utils/formatters'
 
 export default function DirectMessagesPanel({ isParent = false, lang = 'en', notify, fail }) {
   const [contacts, setContacts] = useState([])
@@ -46,7 +47,7 @@ export default function DirectMessagesPanel({ isParent = false, lang = 'en', not
         body: body.trim(),
       })
       setBody('')
-      notify(res.quietHoursDeferred ? 'Message saved — queued for 8:00 AM (Quiet Hours).' : 'Message sent securely!')
+      notify(res.quietHoursDeferred ? `Message saved — queued for 8:00 AM ${DEFAULT_TZ_LABEL} (Quiet Hours).` : 'Message sent securely!')
       loadMessages(selected.userId)
     } catch (err) {
       fail(err)
@@ -99,8 +100,8 @@ export default function DirectMessagesPanel({ isParent = false, lang = 'en', not
                       <p className="text-[11px] leading-snug">{m.body}</p>
                     </div>
                     <span className="text-[9.5px] text-slate-400 mt-0.5">
-                      {m.senderName} · {new Date(m.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                      {m.quietHoursDeferred ? ' · Queued for 8:00 AM' : ''}
+                      {m.senderName} · {formatDateTimeWithTz(m.createdAt)}
+                      {m.quietHoursDeferred ? ` · Queued for 8:00 AM ${DEFAULT_TZ_LABEL}` : ''}
                     </span>
                   </div>
                 )

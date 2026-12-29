@@ -3,7 +3,7 @@ import { CheckCircle2, ShieldAlert, TrendingUp, Send, AlertTriangle, Landmark, D
 import { attendanceApi } from '../api/client'
 import { phase3Api } from '../api/phase3Api'
 import { useMutationAction } from '../hooks/useMutationAction'
-import { fmtINR, formatPrivacyCode, cleanDisplayName } from '../utils/formatters'
+import { fmtINR, formatPrivacyCode, cleanDisplayName, formatDateTimeWithTz } from '../utils/formatters'
 import { downloadBlob } from '../utils/download'
 
 export function LiveTrustCommandTab({ viewMode = 'overview', can, campusId, notify, fail }) {
@@ -303,7 +303,7 @@ export function LiveDpdpTab({ can, notify, fail }) {
             <input value={breach.summary} onChange={(e) => setBreach({ ...breach, summary: e.target.value })} placeholder="Incident summary" className="rounded border bg-white px-2 py-1 flex-1 min-w-[160px]" />
             <button onClick={async () => { try { await phase3Api.reportBreach(breach); notify('Breach logged — 72-hr Board SLA started!'); setBreach({ ...breach, summary: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-rose-700 text-white px-3 py-1 font-bold">Log Incident</button>
           </div>
-          {(data.breachIncidents || []).map((b) => <div key={b.id} className="border-b py-1 flex justify-between"><span><strong>{b.incidentCode} [{b.severity}]</strong> · {b.summary}</span><span>{b.status} · SLA {new Date(b.boardSlaDueAt).toISOString().slice(0, 16)}Z</span></div>)}
+          {(data.breachIncidents || []).map((b) => <div key={b.id} className="border-b py-1 flex justify-between"><span><strong>{b.incidentCode} [{b.severity}]</strong> · {b.summary}</span><span>{b.status} · SLA {formatDateTimeWithTz(b.boardSlaDueAt)}</span></div>)}
         </div>
       )}
     </div>

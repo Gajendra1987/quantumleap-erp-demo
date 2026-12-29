@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fmtINR, maskPhone, getCurrentIndianFY } from './formatters.js'
+import { fmtINR, maskPhone, getCurrentIndianFY, formatDateTimeWithTz, formatTimeRangeWithTz, localDateTimeIsoWithOffset } from './formatters.js'
 import { xmlEscape, csvCell } from '../data/mockData.js'
 
 describe('formatters (QLV2-131)', () => {
@@ -47,5 +47,24 @@ describe('CWE-1236 CSV & XML 1.0 escaping (mockData.js)', () => {
     expect(csvCell('  @SUM(A1)')).toMatch(/^"'/)
     expect(csvCell('+1+1')).toMatch(/^"'\+/)
     expect(csvCell('Normal Student')).toBe('"Normal Student"')
+  })
+})
+
+describe('timezone formatting (QLV2-169)', () => {
+  it('formats ISO timestamps explicitly in IST', () => {
+    const out = formatDateTimeWithTz('2026-12-29T11:30:00Z')
+    expect(out).toContain('IST')
+    expect(out).toContain('5:00')
+    expect(formatDateTimeWithTz('')).toBe('—')
+  })
+
+  it('appends IST suffix cleanly to period ranges without duplicating', () => {
+    expect(formatTimeRangeWithTz('08:30–09:15')).toBe('08:30–09:15 IST')
+    expect(formatTimeRangeWithTz('08:30–09:15 IST')).toBe('08:30–09:15 IST')
+  })
+
+  it('preserves explicit IST offset for follow-up datetimes instead of UTC Z', () => {
+    expect(localDateTimeIsoWithOffset('2026-12-30')).toBe('2026-12-30T10:00:00+05:30')
+    expect(localDateTimeIsoWithOffset('')).toBeNull()
   })
 })

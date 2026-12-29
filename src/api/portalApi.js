@@ -21,6 +21,7 @@ export const portalApi = {
   listLeaves: () => apiRequest('/api/v1/leaves'),
   submitLeave: (payload) => apiRequest('/api/v1/leaves', { method: 'POST', body: payload }),
   decideLeave: (id, approve) => apiRequest(`/api/v1/leaves/${id}/decision`, { method: 'POST', body: { approve } }),
+  revokeLeave: (id, reason) => apiRequest(`/api/v1/leaves/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: { reason } }),
 
   getParentSummary: () => apiRequest('/api/v1/parent/summary'),
   getParentReceipts: () => apiRequest('/api/v1/parent/receipts'),

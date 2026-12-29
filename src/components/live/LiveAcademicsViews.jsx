@@ -14,7 +14,7 @@ import RichTextEditor, { FormattedText } from '../RichTextEditor'
 import AttachmentPicker, { AttachmentChips, DEFAULT_ACCEPT_EXT } from '../AttachmentPicker'
 import DirectMessagesPanel from './DirectMessagesPanel'
 import { TeacherMyDayPanel, TeacherMySchedulePanel, DiaryDetailDrawer } from './TeacherWorkspacePanels'
-import { maskPhone, sortSectionsNaturally, formatSectionLabel } from '../../utils/formatters'
+import { maskPhone, sortSectionsNaturally, formatSectionLabel, DEFAULT_TZ_LABEL } from '../../utils/formatters'
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 const PERIODS = [1, 2, 3, 4, 5]
@@ -109,6 +109,8 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const [diaryLimit, setDiaryLimit] = useState(10)
   const [expandedDiaryIds, setExpandedDiaryIds] = useState({})
   const [selectedDiaryId, setSelectedDiaryId] = useState(null)
+  const [revokeTargetId, setRevokeTargetId] = useState(null)
+  const [revokeReason, setRevokeReason] = useState('')
   const [leaves, setLeaves] = useState([])
   const [diaryForm, setDiaryForm] = useState({ grade: 'All', subject: 'Mathematics', title: '', body: '', dueDate: '', consentRequired: false })
   const [diaryFiles, setDiaryFiles] = useState([])
@@ -190,7 +192,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
       sprint9Api.listSectionTimetable(sectionId).then((r) => setTimetable(r || [])).catch(() => {})
     }
     if (activeTab === 'subs' && can('TIMETABLE_READ') && subQuery.absentTeacherId) {
-      sprint9Api.findFreeSubstitutes(subQuery.date, subQuery.day, subQuery.periodNo, subQuery.absentTeacherId)
+      sprint9Api.findFreeSubstitutes(subQuery.date, subQuery.day, subQuery.periodNo, subQuery.absentTeacherId, sectionId, subjectId)
         .then((r) => setFreeSubs(r || [])).catch(() => setFreeSubs([]))
     }
     if (activeTab === 'my-kpi' && user?.id && can('KPI_READ')) {
@@ -420,7 +422,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
           <div className="lg:col-span-7 space-y-3">
             <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-100 px-3.5 py-2 text-slate-700">
               <Moon className="h-4 w-4 text-indigo-600 shrink-0" />
-              <span><strong>Teacher Quiet Hours Active (6:00 PM – 8:00 AM):</strong> Personal number hidden; parent replies queued till morning.</span>
+              <span><strong>Teacher Quiet Hours Active (6:00 PM – 8:00 AM {DEFAULT_TZ_LABEL}):</strong> Personal number hidden; parent replies queued till morning.</span>
             </div>
             {can('DIARY_WRITE') && (
               <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
@@ -585,23 +587,46 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   : st === 'DECLINED' || st === 'REJECTED'
                     ? 'bg-rose-50 text-rose-700 border-rose-200'
-                    : st === 'WITHDRAWN' || st === 'CANCELLED'
+                    : st === 'WITHDRAWN' || st === 'CANCELLED' || st === 'REVOKED'
                       ? 'bg-slate-100 text-slate-600 border-slate-300'
                       : 'bg-amber-50 text-amber-800 border-amber-200'
                 return (
-                <div key={lv.id} className="py-2 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <strong className="truncate max-w-[160px]" title={lv.studentName}>{lv.studentName}</strong>
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeCls}`}>{st}</span>
+                <div key={lv.id} className="py-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <strong className="truncate max-w-[160px]" title={lv.studentName}>{lv.studentName}</strong>
+                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeCls}`}>{st}</span>
+                      </div>
+                      <p className="text-[10.5px] text-slate-500">{lv.fromDate} → {lv.toDate}</p>
+                      <p className="text-[11px] text-slate-600 truncate max-w-[240px]" title={lv.reason}>{lv.reason}</p>
+                      {lv.revokeReason && <p className="text-[10px] text-slate-500 italic">Revoked: {lv.revokeReason}</p>}
                     </div>
-                    <p className="text-[10.5px] text-slate-500">{lv.fromDate} → {lv.toDate}</p>
-                    <p className="text-[11px] text-slate-600 truncate max-w-[240px]" title={lv.reason}>{lv.reason}</p>
+                    {can('LEAVE_DECIDE') && lv.status === 'PENDING' && (
+                      <div className="flex gap-1 shrink-0">
+                        <button onClick={async () => { try { await portalApi.decideLeave(lv.id, true); notify('Leave approved & synced as L!'); setLeaves(await portalApi.listLeaves()) } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-2.5 py-1 font-bold">Approve</button>
+                        <button onClick={async () => { try { await portalApi.decideLeave(lv.id, false); notify('Leave declined.'); setLeaves(await portalApi.listLeaves()) } catch (e) { fail(e) } }} className="rounded border px-2 py-1 font-semibold">Decline</button>
+                      </div>
+                    )}
+                    {can('LEAVE_DECIDE') && st === 'APPROVED' && revokeTargetId !== lv.id && (
+                      <button type="button" onClick={() => { setRevokeTargetId(lv.id); setRevokeReason('') }} className="rounded border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 shrink-0">
+                        Revoke
+                      </button>
+                    )}
                   </div>
-                  {can('LEAVE_DECIDE') && lv.status === 'PENDING' && (
-                    <div className="flex gap-1 shrink-0">
-                      <button onClick={async () => { try { await portalApi.decideLeave(lv.id, true); notify('Leave approved & synced as L!'); setLeaves(await portalApi.listLeaves()) } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-2.5 py-1 font-bold">Approve</button>
-                      <button onClick={async () => { try { await portalApi.decideLeave(lv.id, false); notify('Leave declined.'); setLeaves(await portalApi.listLeaves()) } catch (e) { fail(e) } }} className="rounded border px-2 py-1 font-semibold">Decline</button>
+                  {revokeTargetId === lv.id && (
+                    <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-2 flex flex-wrap gap-1.5 items-center">
+                      <input value={revokeReason} onChange={(e) => setRevokeReason(e.target.value)} maxLength={300} placeholder="Reason for revoking approval…" className="flex-1 min-w-[140px] rounded border border-rose-200 bg-white px-2 py-1 text-[10.5px]" />
+                      <button type="button" onClick={async () => {
+                        if (!revokeReason.trim()) return fail(new Error('Please provide a reason for revocation.'))
+                        try {
+                          await portalApi.revokeLeave(lv.id, revokeReason.trim())
+                          notify('Leave revoked — auto-synced L rows restored to P.')
+                          setRevokeTargetId(null); setRevokeReason('')
+                          setLeaves(await portalApi.listLeaves())
+                        } catch (e) { fail(e) }
+                      }} className="rounded bg-rose-700 text-white px-2.5 py-1 text-[10px] font-bold">Confirm</button>
+                      <button type="button" onClick={() => setRevokeTargetId(null)} className="rounded border bg-white px-2 py-1 text-[10px]">Cancel</button>
                     </div>
                   )}
                 </div>
@@ -774,14 +799,14 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead className="bg-slate-50 text-[10.5px] font-semibold uppercase text-slate-500 border-b">
-                <tr><th className="px-3 py-2">Period &amp; Timing</th>{DAYS.map((d) => <th key={d} className="px-3 py-2">{d}</th>)}</tr>
+                <tr><th className="px-3 py-2">Period &amp; Timing ({DEFAULT_TZ_LABEL})</th>{DAYS.map((d) => <th key={d} className="px-3 py-2">{d}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {[1, 2, 'BREAK', 3, 4, 5].map((p) => {
                   if (p === 'BREAK') {
                     return (
                       <tr key="break" className="bg-amber-50/70">
-                        <td colSpan={7} className="px-3 py-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-amber-800">Short Break · 10:00–10:15</td>
+                        <td colSpan={7} className="px-3 py-1.5 text-center text-[10px] font-bold uppercase tracking-wider text-amber-800">Short Break · 10:00–10:15 {DEFAULT_TZ_LABEL}</td>
                       </tr>
                     )
                   }
@@ -827,14 +852,14 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                 setSubQuery({ ...subQuery, date: nextDate, day: d === 'SUN' ? 'MON' : d })
               }} className="rounded border px-2 py-1.5" />
               <select value={subQuery.day} onChange={(e) => setSubQuery({ ...subQuery, day: e.target.value })} className="rounded border px-2 py-1.5 bg-white">{DAYS.map((d) => <option key={d}>{d}</option>)}</select>
-              <select value={subQuery.periodNo} onChange={(e) => setSubQuery({ ...subQuery, periodNo: Number(e.target.value) })} className="rounded border px-2 py-1.5 bg-white">{PERIODS.map((p) => <option key={p} value={p}>Period {p}</option>)}</select>
+              <select value={subQuery.periodNo} onChange={(e) => setSubQuery({ ...subQuery, periodNo: Number(e.target.value) })} className="rounded border px-2 py-1.5 bg-white">{PERIODS.map((p) => <option key={p} value={p}>Period {p} ({PERIOD_TIMINGS[p]} {DEFAULT_TZ_LABEL})</option>)}</select>
             </div>
             <button
               onClick={async () => {
                 try {
-                  const res = await sprint9Api.findFreeSubstitutes(subQuery.date, subQuery.day, subQuery.periodNo, subQuery.absentTeacherId)
+                  const res = await sprint9Api.findFreeSubstitutes(subQuery.date, subQuery.day, subQuery.periodNo, subQuery.absentTeacherId, sectionId, subjectId)
                   setFreeSubs(res || [])
-                  notify(`Found ${res?.length || 0} free substitute(s)!`)
+                  notify(`Found ${res?.length || 0} free substitute(s) ranked by qualification!`)
                 } catch (e) { fail(e) }
               }}
               className="w-full rounded-lg bg-indigo-700 text-white py-2 font-bold"
@@ -845,18 +870,41 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
           <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold">Available Free Substitutes ({freeSubs.length})</h2>
-              {can('TIMETABLE_WRITE') && (
-                <select aria-label="Target class for substitution" value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded border bg-white px-2 py-1 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select aria-label="Target class for qualification match" value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded border bg-white px-2 py-1 text-[11px]">
                   {classes.map((c) => <option key={c.id} value={c.id}>{formatSectionLabel(c.label)}</option>)}
                 </select>
-              )}
+                {subjects.length > 0 && (
+                  <select aria-label="Target subject for qualification match" value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className="rounded border bg-white px-2 py-1 text-[11px]">
+                    <option value="">Any Subject</option>
+                    {subjects.filter((s, idx, arr) => arr.findIndex((x) => x.name === s.name) === idx).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                )}
+              </div>
             </div>
             {freeSubs.length === 0 ? <p className="text-slate-400">No free substitutes loaded yet — click Search Available Teachers.</p> : (
-              <div className="divide-y">{freeSubs.map((t, i) => (
-                <div key={t.teacherId || t.id || i} className="py-2 flex items-center justify-between gap-2">
-                  <div>
-                    <span className="font-semibold text-slate-900">{t.fullName || t.name}</span>
-                    <span className="ml-2 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Free · P{subQuery.periodNo}</span>
+              <div className="divide-y">{freeSubs.map((t, i) => {
+                const bands = t.gradeBands || []
+                const subjs = t.subjectsTaught || []
+                const clss = t.classesTaught || []
+                const isStrong = Number(t.matchScore || 0) >= 30
+                return (
+                <div key={t.teacherId || t.id || i} className="py-2.5 flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold text-slate-900">{t.fullName || t.name}</span>
+                      {t.designation && <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[9.5px] font-bold text-slate-700">{t.designation}</span>}
+                      <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[9.5px] font-bold text-emerald-700">Free · P{subQuery.periodNo} ({DEFAULT_TZ_LABEL})</span>
+                      {isStrong && <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[9.5px] font-bold text-indigo-800">Best Match</span>}
+                    </div>
+                    <p className="text-[10.5px] text-slate-600">
+                      {t.matchReason || 'Available faculty'}
+                      {subjs.length > 0 ? ` · Subjects: ${subjs.slice(0, 3).join(', ')}` : ''}
+                    </p>
+                    <div className="flex flex-wrap gap-1">
+                      {bands.map((b) => <span key={b} className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800">{b}</span>)}
+                      {clss.length > 0 && <span className="text-[10px] text-slate-500">Classes: {clss.slice(0, 4).map((c) => formatSectionLabel(c)).join(', ')}{clss.length > 4 ? ` +${clss.length - 4}` : ''}</span>}
+                    </div>
                   </div>
                   {can('TIMETABLE_WRITE') && sectionId && (
                     <button
@@ -874,13 +922,14 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                           notify(`Assigned ${t.fullName || t.name} for P${subQuery.periodNo}!`)
                         } catch (e) { fail(e) }
                       }}
-                      className="rounded bg-indigo-700 text-white px-2.5 py-1 text-[11px] font-bold hover:bg-indigo-800"
+                      className="rounded bg-indigo-700 text-white px-2.5 py-1 text-[11px] font-bold hover:bg-indigo-800 shrink-0"
                     >
                       Assign
                     </button>
                   )}
                 </div>
-              ))}</div>
+                )
+              })}</div>
             )}
           </div>
         </div>

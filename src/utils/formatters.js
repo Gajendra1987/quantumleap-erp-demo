@@ -67,3 +67,38 @@ export function sortSectionsNaturally(sections = []) {
 }
 
 export const CRM_STAGE_ORDER = { NEW: 1, CONTACTED: 2, TOUR: 3, KYC: 4, ENROLLED: 5, LOST: 6 }
+
+export const DEFAULT_TIME_ZONE = 'Asia/Kolkata'
+export const DEFAULT_TZ_LABEL = 'IST'
+
+/**
+ * Formats an ISO timestamp in the school's active timezone with an explicit timezone label (QLV2-169).
+ */
+export function formatDateTimeWithTz(iso, timeZone = DEFAULT_TIME_ZONE, tzLabel = DEFAULT_TZ_LABEL) {
+  if (!iso) return '—'
+  try {
+    const dt = new Date(iso)
+    if (Number.isNaN(dt.getTime())) return String(iso)
+    const formatted = dt.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone,
+    })
+    return `${formatted} ${tzLabel}`
+  } catch {
+    return String(iso)
+  }
+}
+
+export function formatTimeRangeWithTz(range = '', tzLabel = DEFAULT_TZ_LABEL) {
+  const s = String(range || '').trim()
+  if (!s) return ''
+  return s.toUpperCase().includes(tzLabel) ? s : `${s} ${tzLabel}`
+}
+
+export function localDateTimeIsoWithOffset(dateStr, hhmm = '10:00', offset = '+05:30') {
+  if (!dateStr) return null
+  return `${dateStr}T${hhmm}:00${offset}`
+}

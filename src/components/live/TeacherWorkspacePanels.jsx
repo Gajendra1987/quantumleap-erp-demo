@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { portalApi } from '../../api/portalApi'
 import { FormattedText } from '../RichTextEditor'
-import { formatSectionLabel } from '../../utils/formatters'
+import { formatSectionLabel, formatDateTimeWithTz, formatTimeRangeWithTz, DEFAULT_TZ_LABEL } from '../../utils/formatters'
 
 function statusBadgeClasses(status) {
   const s = String(status || 'PUBLISHED').toUpperCase()
@@ -25,14 +25,7 @@ function safeParseAttachments(jsonStr) {
 }
 
 function fmtDateTime(iso) {
-  if (!iso) return ''
-  try {
-    return new Date(iso).toLocaleString('en-IN', {
-      day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
-    })
-  } catch {
-    return String(iso)
-  }
+  return formatDateTimeWithTz(iso)
 }
 
 function safeOpenDownload(url) {
@@ -282,7 +275,7 @@ export function TeacherMySchedulePanel({ onNavigate, fail }) {
             <CalendarDays className="h-4 w-4 text-indigo-700" />
             {sched.dayOfWeek} · {sched.date} {sched.isSunday ? '(Sunday / Holiday)' : ''}
           </h2>
-          <p className="text-[11px] text-slate-500">Consolidated regular timetable + assigned substitution classes</p>
+          <p className="text-[11px] text-slate-500">Consolidated regular timetable + assigned substitution classes · All timings in {DEFAULT_TZ_LABEL}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[10.5px] font-bold text-indigo-800">
@@ -318,7 +311,7 @@ export function TeacherMySchedulePanel({ onNavigate, fail }) {
                 <div className="flex items-start gap-3 min-w-0">
                   <div className={`rounded-lg px-2.5 py-1.5 text-center shrink-0 ${isSub ? 'bg-amber-100 text-amber-900' : 'bg-indigo-50 text-indigo-900'}`}>
                     <p className="text-[11px] font-extrabold">P{item.periodNo}</p>
-                    <p className="text-[9.5px] tabular-nums">{item.timing}</p>
+                    <p className="text-[9.5px] tabular-nums">{formatTimeRangeWithTz(item.timing)}</p>
                   </div>
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -369,7 +362,7 @@ export function TeacherMySchedulePanel({ onNavigate, fail }) {
           <div className="divide-y divide-slate-100">
             {sched.coveredAbsences.map((ca, i) => (
               <div key={i} className="py-2 flex items-center justify-between gap-2">
-                <span><strong>P{ca.periodNo}</strong> ({ca.timing}) · {formatSectionLabel(ca.sectionLabel)}</span>
+                <span><strong>P{ca.periodNo}</strong> ({formatTimeRangeWithTz(ca.timing)}) · {formatSectionLabel(ca.sectionLabel)}</span>
                 <span className="text-slate-600">{ca.substituteName ? `Covered by ${ca.substituteName}` : 'Pending assignment'}</span>
               </div>
             ))}
