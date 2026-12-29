@@ -580,26 +580,42 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
           {can('AI_INSIGHTS') && (
             <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold flex items-center gap-1.5"><ClipboardList className="h-4 w-4 text-indigo-700" /> AI Question-Paper Blueprint</h2>
-                <div className="flex gap-2">
-                  <input type="number" min="20" max="100" value={bpMarks} onChange={(e) => setBpMarks(Number(e.target.value))} className="w-20 rounded border bg-white px-2 py-1" />
+                <div>
+                  <h2 className="text-sm font-bold flex items-center gap-1.5"><ClipboardList className="h-4 w-4 text-indigo-700" /> Exam Paper Blueprint <span className="rounded-full border border-indigo-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-indigo-700">Template</span></h2>
+                  <p className="text-[11px] text-slate-500">Starter Bloom&apos;s mark-split preview for the selected class, board &amp; subject · Chapter weightage, PDF export &amp; AI drafting planned for Phase 2/3</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1 text-[11px] text-slate-600">
+                    <span>Marks</span>
+                    <input type="number" min="20" max="100" value={bpMarks} onChange={(e) => setBpMarks(Number(e.target.value))} className="w-16 rounded border bg-white px-2 py-1 font-semibold tabular-nums" />
+                  </label>
                   <button
                     onClick={async () => {
+                      const activeSec = classes.find((c) => c.id === sectionId)
+                      const activeSubj = subjects.find((s) => s.id === subjectId)
+                      const activeBoard = selectedTermObj?.board || activeSubj?.board || 'CBSE'
+                      const activeGrade = activeSec ? formatSectionLabel(activeSec.label).replace(/^Grade\s+/i, '') : '7A'
+                      const activeSubjectName = activeSubj?.name || 'Mathematics'
                       try {
-                        const res = await enterpriseAiApi.generateQuestionPaper({ board: 'CBSE', grade: '7', subject: 'Mathematics', totalMarks: bpMarks })
+                        const res = await enterpriseAiApi.generateQuestionPaper({
+                          board: activeBoard,
+                          grade: activeGrade,
+                          subject: activeSubjectName,
+                          totalMarks: bpMarks,
+                        })
                         setBlueprint(res)
-                        notify(`Generated ${res.totalMarks}-mark blueprint (${res.provider})`)
+                        notify(`Generated ${res.totalMarks}-mark blueprint template for ${res.subject} (${res.board} · ${res.grade})!`)
                       } catch (e) { fail(e) }
                     }}
-                    className="rounded bg-indigo-700 text-white px-3 py-1 font-bold"
+                    className="rounded bg-indigo-700 text-white px-3 py-1 font-bold hover:bg-indigo-800"
                   >
-                    Generate Blueprint
+                    Generate Template
                   </button>
                 </div>
               </div>
               {blueprint && Array.isArray(blueprint.sections) && (
                 <div className="space-y-2">
-                  <p className="text-[11px] font-semibold text-indigo-900">{blueprint.board} · Grade {blueprint.grade} · {blueprint.subject} · Total <strong>{blueprint.totalMarks} marks</strong></p>
+                  <p className="text-[11px] font-semibold text-indigo-900">{blueprint.board} · {blueprint.grade} · {blueprint.subject} · Total <strong>{blueprint.totalMarks} marks</strong></p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                     {blueprint.sections.map((sec) => (
                       <div key={sec.title} className="rounded-lg border bg-white p-2.5"><p className="font-bold text-slate-900">{sec.title}</p><p className="text-lg font-extrabold text-indigo-700 tabular-nums">{sec.marks} marks</p><p className="text-[10px] text-slate-500">{sec.bloomFocus}</p></div>
