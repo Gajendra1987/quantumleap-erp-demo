@@ -105,6 +105,8 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const [marksGrid, setMarksGrid] = useState(null)
   const [lastDraft, setLastDraft] = useState(null)
   const [diary, setDiary] = useState([])
+  const [diaryLimit, setDiaryLimit] = useState(10)
+  const [expandedDiaryIds, setExpandedDiaryIds] = useState({})
   const [leaves, setLeaves] = useState([])
   const [diaryForm, setDiaryForm] = useState({ grade: 'All', subject: 'Mathematics', title: '', body: '', dueDate: '', consentRequired: false })
   const [diaryFiles, setDiaryFiles] = useState([])
@@ -181,7 +183,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
         .catch((err) => { if (!cancelled) fail(err) })
       return () => { cancelled = true }
     }
-    if (activeTab === 'diary' && can('DIARY_READ')) portalApi.listDiary().then((d) => setDiary(d || [])).catch(() => {})
+    if (activeTab === 'diary' && can('DIARY_READ')) portalApi.listDiary(diaryLimit, 0).then((d) => setDiary(d || [])).catch(() => {})
     if (activeTab === 'timetable' && sectionId && can('TIMETABLE_READ')) {
       sprint9Api.listSectionTimetable(sectionId).then((r) => setTimetable(r || [])).catch(() => {})
     }
@@ -422,29 +424,61 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                   <select value={diaryForm.subject} onChange={(e) => setDiaryForm({ ...diaryForm, subject: e.target.value })} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold">
                     {['Mathematics', 'Science', 'English', 'Social Studies', 'Hindi', 'Notice'].map((s) => <option key={s}>{s}</option>)}
                   </select>
-                  <input value={diaryForm.title} onChange={(e) => setDiaryForm({ ...diaryForm, title: e.target.value })} placeholder="Title (e.g. Ch.5 Worksheet)" className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 min-w-[160px]" />
-                  <input type="date" aria-label="Due date" value={diaryForm.dueDate} onChange={(e) => setDiaryForm({ ...diaryForm, dueDate: e.target.value })} title="Homework due date" className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
+                  <input maxLength={160} value={diaryForm.title} onChange={(e) => setDiaryForm({ ...diaryForm, title: e.target.value })} placeholder="Title (e.g. Ch.5 Worksheet)" className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 min-w-[180px]" />
+                  <input type="date" min={new Date().toISOString().slice(0, 10)} aria-label="Due date" value={diaryForm.dueDate} onChange={(e) => setDiaryForm({ ...diaryForm, dueDate: e.target.value })} title="Homework due date (today or future)" className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
                 </div>
-                <RichTextEditor value={diaryForm.body} onChange={(v) => setDiaryForm({ ...diaryForm, body: v })} rows={4} placeholder={'## Instructions\n- Solve **Q1 to Q5** in your fair notebook'} />
+                <div className="flex justify-end text-[10px] text-slate-400">
+                  <span>Title: {diaryForm.title.length}/160 · Body: {diaryForm.body.length}/5000</span>
+                </div>
+                <RichTextEditor value={diaryForm.body} onChange={(v) => setDiaryForm({ ...diaryForm, body: v.slice(0, 5000) })} rows={4} placeholder={'## Instructions\n- Solve **Q1 to Q5** in your fair notebook'} />
                 <AttachmentPicker files={diaryFiles} onChange={setDiaryFiles} label="Attach Worksheet / Notes" sampleLabel="worksheet.pdf" />
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
                   <label className="inline-flex items-center gap-1.5 text-slate-600"><input type="checkbox" checked={diaryForm.consentRequired} onChange={(e) => setDiaryForm({ ...diaryForm, consentRequired: e.target.checked })} /> Require parent acknowledgement</label>
                   <button
                     onClick={async () => {
                       if (!diaryForm.title.trim()) return fail(new Error('Diary title is required.'))
+                      const todayIso = new Date().toISOString().slice(0, 10)
+                      if (diaryForm.dueDate && diaryForm.dueDate < todayIso) {
+                        return fail(new Error(`Homework due date cannot be in the past (earliest allowed: ${todayIso}).`))
+                      }
                       try {
+                        const targetCampus = classes[0]?.campusId || campusId
+                        const ownerRef = `diary-${Date.now()}`
+                        const uploadedMeta = []
+                        for (const f of diaryFiles) {
+                          if (f._rawFile) {
+                            const pre = await portalApi.presignUpload({
+                              module: 'DIARY',
+                              ownerRef,
+                              campusId: targetCampus,
+                              fileName: f.name,
+                              sizeBytes: f._rawFile.size,
+                            })
+                            const putRes = await fetch(pre.uploadUrl, {
+                              method: 'PUT',
+                              headers: { 'Content-Type': pre.contentType || f.type || 'application/octet-stream' },
+                              body: f._rawFile,
+                            })
+                            if (!putRes.ok) throw new Error(`Upload failed for ${f.name} (HTTP ${putRes.status})`)
+                            await portalApi.completeUpload(pre.attachmentId)
+                            uploadedMeta.push({ attachmentId: pre.attachmentId, name: f.name, sizeKB: f.sizeKB, sizeBytes: f.sizeBytes, type: f.type })
+                          } else {
+                            uploadedMeta.push({ name: f.name, sizeKB: f.sizeKB, sizeBytes: f.sizeBytes || f.sizeKB * 1024, type: f.type })
+                          }
+                        }
                         await portalApi.createDiary({
-                          campusId: classes[0]?.campusId || campusId,
+                          campusId: targetCampus,
                           audience: 'ALL_PARENTS',
                           subject: diaryForm.subject,
                           title: diaryForm.title.trim(),
-                          body: diaryForm.dueDate ? `Due: ${diaryForm.dueDate}\n\n${diaryForm.body}` : diaryForm.body,
-                          attachmentsJson: JSON.stringify(diaryFiles.map((f) => ({ name: f.name, size: f.size, type: f.type }))),
+                          bodyMarkdown: diaryForm.body,
+                          attachmentsJson: JSON.stringify(uploadedMeta),
                           consentRequired: diaryForm.consentRequired,
+                          dueDate: diaryForm.dueDate || null,
                         })
-                        setDiaryForm({ ...diaryForm, title: '', body: '' }); setDiaryFiles([])
+                        setDiaryForm({ ...diaryForm, title: '', body: '', dueDate: '' }); setDiaryFiles([])
                         notify('Diary published live!')
-                        setDiary((await portalApi.listDiary()) || [])
+                        setDiary((await portalApi.listDiary(diaryLimit, 0)) || [])
                       } catch (e) { fail(e) }
                     }}
                     className="rounded-lg bg-indigo-700 text-white px-4 py-1.5 font-bold inline-flex items-center gap-1.5"
@@ -455,9 +489,50 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
               </div>
             )}
             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-              <h3 className="font-bold">Recent Diary Entries ({diary.length})</h3>
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold">Recent Diary Entries ({diary.length})</h3>
+                <span className="text-[10px] text-slate-400">Showing up to {diaryLimit} latest</span>
+              </div>
               {diary.length === 0 ? <p className="text-slate-400">No diary entries posted yet.</p> : (
-                <div className="divide-y">{diary.map((d) => <div key={d.id} className="py-2 space-y-1"><strong>{d.title}</strong> <span className="text-slate-400">· {d.subject}</span><FormattedText text={d.body || ''} /></div>)}</div>
+                <div className="divide-y">{diary.map((d) => {
+                  const expanded = !!expandedDiaryIds[d.id]
+                  const rawBody = d.bodyMarkdown || d.body || ''
+                  const isLong = rawBody.length > 220
+                  return (
+                    <div key={d.id} className="py-2 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <strong className="truncate max-w-[320px]" title={d.title}>{d.title}</strong>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {d.dueDate && <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">Due: {d.dueDate}</span>}
+                          <span className="text-[10px] text-slate-400">{d.subject}</span>
+                        </div>
+                      </div>
+                      <div className={expanded ? '' : 'line-clamp-3'}>
+                        <FormattedText text={rawBody} />
+                      </div>
+                      {isLong && (
+                        <button type="button" onClick={() => setExpandedDiaryIds((p) => ({ ...p, [d.id]: !expanded }))} className="text-[10px] font-bold text-indigo-700 hover:underline">
+                          {expanded ? 'Show less' : 'Read more'}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}</div>
+              )}
+              {diary.length >= diaryLimit && diaryLimit < 100 && (
+                <div className="pt-2 flex justify-center gap-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const next = Math.min(100, diaryLimit + 15)
+                      setDiaryLimit(next)
+                      try { setDiary((await portalApi.listDiary(next, 0)) || []) } catch (e) { fail(e) }
+                    }}
+                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                  >
+                    Load More / View All
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -466,9 +541,25 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
             <h2 className="text-sm font-bold">Student Leave Requests ({leaves.length})</h2>
             {leaves.length === 0 ? <p className="text-slate-400">No leave requests right now.</p> : (
-              <div className="divide-y">{leaves.map((lv) => (
+              <div className="divide-y">{leaves.map((lv) => {
+                const st = String(lv.status || 'PENDING').toUpperCase()
+                const badgeCls = st === 'APPROVED'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : st === 'DECLINED' || st === 'REJECTED'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : st === 'WITHDRAWN' || st === 'CANCELLED'
+                      ? 'bg-slate-100 text-slate-600 border-slate-300'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                return (
                 <div key={lv.id} className="py-2 flex items-center justify-between gap-2">
-                  <div><strong>{lv.studentName}</strong> <span className="text-slate-500">({lv.fromDate} → {lv.toDate})</span><p className="text-[11px] text-slate-600">{lv.reason} · <strong>{lv.status}</strong></p></div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <strong className="truncate max-w-[160px]" title={lv.studentName}>{lv.studentName}</strong>
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeCls}`}>{st}</span>
+                    </div>
+                    <p className="text-[10.5px] text-slate-500">{lv.fromDate} → {lv.toDate}</p>
+                    <p className="text-[11px] text-slate-600 truncate max-w-[240px]" title={lv.reason}>{lv.reason}</p>
+                  </div>
                   {can('LEAVE_DECIDE') && lv.status === 'PENDING' && (
                     <div className="flex gap-1 shrink-0">
                       <button onClick={async () => { try { await portalApi.decideLeave(lv.id, true); notify('Leave approved & synced as L!'); setLeaves(await portalApi.listLeaves()) } catch (e) { fail(e) } }} className="rounded bg-indigo-700 text-white px-2.5 py-1 font-bold">Approve</button>
@@ -476,7 +567,8 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                     </div>
                   )}
                 </div>
-              ))}</div>
+                )
+              })}</div>
             )}
           </div>
           <DirectMessagesPanel isParent={false} notify={notify} fail={fail} />

@@ -1,24 +1,54 @@
-import React, { useRef } from 'react'
-import { Paperclip, FileText, Image as ImageIcon, FileSpreadsheet, X, Upload } from 'lucide-react'
+import React, { useRef, useState } from 'react'
+import { Paperclip, FileText, Image as ImageIcon, FileSpreadsheet, X, Upload, AlertTriangle } from 'lucide-react'
 import { safeId } from '../data/mockData'
 
 export const MAX_ATTACH_FILES = 5
 export const MAX_ATTACH_BYTES = 10 * 1024 * 1024
 export const ALLOWED_ATTACH_EXT = /\.(pdf|doc|docx|png|jpe?g|webp|csv|xlsx)$/i
 
-export function validateAndMapFiles(fileList, existingCount = 0) {
+export function validateFilesDetailed(fileList, existingCount = 0) {
   const picked = Array.from(fileList || [])
   const remaining = Math.max(0, MAX_ATTACH_FILES - existingCount)
-  return picked
-    .filter((file) => ALLOWED_ATTACH_EXT.test(file.name) && file.size > 0 && file.size <= MAX_ATTACH_BYTES)
-    .slice(0, remaining)
-    .map((file) => ({
+  const accepted = []
+  const errors = []
+
+  if (picked.length > remaining && remaining === 0) {
+    errors.push(`Maximum ${MAX_ATTACH_FILES} attachments allowed per item. Remove a file to add another.`)
+    return { accepted, errors }
+  }
+
+  for (const file of picked) {
+    if (!ALLOWED_ATTACH_EXT.test(file.name)) {
+      errors.push(`${file.name}: unsupported file format (allowed: PDF, DOC, DOCX, PNG, JPG, WEBP, CSV, XLSX).`)
+      continue
+    }
+    if (file.size <= 0) {
+      errors.push(`${file.name}: file is empty.`)
+      continue
+    }
+    if (file.size > MAX_ATTACH_BYTES) {
+      errors.push(`${file.name}: ${(file.size / (1024 * 1024)).toFixed(1)} MB exceeds the 10 MB limit.`)
+      continue
+    }
+    if (accepted.length >= remaining) {
+      errors.push(`${file.name}: skipped — maximum ${MAX_ATTACH_FILES} attachments per item.`)
+      continue
+    }
+    accepted.push({
       id: safeId('att'),
       name: file.name,
-      sizeKB: Math.round(file.size / 1024),
+      sizeKB: Math.max(1, Math.round(file.size / 1024)),
+      sizeBytes: file.size,
       type: file.type || '',
       compressed: false,
-    }))
+      _rawFile: file,
+    })
+  }
+  return { accepted, errors }
+}
+
+export function validateAndMapFiles(fileList, existingCount = 0) {
+  return validateFilesDetailed(fileList, existingCount).accepted
 }
 
 function fileIcon(name = '', type = '') {
@@ -42,7 +72,8 @@ export function AttachmentChips({ files = [], onRemove, compact = false }) {
         const Icon = fileIcon(f.name, f.type)
         return (
           <span
-            key={f.id}
+            key={f.id || f.name}
+            title={f.name}
             className={`inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 text-slate-700 ${
               compact ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]'
             } font-medium max-w-full`}
@@ -77,15 +108,21 @@ export default function AttachmentPicker({
   accept = '.pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.csv,.xlsx',
 }) {
   const inputRef = useRef(null)
+  const [rejectErrors, setRejectErrors] = useState([])
 
   const handleFiles = (e) => {
-    const next = validateAndMapFiles(e.target.files, files.length)
-    if (next.length) onChange([...files, ...next])
+    const { accepted, errors } = validateFilesDetailed(e.target.files, files.length)
+    setRejectErrors(errors)
+    if (accepted.length) onChange([...files, ...accepted])
     e.target.value = ''
   }
 
   const addSample = () => {
-    if (files.length >= MAX_ATTACH_FILES) return
+    if (files.length >= MAX_ATTACH_FILES) {
+      setRejectErrors([`Maximum ${MAX_ATTACH_FILES} attachments allowed per item.`])
+      return
+    }
+    setRejectErrors([])
     const name = sampleLabel || 'worksheet-sample.pdf'
     onChange([
       ...files,
@@ -93,6 +130,7 @@ export default function AttachmentPicker({
         id: safeId('att'),
         name,
         sizeKB: 124,
+        sizeBytes: 124 * 1024,
         type: name.endsWith('.jpg') || name.endsWith('.png') ? 'image/jpeg' : 'application/pdf',
         compressed: false,
       },
@@ -123,12 +161,22 @@ export default function AttachmentPicker({
             <Upload className="h-3 w-3" /> + Sample ({sampleLabel})
           </button>
         )}
-        {!compact && <span className="text-[10px] text-slate-400">{hint} · max 10 MB/file (5 files) · auto-compressed on cloud upload</span>}
+        {!compact && <span className="text-[10px] text-slate-400">{hint} · max 10 MB/file ({MAX_ATTACH_FILES} files) · {files.length}/{MAX_ATTACH_FILES} selected</span>}
       </div>
+      {rejectErrors.length > 0 && (
+        <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800 space-y-0.5">
+          {rejectErrors.map((msg, i) => (
+            <p key={i} className="flex items-start gap-1.5"><AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-rose-600" /><span>{msg}</span></p>
+          ))}
+        </div>
+      )}
       <AttachmentChips
         files={files}
         compact={compact}
-        onRemove={(id) => onChange(files.filter((f) => f.id !== id))}
+        onRemove={(id) => {
+          setRejectErrors([])
+          onChange(files.filter((f) => f.id !== id))
+        }}
       />
     </div>
   )

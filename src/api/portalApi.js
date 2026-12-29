@@ -5,9 +5,11 @@ import { apiRequest } from './client'
  * Rich Diary/Circulars, Leaves, Parent Super-App Summary, DPDP Consents, Scoped Outbox & Search.
  */
 export const portalApi = {
-  listDiary: () => apiRequest('/api/v1/diary'),
+  listDiary: (limit = 15, offset = 0) => apiRequest(`/api/v1/diary?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}`),
   createDiary: (payload) => apiRequest('/api/v1/diary', { method: 'POST', body: payload }),
   ackDiary: (id, studentId) => apiRequest(`/api/v1/diary/${id}/ack`, { method: 'POST', body: { studentId } }),
+  presignUpload: (payload) => apiRequest('/api/v1/attachments/presign-upload', { method: 'POST', body: payload }),
+  completeUpload: (id) => apiRequest(`/api/v1/attachments/${id}/complete`, { method: 'POST' }),
 
   listLeaves: () => apiRequest('/api/v1/leaves'),
   submitLeave: (payload) => apiRequest('/api/v1/leaves', { method: 'POST', body: payload }),
