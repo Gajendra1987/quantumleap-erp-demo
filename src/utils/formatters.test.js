@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fmtINR, maskPhone, getCurrentIndianFY, formatDateTimeWithTz, formatTimeRangeWithTz, localDateTimeIsoWithOffset } from './formatters.js'
+import { fmtINR, maskPhone, getCurrentIndianFY, formatDateTimeWithTz, formatTimeRangeWithTz, localDateTimeIsoWithOffset, getTodayIstIso } from './formatters.js'
 import { xmlEscape, csvCell } from '../data/mockData.js'
 
 describe('formatters (QLV2-131)', () => {
@@ -66,5 +66,10 @@ describe('timezone formatting (QLV2-169)', () => {
   it('preserves explicit IST offset for follow-up datetimes instead of UTC Z', () => {
     expect(localDateTimeIsoWithOffset('2026-12-30')).toBe('2026-12-30T10:00:00+05:30')
     expect(localDateTimeIsoWithOffset('')).toBeNull()
+  })
+
+  it('computes today ISO date in Asia/Kolkata across UTC midnight boundary (QLV2-185)', () => {
+    expect(getTodayIstIso(new Date('2026-12-29T20:00:00Z'))).toBe('2026-12-30')
+    expect(getTodayIstIso(new Date('2026-12-29T18:29:00Z'))).toBe('2026-12-29')
   })
 })

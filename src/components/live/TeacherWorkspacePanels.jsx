@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { portalApi } from '../../api/portalApi'
 import { FormattedText } from '../RichTextEditor'
-import { formatSectionLabel, formatDateTimeWithTz, formatTimeRangeWithTz, DEFAULT_TZ_LABEL } from '../../utils/formatters'
+import { formatSectionLabel, formatDateTimeWithTz, formatTimeRangeWithTz, DEFAULT_TZ_LABEL, getTodayIstIso } from '../../utils/formatters'
 
 function statusBadgeClasses(status) {
   const s = String(status || 'PUBLISHED').toUpperCase()
@@ -42,7 +42,7 @@ function safeOpenDownload(url) {
 
 /* ───────────────────── 1. TEACHER "MY DAY" (QLV2-162) ───────────────────── */
 export function TeacherMyDayPanel({ onNavigate, fail }) {
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(() => getTodayIstIso())
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -205,7 +205,7 @@ export function TeacherMyDayPanel({ onNavigate, fail }) {
                     </div>
                     <button
                       type="button"
-                      onClick={() => onNavigate?.('attendance')}
+                      onClick={() => onNavigate?.({ tab: 'attendance', sectionId: sec.sectionId })}
                       className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${sec.attendanceMarked ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}
                     >
                       {sec.attendanceMarked ? 'Marked' : 'Take Roll →'}
@@ -245,7 +245,7 @@ export function TeacherMyDayPanel({ onNavigate, fail }) {
 
 /* ───────────── 2. MY TEACHING SCHEDULE / MY CLASSES (QLV2-165) ───────────── */
 export function TeacherMySchedulePanel({ onNavigate, fail }) {
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [date, setDate] = useState(() => getTodayIstIso())
   const [sched, setSched] = useState(null)
   const [loading, setLoading] = useState(true)
 
@@ -335,7 +335,7 @@ export function TeacherMySchedulePanel({ onNavigate, fail }) {
                   </span>
                   <button
                     type="button"
-                    onClick={() => onNavigate?.('attendance')}
+                    onClick={() => onNavigate?.({ tab: 'attendance', sectionId: item.sectionId })}
                     className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[10.5px] font-bold text-indigo-800 hover:bg-indigo-100"
                   >
                     Roll Call
@@ -419,7 +419,7 @@ export function DiaryDetailDrawer({ diaryId, onClose, onMutated, notify, fail })
   const acks = detail?.acks || []
   const audienceTotal = Number(detail?.audienceTotal ?? 0)
   const ackPct = audienceTotal > 0 ? Math.min(100, Math.round(((entry?.ackCount || 0) * 100) / audienceTotal)) : 0
-  const todayIso = new Date().toISOString().slice(0, 10)
+  const todayIso = getTodayIstIso()
 
   const handleDownload = async (att) => {
     if (!att.attachmentId) {

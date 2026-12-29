@@ -14,7 +14,7 @@ import RichTextEditor, { FormattedText } from '../RichTextEditor'
 import AttachmentPicker, { AttachmentChips, DEFAULT_ACCEPT_EXT } from '../AttachmentPicker'
 import DirectMessagesPanel from './DirectMessagesPanel'
 import { TeacherMyDayPanel, TeacherMySchedulePanel, DiaryDetailDrawer } from './TeacherWorkspacePanels'
-import { maskPhone, sortSectionsNaturally, formatSectionLabel, DEFAULT_TZ_LABEL } from '../../utils/formatters'
+import { maskPhone, sortSectionsNaturally, formatSectionLabel, DEFAULT_TZ_LABEL, getTodayIstIso } from '../../utils/formatters'
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
 const PERIODS = [1, 2, 3, 4, 5]
@@ -87,14 +87,20 @@ export function KpiHorizonCards({ data }) {
   )
 }
 
-export default function LiveAcademicsViews({ activeTab = 'attendance', user, campusId, can, notify, fail, onNavigate }) {
+export default function LiveAcademicsViews({ activeTab = 'attendance', user, campusId, can, notify, fail, onNavigate, initialSectionId }) {
   const [classes, setClasses] = useState([])
   const [sectionId, setSectionId] = useState('')
-  const [attDate, setAttDate] = useState(new Date().toISOString().slice(0, 10))
+  const [attDate, setAttDate] = useState(() => getTodayIstIso())
+  const [attBusy, setAttBusy] = useState(false)
+  const [diaryBusy, setDiaryBusy] = useState(false)
   const [roster, setRoster] = useState([])
   const [attFilter, setAttFilter] = useState('All')
   const [offlineMode, setOfflineMode] = useState(false)
   const [queuedCount, setQueuedCount] = useState(0)
+
+  useEffect(() => {
+    if (initialSectionId) setSectionId(initialSectionId)
+  }, [initialSectionId])
 
   useEffect(() => {
     listQueuedRollCalls().then((items) => setQueuedCount(items.length)).catch(() => {})
@@ -120,7 +126,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const [marksPasteText, setMarksPasteText] = useState('')
   const [teachers, setTeachers] = useState([])
   const [subQuery, setSubQuery] = useState(() => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = getTodayIstIso()
     const d = dayCodeForDate(today)
     return { date: today, day: d === 'SUN' ? 'MON' : d, periodNo: 1, absentTeacherId: user?.id || '' }
   })
@@ -230,20 +236,20 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const [title, Icon] = headerMap[activeTab] || headerMap.attendance
 
   const handleSubmitAtt = async () => {
+    if (attBusy) return
     const items = roster.map((s) => ({ studentId: s.id, status: s.status || 'P' }))
-    if (offlineMode) {
-      try {
+    setAttBusy(true)
+    try {
+      if (offlineMode) {
         await saveQueuedRollCall(`${user?.tenantId || 'live'}:${sectionId}:${attDate}`, attDate, { sectionId, items })
         const all = await listQueuedRollCalls()
         setQueuedCount(all.length)
         notify(`Saved offline (${all.length} batch waiting). Reconnect to sync.`)
-      } catch (e) { fail(e) }
-      return
-    }
-    try {
+        return
+      }
       const res = await attendanceApi.submitRollCall(sectionId, attDate, items)
       notify(`Saved for ${attDate}: ${res.present} Present, ${res.absent} Absent, ${res.onLeave} Leave`)
-    } catch (e) { fail(e) }
+    } catch (e) { fail(e) } finally { setAttBusy(false) }
   }
 
   return (
@@ -362,8 +368,8 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
             <div className="border-t border-slate-200 bg-slate-50 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-slate-600"><strong className="text-rose-700">{absentCount} Absent</strong> · <strong className="text-amber-700">{leaveCount} On Leave</strong> · Parent alerts queued on save</p>
               {can('ATTENDANCE_WRITE') && (
-                <button onClick={handleSubmitAtt} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-800 shadow-xs">
-                  <Send className="h-3.5 w-3.5" /> {offlineMode ? 'Save Offline' : 'Submit & Alert Parents'}
+                <button disabled={attBusy} onClick={handleSubmitAtt} className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-indigo-800 shadow-xs disabled:opacity-50">
+                  <Send className="h-3.5 w-3.5" /> {attBusy ? 'Saving…' : (offlineMode ? 'Save Offline' : 'Submit & Alert Parents')}
                 </button>
               )}
             </div>
@@ -439,7 +445,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                     {['Mathematics', 'Science', 'English', 'Social Studies', 'Hindi', 'Notice'].map((s) => <option key={s}>{s}</option>)}
                   </select>
                   <input maxLength={160} value={diaryForm.title} onChange={(e) => setDiaryForm({ ...diaryForm, title: e.target.value })} placeholder="Title (e.g. Ch.5 Worksheet)" className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 min-w-[180px]" />
-                  <input type="date" min={new Date().toISOString().slice(0, 10)} aria-label="Due date" value={diaryForm.dueDate} onChange={(e) => setDiaryForm({ ...diaryForm, dueDate: e.target.value })} title="Homework due date (today or future)" className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
+                  <input type="date" min={getTodayIstIso()} aria-label="Due date" value={diaryForm.dueDate} onChange={(e) => setDiaryForm({ ...diaryForm, dueDate: e.target.value })} title="Homework due date (today or future)" className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5" />
                 </div>
                 <div className="flex justify-end text-[10px] text-slate-400">
                   <span>Title: {diaryForm.title.length}/160 · Body: {diaryForm.body.length}/5000</span>
@@ -449,14 +455,23 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
                   <label className="inline-flex items-center gap-1.5 text-slate-600"><input type="checkbox" checked={diaryForm.consentRequired} onChange={(e) => setDiaryForm({ ...diaryForm, consentRequired: e.target.checked })} /> Require parent acknowledgement</label>
                   <button
+                    disabled={diaryBusy}
                     onClick={async () => {
+                      if (diaryBusy) return
                       if (!diaryForm.title.trim()) return fail(new Error('Diary title is required.'))
-                      const todayIso = new Date().toISOString().slice(0, 10)
+                      const todayIso = getTodayIstIso()
                       if (diaryForm.dueDate && diaryForm.dueDate < todayIso) {
                         return fail(new Error(`Homework due date cannot be in the past (earliest allowed: ${todayIso}).`))
                       }
+                      const selectedCls = diaryForm.grade !== 'All'
+                        ? classes.find((c) => c.label === diaryForm.grade)
+                        : null
+                      if (diaryForm.grade !== 'All' && !selectedCls) {
+                        return fail(new Error('Selected class section could not be resolved.'))
+                      }
+                      setDiaryBusy(true)
                       try {
-                        const targetCampus = classes[0]?.campusId || campusId
+                        const targetCampus = selectedCls?.campusId || classes[0]?.campusId || campusId
                         const ownerRef = `diary-${Date.now()}`
                         const uploadedMeta = []
                         for (const f of diaryFiles) {
@@ -482,7 +497,8 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                         }
                         await portalApi.createDiary({
                           campusId: targetCampus,
-                          audience: 'ALL_PARENTS',
+                          audience: selectedCls ? 'GRADE_SECTION' : 'ALL_PARENTS',
+                          classSectionId: selectedCls ? selectedCls.id : null,
                           subject: diaryForm.subject,
                           title: diaryForm.title.trim(),
                           bodyMarkdown: diaryForm.body,
@@ -491,13 +507,13 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                           dueDate: diaryForm.dueDate || null,
                         })
                         setDiaryForm({ ...diaryForm, title: '', body: '', dueDate: '' }); setDiaryFiles([])
-                        notify('Diary published live!')
+                        notify(selectedCls ? `Diary published to ${formatSectionLabel(selectedCls.label)}!` : 'Diary published live!')
                         setDiary((await portalApi.listDiary(diaryLimit, 0)) || [])
-                      } catch (e) { fail(e) }
+                      } catch (e) { fail(e) } finally { setDiaryBusy(false) }
                     }}
-                    className="rounded-lg bg-indigo-700 text-white px-4 py-1.5 font-bold inline-flex items-center gap-1.5"
+                    className="rounded-lg bg-indigo-700 text-white px-4 py-1.5 font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
                   >
-                    <Send className="h-3.5 w-3.5" /> Publish Diary
+                    <Send className="h-3.5 w-3.5" /> {diaryBusy ? 'Publishing…' : 'Publish Diary'}
                   </button>
                 </div>
               </div>

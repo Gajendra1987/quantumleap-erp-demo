@@ -77,7 +77,16 @@ function LiveBroadcastCirculars({ campusId, can, notify, fail }) {
             disabled={!form.title.trim() || !form.bodyMarkdown.trim()}
             onClick={async () => {
               try {
-                await portalApi.createDiary({ ...form, campusId, targetSectionId: form.audience === 'GRADE_SECTION' ? form.targetSectionId : null, attachmentsJson: '[]' })
+                await portalApi.createDiary({
+                  campusId,
+                  audience: form.audience,
+                  classSectionId: form.audience === 'GRADE_SECTION' ? form.targetSectionId : null,
+                  subject: form.subject,
+                  title: form.title,
+                  bodyMarkdown: form.bodyMarkdown,
+                  consentRequired: form.consentRequired,
+                  attachmentsJson: '[]',
+                })
                 notify(`Broadcast circular published to ${form.audience === 'GRADE_SECTION' ? (sections.find((x) => x.id === form.targetSectionId)?.label || 'section') : form.audience}!`)
                 setForm({ ...form, title: '', bodyMarkdown: '' })
                 load()
@@ -236,6 +245,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
   const [activeTab, setActiveTab] = useState(
     personaId === 'rbac_admin' ? 'rbac' : (defaultModule?.defaultTab || defaultModule?.children?.[0]?.id || 'overview')
   )
+  const [navSectionId, setNavSectionId] = useState('')
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [density, setDensity] = useState('comfortable')
@@ -637,7 +647,24 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
 
           {/* ACADEMICS (My Day, Schedule + all 7 Demo tabs!) */}
           {activeModule === 'teacher' && (
-            <LiveAcademicsViews key={refreshKey} activeTab={activeTab} user={user} campusId={defaultCampusId} can={can} notify={notify} fail={fail} onNavigate={setActiveTab} />
+            <LiveAcademicsViews
+              key={refreshKey}
+              activeTab={activeTab}
+              user={user}
+              campusId={defaultCampusId}
+              can={can}
+              notify={notify}
+              fail={fail}
+              initialSectionId={navSectionId}
+              onNavigate={(dest) => {
+                if (dest && typeof dest === 'object') {
+                  if (dest.sectionId) setNavSectionId(dest.sectionId)
+                  setActiveTab(dest.tab)
+                } else {
+                  setActiveTab(dest)
+                }
+              }}
+            />
           )}
 
           {/* PARENT APP (All 3 Demo tabs!) */}

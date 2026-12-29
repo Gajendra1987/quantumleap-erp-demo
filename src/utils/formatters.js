@@ -102,3 +102,19 @@ export function localDateTimeIsoWithOffset(dateStr, hhmm = '10:00', offset = '+0
   if (!dateStr) return null
   return `${dateStr}T${hhmm}:00${offset}`
 }
+
+/**
+ * Returns YYYY-MM-DD in Asia/Kolkata (IST) regardless of browser/UTC clock (QLV2-185).
+ */
+export function getTodayIstIso(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: DEFAULT_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date)
+  const y = parts.find((p) => p.type === 'year')?.value
+  const m = parts.find((p) => p.type === 'month')?.value
+  const d = parts.find((p) => p.type === 'day')?.value
+  return `${y}-${m}-${d}`
+}
