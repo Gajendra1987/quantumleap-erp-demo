@@ -91,6 +91,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const [classKpis, setClassKpis] = useState([])
   const [blueprint, setBlueprint] = useState(null)
   const [bpMarks, setBpMarks] = useState(80)
+  const [student360, setStudent360] = useState(null)
 
   const loadBase = useCallback(async () => {
     try {
@@ -256,7 +257,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                         {(s.fullName || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
                       </span>
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 truncate">{s.fullName}</p>
+                        <button type="button" onClick={() => setStudent360({ ...s, sectionLabel: classes.find((c) => c.id === sectionId)?.label })} className="text-sm font-semibold text-slate-900 hover:text-indigo-700 hover:underline truncate block text-left">{s.fullName}</button>
                         <p className="text-[11px] text-slate-500 truncate">{s.admissionNo}{s.guardianPhone ? ` · ${maskPhone(s.guardianPhone)}` : ''}</p>
                       </div>
                     </div>
@@ -615,17 +616,65 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
           </div>
           {classKpis.length === 0 ? <div className="rounded-xl border bg-white p-6 text-center text-slate-400">No class KPI records yet.</div> : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {classKpis.map((k, i) => (
-                <div key={k.studentId || i} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-                  <p className="font-bold text-slate-900">{k.studentName}</p>
-                  <div className="grid grid-cols-2 gap-2 text-center">
-                    <div className="rounded-lg bg-slate-50 border p-2"><p className="text-[10px] text-slate-500">Attendance</p><p className="text-base font-bold text-emerald-700 tabular-nums">{k.attendancePct ?? k.shortTermAttPct ?? '—'}%</p></div>
-                    <div className="rounded-lg bg-slate-50 border p-2"><p className="text-[10px] text-slate-500">Marks Avg</p><p className="text-base font-bold text-indigo-700 tabular-nums">{k.avgScorePct ?? k.mediumTermScorePct ?? '—'}%</p></div>
+              {classKpis.map((k, i) => {
+                const att = k.attendancePct ?? k.shortTermAttPct
+                const avg = k.avgScorePct ?? k.mediumTermScorePct
+                return (
+                  <div key={k.studentId || i} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <button type="button" onClick={() => setStudent360({ id: k.studentId, fullName: k.studentName, admissionNo: k.admissionNo || 'Active', attendancePct: att, avgScorePct: avg, sectionLabel: classes.find((c) => c.id === sectionId)?.label })} className="font-bold text-slate-900 hover:text-indigo-700 hover:underline text-left">{k.studentName}</button>
+                      <span className="text-[10px] font-semibold text-indigo-700">360° →</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-center">
+                      <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2">
+                        <p className="text-[10px] text-emerald-700 font-semibold">Attendance</p>
+                        <p className="text-base font-bold text-emerald-800 tabular-nums">{att != null ? `${att}%` : '—'}</p>
+                        <div className="mt-1 h-1.5 rounded-full bg-emerald-100 overflow-hidden"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${Math.min(100, Math.max(0, Number(att || 0)))}%` }} /></div>
+                      </div>
+                      <div className="rounded-lg bg-indigo-50 border border-indigo-200 p-2">
+                        <p className="text-[10px] text-indigo-700 font-semibold">Marks Avg</p>
+                        <p className="text-base font-bold text-indigo-800 tabular-nums">{avg != null ? `${avg}%` : '—'}</p>
+                        <div className="mt-1 h-1.5 rounded-full bg-indigo-100 overflow-hidden"><div className="h-full rounded-full bg-indigo-600" style={{ width: `${Math.min(100, Math.max(0, Number(avg || 0)))}%` }} /></div>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
+        </div>
+      )}
+
+      {student360 && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end" onClick={() => setStudent360(null)} onKeyDown={(e) => { if (e.key === 'Escape') setStudent360(null) }}>
+          <div className="w-full max-w-sm bg-white h-full shadow-2xl p-5 space-y-4 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between border-b pb-3">
+              <div className="flex items-center gap-3">
+                <span className="h-10 w-10 rounded-full bg-indigo-100 text-indigo-800 flex items-center justify-center font-bold">
+                  {(student360.fullName || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">{student360.fullName}</h3>
+                  <p className="text-[11px] text-slate-500">{student360.admissionNo}{student360.sectionLabel ? ` · ${student360.sectionLabel}` : ''}</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setStudent360(null)} className="rounded border px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50">Close</button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 text-center text-xs">
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                <p className="text-[10px] font-semibold text-emerald-700">Attendance</p>
+                <p className="text-lg font-extrabold text-emerald-900 tabular-nums">{student360.attendancePct != null ? `${student360.attendancePct}%` : (student360.status || 'Active')}</p>
+              </div>
+              <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3">
+                <p className="text-[10px] font-semibold text-indigo-700">Marks Avg</p>
+                <p className="text-lg font-extrabold text-indigo-900 tabular-nums">{student360.avgScorePct != null ? `${student360.avgScorePct}%` : '—'}</p>
+              </div>
+            </div>
+            <div className="rounded-lg border bg-slate-50 p-3 text-xs space-y-1">
+              <p><strong>Guardian Phone:</strong> {student360.guardianPhone ? maskPhone(student360.guardianPhone) : 'Protected'}</p>
+              <p><strong>Fee Details:</strong> <span className="text-slate-500">Hidden per Need-to-Know SoD</span></p>
+            </div>
+          </div>
         </div>
       )}
     </div>

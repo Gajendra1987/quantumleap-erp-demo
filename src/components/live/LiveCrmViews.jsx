@@ -10,6 +10,9 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
   const [funnel, setFunnel] = useState(null)
   const [classes, setClasses] = useState([])
   const [search, setSearch] = useState('')
+  const [stageFilter, setStageFilter] = useState('ALL')
+  const [wedgeMode, setWedgeMode] = useState(false)
+  const [activeLead, setActiveLead] = useState(null)
   const [form, setForm] = useState({ childName: '', grade: 'Grade 1', parentName: '', parentPhone: '', source: 'WEBSITE' })
   const [sectionId, setSectionId] = useState('')
 
@@ -30,7 +33,9 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
   useEffect(() => { load() }, [activeTab])
 
   const filtered = leads.filter((l) =>
-    `${l.childName} ${l.parentName || ''} ${l.leadCode} ${l.grade}`.toLowerCase().includes(search.toLowerCase()))
+    `${l.childName} ${l.parentName || ''} ${l.leadCode} ${l.grade}`.toLowerCase().includes(search.toLowerCase()) &&
+    (stageFilter === 'ALL' || l.stage === stageFilter) &&
+    (!wedgeMode || l.slaOverdue || l.siblingMatchFlag))
   const activeLeads = filtered.filter((l) => l.stage !== 'LOST')
   const lostLeads = filtered.filter((l) => l.stage === 'LOST')
   const activePipelineCount = funnel?.stageCounts
@@ -71,6 +76,16 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
 
       <div className="flex flex-wrap items-center gap-2">
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search child, parent, lead code..." className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 w-64" />
+        <button type="button" onClick={() => setWedgeMode((v) => !v)} className={`rounded-lg border px-3 py-1.5 font-bold transition ${wedgeMode ? 'bg-amber-100 border-amber-400 text-amber-900' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'}`}>
+          {wedgeMode ? 'Wedge Focus: ON (SLA + Siblings)' : 'Wedge Focus'}
+        </button>
+        {activeTab !== 'lost' && (
+          <div className="flex flex-wrap gap-1">
+            {['ALL', ...STAGES].map((st) => (
+              <button key={st} type="button" onClick={() => setStageFilter(st)} className={`rounded-full px-2.5 py-1 text-[10px] font-bold border ${stageFilter === st ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-200'}`}>{st}</button>
+            ))}
+          </div>
+        )}
         {can('CRM_WRITE') && classes.length > 0 && (
           <label className="inline-flex items-center gap-1.5 text-slate-600">
             <span>Enrol into:</span>
@@ -110,7 +125,7 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
                 {col.map((l) => (
                   <div key={l.id} className="rounded-lg border border-slate-200 bg-white p-3 space-y-2 shadow-2xs">
                     <div>
-                      <p className="font-bold text-slate-900">{l.childName}</p>
+                      <button type="button" onClick={() => setActiveLead(l)} className="font-bold text-slate-900 hover:text-indigo-700 hover:underline text-left">{l.childName}</button>
                       <p className="text-[10px] text-slate-500">{l.leadCode} · {l.grade} · {l.source}</p>
                       {l.siblingMatchFlag && <span className="inline-block mt-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">Sibling match</span>}
                     </div>
@@ -166,6 +181,29 @@ export default function LiveCrmViews({ activeTab = 'kanban', campusId, can, noti
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+      {activeLead && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end" onClick={() => setActiveLead(null)} onKeyDown={(e) => { if (e.key === 'Escape') setActiveLead(null) }}>
+          <div className="w-full max-w-sm bg-white h-full shadow-2xl p-5 space-y-3 overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between border-b pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">{activeLead.childName}</h3>
+                <p className="text-[11px] text-slate-500">{activeLead.leadCode} · {activeLead.grade} · {activeLead.source}</p>
+              </div>
+              <button type="button" onClick={() => setActiveLead(null)} className="rounded border px-2 py-0.5 text-[11px] font-semibold">Close</button>
+            </div>
+            <div className="rounded-lg bg-slate-50 border p-3 space-y-1">
+              <p><strong>Parent:</strong> {activeLead.parentName || '—'}</p>
+              <p><strong>Phone:</strong> <span className="font-mono">{maskPhone(activeLead.parentPhone)}</span></p>
+              <p><strong>Stage:</strong> {activeLead.stage}</p>
+              <p><strong>SLA:</strong> {activeLead.slaOverdue ? 'Overdue' : 'Within SLA'}</p>
+              <p><strong>Sibling Match:</strong> {activeLead.siblingVerified ? 'Verified' : activeLead.siblingMatchFlag ? 'Pending review' : 'No'}</p>
+            </div>
+            {can('CRM_WRITE') && activeLead.stage === 'LOST' && (
+              <button type="button" onClick={() => { notify(`Use Create/Re-open workflow to restore ${activeLead.childName} from Lost archive.`); setActiveLead(null) }} className="w-full rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 py-1.5 font-bold">Request Restore</button>
+            )}
           </div>
         </div>
       )}

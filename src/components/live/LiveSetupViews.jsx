@@ -19,6 +19,7 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
   const [skuForm, setSkuForm] = useState({ skuCode: '', name: '', hsnCode: '4901', gstPct: 0, unitPriceRupees: 500, stockQty: 20, reorderThreshold: 10 })
   const [staffForm, setStaffForm] = useState({ employeeCode: '', fullName: '', designation: 'Teacher', department: 'Academics', taxRegime: 'NEW', basicRupees: 45000, hraRupees: 15000 })
   const [routeForm, setRouteForm] = useState({ routeCode: '', vehiclePlate: '', driverName: '', driverPhone: '+919822000000', fcExpiry: '2027-06-30', seatCap: 40 })
+  const [campusForm, setCampusForm] = useState({ code: '', name: '', board: 'CBSE', seatCap: 600, trustBankName: '', trustIfsc: '' })
 
   const loadTab = useCallback(async (tab) => {
     try {
@@ -61,13 +62,25 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
       </div>
 
       {activeTab === 'campuses' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {campuses.map((c) => (
-            <div key={c.id} className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5">
-              <div className="flex justify-between"><strong>{c.name}</strong><span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-800">{c.board}</span></div>
-              <p className="text-slate-500">Code: {c.code} · Seats: {c.enrolled}/{c.seatCap}</p>
+        <div className="space-y-3">
+          {can('SETUP_CAMPUSES_WRITE') && (
+            <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-wrap gap-2">
+              <input value={campusForm.code} onChange={(e) => setCampusForm({ ...campusForm, code: e.target.value.toUpperCase() })} placeholder="CODE" className="w-20 rounded-lg border px-2 py-1.5" />
+              <input value={campusForm.name} onChange={(e) => setCampusForm({ ...campusForm, name: e.target.value })} placeholder="Campus name" className="flex-1 min-w-[140px] rounded-lg border px-2.5 py-1.5" />
+              <select value={campusForm.board} onChange={(e) => setCampusForm({ ...campusForm, board: e.target.value })} className="rounded-lg border bg-white px-2 py-1.5"><option>CBSE</option><option>ICSE</option><option>IB</option></select>
+              <input type="number" min="1" value={campusForm.seatCap} onChange={(e) => setCampusForm({ ...campusForm, seatCap: Number(e.target.value) })} className="w-20 rounded-lg border px-2 py-1.5" placeholder="Seats" />
+              <button onClick={async () => { try { await setupApi.saveCampus(campusForm); notify('Campus saved!'); setCampusForm({ code: '', name: '', board: 'CBSE', seatCap: 600, trustBankName: '', trustIfsc: '' }); loadTab('campuses') } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Save Campus</button>
             </div>
-          ))}
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {campuses.map((c) => (
+              <div key={c.id} className="rounded-xl border border-slate-200 bg-white p-4 space-y-1.5">
+                <div className="flex justify-between"><strong>{c.name}</strong><span className="rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-800">{c.board}</span></div>
+                <p className="text-slate-500">Code: {c.code} · Seats: {c.enrolled}/{c.seatCap}</p>
+                {c.trustBankName && <p className="text-[11px] text-slate-600">Trust Bank: {c.trustBankName} ({c.trustIfsc || '—'})</p>}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -162,17 +175,27 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
       )}
 
       {activeTab === 'exams' && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 divide-y">
-          {terms.map((t) => (
-            <div key={t.id} className="py-2.5 flex items-center justify-between gap-2">
-              <span><strong>{t.name}</strong> ({t.board} · {t.weightagePct}%) · <span className={t.locked ? 'text-rose-700 font-bold' : 'text-emerald-700 font-semibold'}>{t.locked ? 'LOCKED' : 'OPEN'}</span></span>
-              {can('MARKS_LOCK') && (
-                <button onClick={async () => { try { t.locked ? await academicsApi.unlockTerm(t.id, 'Setup audit unlock') : await academicsApi.lockTerm(t.id); notify(`Updated lock for ${t.name}`); loadTab('exams') } catch (e) { fail(e) } }} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1 hover:bg-slate-50">
-                  {t.locked ? <><Unlock className="h-3 w-3" /> Unlock</> : <><Lock className="h-3 w-3" /> Lock</>}
-                </button>
-              )}
-            </div>
-          ))}
+        <div className="space-y-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 divide-y">
+            {terms.map((t) => (
+              <div key={t.id} className="py-2.5 flex items-center justify-between gap-2">
+                <span><strong>{t.name}</strong> ({t.board} · {t.weightagePct}%) · <span className={t.locked ? 'text-rose-700 font-bold' : 'text-emerald-700 font-semibold'}>{t.locked ? 'LOCKED' : 'OPEN'}</span></span>
+                {can('MARKS_LOCK') && (
+                  <button onClick={async () => { try { t.locked ? await academicsApi.unlockTerm(t.id, 'Setup audit unlock') : await academicsApi.lockTerm(t.id); notify(`Updated lock for ${t.name}`); loadTab('exams') } catch (e) { fail(e) } }} className="rounded border px-2.5 py-1 font-semibold inline-flex items-center gap-1 hover:bg-slate-50">
+                    {t.locked ? <><Unlock className="h-3 w-3" /> Unlock</> : <><Lock className="h-3 w-3" /> Lock</>}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {[['CBSE', 'A1 (91–100) · A2 (81–90) · B1 (71–80) · B2 (61–70) · C1–E'], ['ICSE', 'G1 (90–100) · G2 (80–89) · G3 (70–79) · G4–G7'], ['IB', 'L7 (88–100) · L6 (76–87) · L5 (64–75) · L4–L1']].map(([brd, bands]) => (
+              <div key={brd} className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1">
+                <p className="font-bold text-indigo-800">{brd} Grading Scale</p>
+                <p className="text-[11px] text-slate-600">{bands}</p>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

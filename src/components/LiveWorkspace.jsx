@@ -11,6 +11,7 @@ import ErrorBoundary from './ErrorBoundary'
 import { setupApi } from '../api/setupApi'
 import { academicsApi } from '../api/academicsApi'
 import { sprint9Api } from '../api/sprint9Api'
+import { portalApi } from '../api/portalApi'
 import { i18nPushApi } from '../api/i18nPushApi'
 import { LANGUAGES, t } from '../i18n/translations'
 import LiveFinanceViews from './live/LiveFinanceViews'
@@ -28,6 +29,67 @@ import { LiveTrustCommandTab, LiveDpdpTab } from './LivePhase3Tabs'
  * breadcrumbs, role landing modules, and SoD tab scoping as the marketed Sales Demo,
  * with every screen backed by real PostgreSQL 16 + RLS + JWT APIs.
  */
+function LiveBroadcastCirculars({ campusId, can, notify, fail }) {
+  const [items, setItems] = useState([])
+  const [form, setForm] = useState({ audience: 'ALL_PARENTS', subject: 'Circular', title: '', bodyMarkdown: '', consentRequired: false })
+
+  const load = useCallback(async () => {
+    try { setItems((await portalApi.listDiary()) || []) } catch (e) { fail(e) }
+  }, [fail])
+  useEffect(() => { load() }, [load])
+
+  return (
+    <div className="space-y-4 text-xs">
+      {can('DIARY_WRITE') && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+          <h2 className="text-sm font-bold">Broadcast Official School Circular</h2>
+          <div className="flex flex-wrap gap-2">
+            <select value={form.audience} onChange={(e) => setForm({ ...form, audience: e.target.value })} className="rounded border bg-white px-2.5 py-1.5 font-semibold">
+              <option value="ALL_PARENTS">All Parents</option>
+              <option value="WING_9_12">Senior Wing (9–12)</option>
+              <option value="FACULTY_INTERNAL">Faculty Internal</option>
+              <option value="BOARD_ONLY">Trust Board Only</option>
+            </select>
+            <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Circular headline…" className="flex-1 min-w-[180px] rounded border px-3 py-1.5" />
+            <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={form.consentRequired} onChange={(e) => setForm({ ...form, consentRequired: e.target.checked })} /> Ack required</label>
+          </div>
+          <textarea value={form.bodyMarkdown} onChange={(e) => setForm({ ...form, bodyMarkdown: e.target.value })} rows={3} placeholder="Official message body (DPDP-safe, no PII)…" className="w-full rounded border p-2" />
+          <button
+            disabled={!form.title.trim() || !form.bodyMarkdown.trim()}
+            onClick={async () => {
+              try {
+                await portalApi.createDiary({ ...form, campusId, attachmentsJson: '[]' })
+                notify(`Broadcast circular published to ${form.audience}!`)
+                setForm({ ...form, title: '', bodyMarkdown: '' })
+                load()
+              } catch (e) { fail(e) }
+            }}
+            className="rounded-lg bg-indigo-700 text-white px-4 py-1.5 font-bold disabled:opacity-50"
+          >
+            Publish Circular
+          </button>
+        </div>
+      )}
+      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+        <h3 className="font-bold">Published Circulars ({items.length})</h3>
+        {items.length === 0 ? <p className="text-slate-400">No circulars published yet.</p> : (
+          <div className="divide-y">
+            {items.map((d) => (
+              <div key={d.id} className="py-2 space-y-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <strong>{d.title}</strong>
+                  <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-800">{d.audience || 'ALL_PARENTS'}</span>
+                </div>
+                <p className="text-slate-600">{d.body || d.bodyMarkdown}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function LiveRoiEstimator() {
   const [students, setStudents] = useState(1200)
   const [campuses, setCampuses] = useState(2)
@@ -401,7 +463,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
                 <p className="text-xs text-slate-500">Morning campus loops, walkthrough observations, calendar &amp; action items (Live PG16)</p>
               </div>
               {activeTab === 'broadcast' ? (
-                <LiveAcademicsViews key={refreshKey} activeTab="diary" user={user} campusId={defaultCampusId} can={can} notify={notify} fail={fail} />
+                <LiveBroadcastCirculars key={refreshKey} campusId={defaultCampusId} can={can} notify={notify} fail={fail} />
               ) : (
                 <LiveKpiLoopsTab key={refreshKey} activeTab={activeTab} can={can} campusId={defaultCampusId} notify={notify} fail={fail} />
               )}

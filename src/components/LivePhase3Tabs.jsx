@@ -36,22 +36,38 @@ export function LiveTrustCommandTab({ can, campusId, notify, fail }) {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="rounded-xl border bg-white p-4 space-y-2">
-              <h2 className="text-sm font-bold flex items-center gap-1.5"><TrendingUp className="h-4 w-4 text-indigo-700" /> Branch P&amp;L</h2>
-              {cc.branches.map((b) => (
-                <div key={b.campusId} className="border-b py-1.5 flex justify-between">
-                  <div><strong>{b.name}</strong> ({b.board}) · {b.studentCount} students</div>
-                  <span>Surplus <strong>{fmtINR(b.netSurplusPaise)}</strong> · Due {fmtINR(b.pendingFeesPaise)}</span>
-                </div>
-              ))}
+              <h2 className="text-sm font-bold flex items-center gap-1.5"><TrendingUp className="h-4 w-4 text-indigo-700" /> Branch P&amp;L &amp; Capacity Targets</h2>
+              {cc.branches.map((b) => {
+                const capPct = Math.min(100, Math.round(((b.studentCount || 0) / Math.max(1, b.seatCap || 100)) * 100))
+                return (
+                  <div key={b.campusId} className="border-b py-2 space-y-1">
+                    <div className="flex justify-between">
+                      <div><strong>{b.name}</strong> ({b.board}) · {b.studentCount} students</div>
+                      <span>Surplus <strong>{fmtINR(b.netSurplusPaise)}</strong> · Due {fmtINR(b.pendingFeesPaise)}</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div className="h-full rounded-full bg-indigo-600" style={{ width: `${capPct}%` }} /></div>
+                  </div>
+                )
+              })}
             </div>
             <div className="rounded-xl border bg-white p-4 space-y-2">
-              <h2 className="text-sm font-bold">90-Day Cashflow Forecast</h2>
+              <h2 className="text-sm font-bold">90-Day Cashflow Forecast &amp; Receivables Aging</h2>
               {cc.forecast90Days.map((f) => (
                 <div key={f.horizonDays} className="border-b py-1.5 flex justify-between">
                   <strong>Next {f.horizonDays}d</strong>
                   <span>In {fmtINR(f.projectedInflowPaise)} · Out {fmtINR(f.projectedOutflowPaise)} · Net <strong className={f.projectedNetPaise >= 0 ? 'text-emerald-700' : 'text-rose-700'}>{fmtINR(f.projectedNetPaise)}</strong></span>
                 </div>
               ))}
+              <div className="pt-2 space-y-1">
+                <p className="text-[10px] font-bold uppercase text-slate-500">Receivables Aging Estimate (Total {fmtINR(cc.totalPendingFeesPaise)})</p>
+                {[['0–30 days', 55, 'bg-emerald-500'], ['31–60 days', 28, 'bg-amber-500'], ['60+ days', 17, 'bg-rose-500']].map(([lbl, pct, col]) => (
+                  <div key={lbl} className="flex items-center gap-2 text-[11px]">
+                    <span className="w-16 text-slate-600">{lbl}</span>
+                    <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full ${col}`} style={{ width: `${pct}%` }} /></div>
+                    <span className="w-20 text-right tabular-nums font-semibold">{fmtINR(Math.round((cc.totalPendingFeesPaise || 0) * pct / 100))}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
