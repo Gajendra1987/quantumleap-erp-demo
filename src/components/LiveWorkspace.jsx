@@ -121,7 +121,7 @@ function LiveRoiEstimator() {
     <div className="space-y-4 text-xs">
       <div>
         <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><Landmark className="h-5 w-5 text-indigo-700" /> ROI &amp; SaaS Plans</h1>
-        <p className="text-xs text-slate-500">Interactive Year-1 Trust ROI estimator · Starter `ap-south-1` vs Multi-AZ HA sizing</p>
+        <p className="text-xs text-slate-500">Interactive Year-1 Trust ROI estimator · Starter Mumbai (India) vs Multi-AZ HA sizing</p>
       </div>
       <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -140,7 +140,7 @@ function LiveRoiEstimator() {
           <div className="rounded-xl border bg-slate-50 p-3.5"><p className="text-slate-500">Leakage Recovery</p><p className="text-lg font-extrabold tabular-nums text-emerald-700">₹{feeLeakageSavedYearly.toLocaleString('en-IN')}</p><p className="text-[10px] text-slate-400">WA reminders + RTE</p></div>
           <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3.5"><p className="text-indigo-700 font-semibold">Est. Net Year-1 Gain</p><p className="text-lg font-extrabold tabular-nums text-indigo-900">₹{netBenefit.toLocaleString('en-IN')}</p><p className="text-[10px] text-indigo-600">After AWS &amp; ₹360/stu SaaS</p></div>
         </div>
-        <p className="text-[11px] text-slate-500">Starter `ap-south-1` reference: <strong>~₹3,650–₹6,050 / 1,000 students / month</strong> · Multi-AZ HA: <strong>~₹7,150–₹11,000 / month</strong>. Estimates are indicative planning figures.</p>
+        <p className="text-[11px] text-slate-500">Starter Mumbai (India) reference: <strong>~₹3,650–₹6,050 / 1,000 students / month</strong> · Multi-AZ HA: <strong>~₹7,150–₹11,000 / month</strong>. Estimates are indicative planning figures.</p>
       </div>
     </div>
   )
@@ -385,14 +385,14 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
       {/* Slim Dark LIVE SESSION Strip (mirrors Demo Role strip styling exactly!) */}
-      <div className="no-print bg-slate-900 text-slate-200 px-4 py-1.5">
-        <div className="mx-auto max-w-[1440px] flex items-center justify-between gap-3 text-[11px]">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-              <ShieldCheck className="h-3 w-3" /> Secure Portal
+      <div className="no-print bg-slate-900 text-slate-200 px-2.5 sm:px-4 py-1.5">
+        <div className="mx-auto max-w-[1440px] flex items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 sm:px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shrink-0">
+              <ShieldCheck className="h-3 w-3" /> <span className="hidden sm:inline">{t(lang, 'securePortal')}</span><span className="sm:hidden">Secure</span>
             </span>
             <span className="text-slate-300 truncate">
-              Signed in as <strong className="text-white">{user?.fullName || user?.email}</strong> ({role === 'COUNSELLOR' ? 'ADMISSIONS COUNSELLOR' : role.replace('_', ' ')})
+              <span className="hidden sm:inline">{t(lang, 'signedInAs')} </span><strong className="text-white">{user?.fullName || user?.email}</strong> <span className="hidden md:inline">({role === 'COUNSELLOR' ? 'ADMISSIONS COUNSELLOR' : role.replace('_', ' ')})</span>
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -425,27 +425,27 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
 
       {/* White-Label Product Header (100% identical to Demo CSS!) */}
       <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto max-w-[1440px] px-4 py-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <button aria-label="Open menu" onClick={() => setMobileNavOpen(true)} className="md:hidden rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50">
+        <div className="mx-auto max-w-[1440px] px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+            <button aria-label="Open menu" onClick={() => setMobileNavOpen(true)} className="md:hidden shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50">
               <Menu className="h-4 w-4" />
             </button>
-            <div className="h-8 w-8 rounded-lg shadow-xs flex items-center justify-center text-xs font-bold text-white" style={{ backgroundColor: brand?.primary || '#3730A3' }}>
+            <div className="h-8 w-8 shrink-0 rounded-lg shadow-xs flex items-center justify-center text-xs font-bold text-white" style={{ backgroundColor: brand?.primary || '#3730A3' }}>
               {brand?.crest || 'QL'}
             </div>
-            <div>
-              <span className="text-sm font-bold tracking-tight text-slate-900">{brand?.schoolName || 'Vidya Education Trust'}</span>
-              <p className="text-[10px] text-slate-500 hidden sm:block">{brand?.tagline || 'CBSE · ICSE · IB Group'} · Powered by QuantumLeap</p>
+            <div className="min-w-0">
+              <span className="text-sm font-bold tracking-tight text-slate-900 truncate block">{brand?.schoolName || 'Vidya Education Trust'}</span>
+              <p className="text-[10px] text-slate-500 hidden sm:block truncate">{brand?.tagline || 'CBSE · ICSE · IB Group'} · Powered by QuantumLeap</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => { setQuickQuery(''); setQuickOpen(true) }}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
               aria-label="Quick search workspace"
             >
-              <Search className="h-3.5 w-3.5" /> <span className="hidden md:inline">Quick Jump</span>
+              <Search className="h-3.5 w-3.5" /> <span className="hidden md:inline">{t(lang, 'quickJump')}</span>
             </button>
             <button
               type="button"
@@ -453,10 +453,10 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
               className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
               aria-label="Toggle UI density"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" /> {density === 'compact' ? 'Compact' : 'Standard'}
+              <SlidersHorizontal className="h-3.5 w-3.5" /> {density === 'compact' ? t(lang, 'compact') : t(lang, 'standard')}
             </button>
             <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[11px] font-bold text-indigo-800 capitalize">
-              {role.toLowerCase().replace('_', ' ')} Workspace
+              {role.toLowerCase().replace('_', ' ')} {t(lang, 'workspace')}
             </span>
           </div>
         </div>
@@ -477,7 +477,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
           onSelect={handleSelect}
         />
 
-        <main className={`flex-1 ${density === 'compact' ? 'p-3 md:p-4 space-y-2.5' : 'p-4 md:p-6 space-y-4'} min-w-0`}>
+        <main className={`flex-1 ${density === 'compact' ? 'p-3 md:p-4 pb-16 sm:pb-6 space-y-2.5' : 'p-4 md:p-6 pb-16 sm:pb-6 space-y-4'} min-w-0`}>
           {/* Exact Demo Breadcrumb */}
           <div className="no-print flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
             <span>{currentMod?.label}</span>
@@ -512,7 +512,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
                 <h1 className="text-xl font-bold tracking-tight text-slate-900">
                   {{ pulse: 'Principal Daily Cockpit', broadcast: 'School Circulars', observations: 'Walkthrough Notes', actions: 'Actions & Calendar' }[activeTab] || 'Principal Pulse'}
                 </h1>
-                <p className="text-xs text-slate-500">Morning campus loops, walkthrough observations, calendar &amp; action items (Live PG16)</p>
+                <p className="text-xs text-slate-500">Morning campus loops, walkthrough observations, calendar &amp; action items</p>
               </div>
               {activeTab === 'broadcast' ? (
                 <LiveBroadcastCirculars key={`${refreshKey}:broadcast`} campusId={defaultCampusId} can={can} notify={notify} fail={fail} />
@@ -605,7 +605,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
                   {reportLib.map((r) => (
                     <div key={r.code} className="rounded-xl border border-slate-200 bg-white p-4 flex items-center justify-between gap-2">
                       <div><p className="font-bold text-slate-900">{r.title}</p><p className="text-[10px] text-slate-500">{r.category}</p></div>
-                      <button onClick={() => apiDownloadFile(academicsApi.getReportExportUrl(r.code, r.code === 'BOARD_RESULTS' ? { sectionId, termId, board } : {}), `${r.code.toLowerCase()}.csv`).then(() => notify(`Exported ${r.code} (UTF-8 BOM safe)!`)).catch(fail)} className="rounded-lg border px-2.5 py-1.5 font-semibold hover:bg-slate-50 inline-flex items-center gap-1"><Download className="h-3.5 w-3.5" /> CSV</button>
+                      <button onClick={() => apiDownloadFile(academicsApi.getReportExportUrl(r.code, r.code === 'BOARD_RESULTS' ? { sectionId, termId, board } : {}), `${r.code.toLowerCase()}.csv`).then(() => notify(`Exported ${r.code} — Excel-ready CSV!`)).catch(fail)} className="rounded-lg border px-2.5 py-1.5 font-semibold hover:bg-slate-50 inline-flex items-center gap-1"><Download className="h-3.5 w-3.5" /> CSV</button>
                     </div>
                   ))}
                 </div>
@@ -625,7 +625,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
 
           {/* PARENT APP (All 3 Demo tabs!) */}
           {activeModule === 'parent' && (
-            <LiveParentViews key={refreshKey} activeTab={activeTab} notify={notify} fail={fail} />
+            <LiveParentViews key={refreshKey} activeTab={activeTab} lang={lang} notify={notify} fail={fail} />
           )}
 
           {/* ADMISSIONS CRM (All 3 Demo tabs!) */}
@@ -710,7 +710,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
       )}
 
       {toast && (
-        <div role="status" className="no-print fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl">
+        <div role="status" className="no-print fixed bottom-14 sm:bottom-5 right-3 sm:right-5 left-3 sm:left-auto z-50 flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl pointer-events-none">
           <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" /><span>{toast}</span>
         </div>
       )}

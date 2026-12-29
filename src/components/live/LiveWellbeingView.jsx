@@ -65,8 +65,13 @@ export default function LiveWellbeingView({ can, notify, fail }) {
           </p>
         </div>
         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[10px] font-bold text-emerald-800">
-          <ShieldCheck className="h-3.5 w-3.5" /> Confidential Access Only
+          <ShieldCheck className="h-3.5 w-3.5" /> Confidential · Every View Audit-Logged
         </span>
+      </div>
+
+      <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 px-3.5 py-2 text-[11px] text-indigo-900 flex flex-wrap items-center justify-between gap-2">
+        <span><strong>DPDP Act 2023 Retention:</strong> Records are retained 3 years post-exit under Sec. 8(7) and erased upon lawful expiry. Every read is recorded in the tamper-proof audit log.</span>
+        <span className="font-semibold text-indigo-700">Parents may request Sec. 13 rectification via the DPO in DPDP Privacy.</span>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -93,7 +98,7 @@ export default function LiveWellbeingView({ can, notify, fail }) {
           </div>
           <input value={form.summary} onChange={(e) => setForm({ ...form, summary: e.target.value })} placeholder="Concise case headline (no external PII)" className="w-full rounded-lg border border-slate-300 px-3 py-1.5" />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            <textarea rows={2} value={form.confidentialNotes} onChange={(e) => setForm({ ...form, confidentialNotes: e.target.value })} placeholder="Private counseling observation notes…" className="rounded-lg border border-slate-300 p-2" />
+            <textarea rows={2} value={form.confidentialNotes} onChange={(e) => setForm({ ...form, confidentialNotes: e.target.value })} placeholder="Objective, factual counseling observation & justification notes (avoid subjective labels)…" className="rounded-lg border border-slate-300 p-2" />
             <textarea rows={2} value={form.actionPlan} onChange={(e) => setForm({ ...form, actionPlan: e.target.value })} placeholder="Agreed intervention / support action plan…" className="rounded-lg border border-slate-300 p-2" />
           </div>
           <button type="submit" className="rounded-lg bg-indigo-700 text-white px-4 py-1.5 font-bold hover:bg-indigo-800">Save Confidential Record</button>

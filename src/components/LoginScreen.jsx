@@ -226,7 +226,7 @@ export default function LoginScreen({ brand, onLogin, onBackToSandbox }) {
                   </div>
                 </div>
               ))}
-              <p className="text-[10px] text-white/55 pt-1">Powered by QuantumLeap v7.2 · {brand.schoolName}</p>
+              <p className="text-[10px] text-white/55 pt-1">Powered by QuantumLeap v7.9 · {brand.schoolName}</p>
             </div>
           </div>
 

@@ -10,8 +10,10 @@ import { enterpriseAiApi } from '../../api/enterpriseAiApi'
 import { sprint9Api } from '../../api/sprint9Api'
 import { feesApi } from '../../api/feesApi'
 import { fmtINR } from '../../utils/formatters'
+import { t } from '../../i18n/translations'
+import DirectMessagesPanel from './DirectMessagesPanel'
 
-export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
+export default function LiveParentViews({ activeTab = 'home', lang = 'en', notify, fail }) {
   const [children, setChildren] = useState([])
   const [summary, setSummary] = useState(null)
   const [receipts, setReceipts] = useState([])
@@ -110,7 +112,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
           )}
           <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">{selectedChildId === 'ALL' ? 'Total Family Pending Fees' : 'Selected Child Pending Fees'}</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">{selectedChildId === 'ALL' ? t(lang, 'parent_totalPending') : t(lang, 'parent_selectedPending')}</p>
               <p className="text-2xl font-extrabold tabular-nums text-indigo-900">{loading && !summary ? 'Loading…' : fmtINR(activeDuePaise)}</p>
             </div>
             {loading && !summary ? (
@@ -125,7 +127,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
                   }}
                   className="rounded-lg bg-emerald-700 text-white px-3 py-1.5 font-bold inline-flex items-center gap-1 hover:bg-emerald-800"
                 >
-                  <CreditCard className="h-3.5 w-3.5" /> Pay Now (UPI)
+                  <CreditCard className="h-3.5 w-3.5" /> {t(lang, 'parent_payNow')}
                 </button>
                 <button
                   onClick={async () => {
@@ -136,11 +138,11 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
                   }}
                   className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold inline-flex items-center gap-1 hover:bg-indigo-800"
                 >
-                  <Calculator className="h-3.5 w-3.5" /> View EMI Plan
+                  <Calculator className="h-3.5 w-3.5" /> {t(lang, 'parent_viewEmi')}
                 </button>
               </div>
             ) : (
-              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">All Fees Paid</span>
+              <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">{t(lang, 'parent_allPaid')}</span>
             )}
           </div>
 
@@ -201,9 +203,9 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
           )}
 
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
-            <h2 className="font-bold flex items-center gap-1.5"><Receipt className="h-4 w-4 text-indigo-700" /> Payment History &amp; Receipts ({receipts.length})</h2>
+            <h2 className="font-bold flex items-center gap-1.5"><Receipt className="h-4 w-4 text-indigo-700" /> {t(lang, 'parent_paymentHistory')} ({receipts.length})</h2>
             {receipts.length === 0 ? (
-              <p className="text-slate-400">No fee receipts posted yet. Use Pay Now above or pay at the school fee counter.</p>
+              <p className="text-slate-400">{t(lang, 'parent_noReceipts')}</p>
             ) : (
               <div className="divide-y">
                 {receipts.filter((r) => selectedChildId === 'ALL' || r.studentId === selectedChildId).map((r) => (
@@ -234,7 +236,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
         <>
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-bold flex items-center gap-1.5"><BookOpen className="h-4 w-4 text-indigo-700" /> Diary &amp; Circulars ({visibleDiary.length})</h2>
+              <h2 className="font-bold flex items-center gap-1.5"><BookOpen className="h-4 w-4 text-indigo-700" /> {t(lang, 'parent_diaryTitle')} ({visibleDiary.length})</h2>
               <div className="flex gap-1">
                 {[['ALL', 'All'], ...children.map((c) => [c.sectionLabel || c.fullName.split(' ')[0], c.fullName.split(' ')[0]])].map(([val, lbl]) => (
                   <button key={val} type="button" onClick={() => setDiaryFilter(val)} className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${diaryFilter === val ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-200'}`}>{lbl}</button>
@@ -258,7 +260,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
-            <h2 className="font-bold">Apply Student Leave</h2>
+            <h2 className="font-bold">{t(lang, 'parent_applyLeave')}</h2>
             <select value={leaveForm.studentId} onChange={(e) => setLeaveForm({ ...leaveForm, studentId: e.target.value })} className="w-full rounded border border-slate-300 px-2 py-1.5">
               {children.map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
             </select>
@@ -267,7 +269,7 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
               <label className="space-y-1"><span className="text-[10px] font-semibold text-slate-500">To Date</span><input type="date" value={leaveForm.toDate} onChange={(e) => setLeaveForm({ ...leaveForm, toDate: e.target.value })} className="w-full rounded border border-slate-300 px-2 py-1" /></label>
             </div>
             <input value={leaveForm.reason} onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })} placeholder="Reason for leave..." className="w-full rounded border border-slate-300 px-2.5 py-1.5" />
-            <button onClick={async () => { try { await portalApi.submitLeave({ ...leaveForm, attachmentsJson: '[]' }); notify('Leave submitted!'); setLeaveForm({ ...leaveForm, reason: '' }); load() } catch (e) { fail(e) } }} className="w-full rounded-lg bg-indigo-700 text-white py-1.5 font-bold">Submit Leave Request</button>
+            <button onClick={async () => { try { await portalApi.submitLeave({ ...leaveForm, attachmentsJson: '[]' }); notify('Leave submitted!'); setLeaveForm({ ...leaveForm, reason: '' }); load() } catch (e) { fail(e) } }} className="w-full rounded-lg bg-indigo-700 text-white py-1.5 font-bold">{t(lang, 'parent_submitLeave')}</button>
             <div className="pt-2 border-t">
               <p className="font-semibold text-slate-700 mb-1">Submitted Leaves ({leaves.length})</p>
               {leaves.length === 0 ? <p className="text-slate-400">No leave requests submitted yet.</p> : (
@@ -275,6 +277,8 @@ export default function LiveParentViews({ activeTab = 'home', notify, fail }) {
               )}
             </div>
           </div>
+
+          <DirectMessagesPanel isParent={true} notify={notify} fail={fail} />
         </>
       )}
 

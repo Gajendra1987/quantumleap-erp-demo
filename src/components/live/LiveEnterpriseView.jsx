@@ -29,7 +29,7 @@ export default function LiveEnterpriseView({ can, notify, fail }) {
     <div className="space-y-4 text-xs">
       <div>
         <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><KeyRound className="h-5 w-5 text-indigo-700" /> {showAdmin ? 'Enterprise SSO, Silo DB & AI Early-Warning' : 'Academic Early-Warning (Attendance & Marks)'}</h1>
-        <p className="text-xs text-slate-500">{showAdmin ? 'Sprint 15 Live APIs (V18 + FORCE RLS) · Zero plaintext secrets · DPDP automated-profiling opt-out enforced' : 'Need-to-Know scoped view — attendance & marks signals only (zero fee or financial data)'}</p>
+        <p className="text-xs text-slate-500">{showAdmin ? 'Single Sign-On, dedicated database isolation & explainable student early-warning · Zero plaintext secrets · Parent opt-out honored' : 'Need-to-Know scoped view — attendance & marks signals only (zero fee or financial data)'}</p>
       </div>
 
       {can('ENTERPRISE_ADMIN') && (
@@ -51,10 +51,11 @@ export default function LiveEnterpriseView({ can, notify, fail }) {
           <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
             <h2 className="text-sm font-bold flex items-center gap-1.5"><Database className="h-4 w-4 text-indigo-700" /> Database Isolation Routing</h2>
             <select value={routing.isolationMode} onChange={(e) => setRouting({ ...routing, isolationMode: e.target.value })} className="w-full rounded border px-2.5 py-1.5">
-              <option>SHARED_RLS</option><option>SILO_DEDICATED</option>
+              <option value="SHARED_RLS">Shared Secure Multi-Tenant</option>
+              <option value="SILO_DEDICATED">Dedicated School Database</option>
             </select>
-            <input value={routing.siloDatasourceKey || ''} onChange={(e) => setRouting({ ...routing, siloDatasourceKey: e.target.value })} placeholder="Silo datasource key (required for SILO_DEDICATED)" className="w-full rounded border px-2.5 py-1.5" />
-            <input value={routing.region} onChange={(e) => setRouting({ ...routing, region: e.target.value })} placeholder="ap-south-1" className="w-full rounded border px-2.5 py-1.5" />
+            <input value={routing.siloDatasourceKey || ''} onChange={(e) => setRouting({ ...routing, siloDatasourceKey: e.target.value })} placeholder="Dedicated database reference key (when using dedicated DB)" className="w-full rounded border px-2.5 py-1.5" />
+            <input value={routing.region} onChange={(e) => setRouting({ ...routing, region: e.target.value })} placeholder="India — Mumbai" className="w-full rounded border px-2.5 py-1.5" />
             <button onClick={async () => { try { await enterpriseAiApi.upsertDbRouting(routing); notify('DB routing saved!'); load() } catch (e) { fail(e) } }} className="rounded-lg bg-slate-900 text-white px-4 py-1.5 font-bold">Save Routing</button>
           </div>
         </div>

@@ -140,6 +140,9 @@ export function LivePayrollTab({ can, notify, fail }) {
 export function LiveKpiLoopsTab({ activeTab = 'pulse', can, campusId, notify, fail }) {
   const [overview, setOverview] = useState({ observations: [], calendarEvents: [], ptmSlots: [], actionItems: [] })
   const [cockpit, setCockpit] = useState(null)
+  const [atRisk, setAtRisk] = useState({ atRiskStudents: [], facultyCoaching: [], lowAttendanceCount: 0, lowMarksCount: 0 })
+  const [riskFilter, setRiskFilter] = useState('ALL')
+  const [facultyFilter, setFacultyFilter] = useState('ALL')
   const [teachers, setTeachers] = useState([])
   const [actionForm, setActionForm] = useState({ title: '', ownerName: '', dueDate: new Date().toISOString().slice(0, 10), priority: 'HIGH' })
   const [obsForm, setObsForm] = useState({ teacherUserId: '', classLabel: 'Grade 7A', rating: 'EXEMPLARY', note: '' })
@@ -148,14 +151,16 @@ export function LiveKpiLoopsTab({ activeTab = 'pulse', can, campusId, notify, fa
 
   const load = useCallback(async () => {
     try {
-      const [ov, ts, cp] = await Promise.all([
+      const [ov, ts, cp, ar] = await Promise.all([
         sprint9Api.getLoopsOverview(),
         sprint9Api.listTeachers().catch(() => []),
         wellbeingFinanceApi.getMorningCockpit().catch(() => null),
+        wellbeingFinanceApi.getAtRiskOverview().catch(() => ({ atRiskStudents: [], facultyCoaching: [], lowAttendanceCount: 0, lowMarksCount: 0 })),
       ])
       setOverview(ov)
       setTeachers(ts || [])
       setCockpit(cp)
+      setAtRisk(ar || { atRiskStudents: [], facultyCoaching: [], lowAttendanceCount: 0, lowMarksCount: 0 })
       if (!obsForm.teacherUserId && ts?.[0]?.id) setObsForm((p) => ({ ...p, teacherUserId: ts[0].id }))
       if (!ptmForm.teacherUserId && ts?.[0]?.id) setPtmForm((p) => ({ ...p, teacherUserId: ts[0].id }))
     } catch (e) { fail(e) }
@@ -170,14 +175,78 @@ export function LiveKpiLoopsTab({ activeTab = 'pulse', can, campusId, notify, fa
   return (
     <div className="space-y-4 text-xs">
       {activeTab === 'pulse' && cockpit && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          <div className="rounded-xl border border-l-4 border-l-emerald-600 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Attendance Today</p><p className="text-lg font-extrabold tabular-nums text-emerald-700">{cockpit.todayMarked > 0 ? `${cockpit.todayAttendancePct}%` : 'Not marked'}</p><p className="text-[10px] text-slate-400">{cockpit.todayPresent}/{cockpit.todayMarked} marked · {cockpit.totalStudents} enrolled</p></div>
-          <div className="rounded-xl border border-l-4 border-l-rose-500 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Absent Today</p><p className="text-lg font-extrabold tabular-nums text-rose-700">{cockpit.todayAbsent ?? 0}</p></div>
-          <div className="rounded-xl border border-l-4 border-l-amber-500 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Pending Leaves</p><p className="text-lg font-extrabold tabular-nums text-amber-700">{cockpit.pendingLeaves ?? 0}</p></div>
-          <div className="rounded-xl border border-l-4 border-l-sky-500 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Open Gate Passes</p><p className="text-lg font-extrabold tabular-nums">{cockpit.openGatePasses ?? 0}</p></div>
-          <div className="rounded-xl border border-l-4 border-l-rose-600 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Fleet / Overdue</p><p className="text-lg font-extrabold tabular-nums text-rose-700">{(cockpit.openSafetyAlerts ?? 0) + (cockpit.overdueActions ?? 0)}</p><p className="text-[10px] text-slate-400">{cockpit.openSafetyAlerts ?? 0} fleet · {cockpit.overdueActions ?? 0} tasks</p></div>
-          <div className="rounded-xl border border-l-4 border-l-indigo-600 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Wellbeing Open</p><p className="text-lg font-extrabold tabular-nums text-indigo-800">{cockpit.openWellbeingCases ?? 0}</p></div>
-        </div>
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            <div className="rounded-xl border border-l-4 border-l-emerald-600 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Attendance Today</p><p className="text-lg font-extrabold tabular-nums text-emerald-700">{cockpit.todayMarked > 0 ? `${cockpit.todayAttendancePct}%` : 'Not marked'}</p><p className="text-[10px] text-slate-400">{cockpit.todayPresent}/{cockpit.todayMarked} marked · {cockpit.totalStudents} enrolled</p></div>
+            <div className="rounded-xl border border-l-4 border-l-rose-500 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Absent Today</p><p className="text-lg font-extrabold tabular-nums text-rose-700">{cockpit.todayAbsent ?? 0}</p></div>
+            <div className="rounded-xl border border-l-4 border-l-amber-500 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Pending Leaves</p><p className="text-lg font-extrabold tabular-nums text-amber-700">{cockpit.pendingLeaves ?? 0}</p></div>
+            <div className="rounded-xl border border-l-4 border-l-sky-500 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Open Gate Passes</p><p className="text-lg font-extrabold tabular-nums">{cockpit.openGatePasses ?? 0}</p></div>
+            <div className="rounded-xl border border-l-4 border-l-rose-600 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Fleet / Overdue</p><p className="text-lg font-extrabold tabular-nums text-rose-700">{(cockpit.openSafetyAlerts ?? 0) + (cockpit.overdueActions ?? 0)}</p><p className="text-[10px] text-slate-400">{cockpit.openSafetyAlerts ?? 0} fleet · {cockpit.overdueActions ?? 0} tasks</p></div>
+            <div className="rounded-xl border border-l-4 border-l-indigo-600 bg-white p-3"><p className="text-[10px] font-bold uppercase text-slate-500">Wellbeing Open</p><p className="text-lg font-extrabold tabular-nums text-indigo-800">{cockpit.openWellbeingCases ?? 0}</p></div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">Campus-Wide At-Risk Students ({(atRisk.atRiskStudents || []).length})</h2>
+                  <p className="text-[10.5px] text-slate-500">All sections combined · &lt;75% 30-day attendance or &lt;50% marks average</p>
+                </div>
+                <div className="flex gap-1">
+                  {[['ALL', 'All'], ['LOW_ATTENDANCE', '<75% Att'], ['LOW_MARKS', '<50% Marks']].map(([k, lbl]) => (
+                    <button key={k} type="button" onClick={() => setRiskFilter(k)} className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${riskFilter === k ? 'bg-rose-700 text-white border-rose-700' : 'bg-white text-slate-600 border-slate-200'}`}>{lbl}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="divide-y max-h-56 overflow-y-auto">
+                {(atRisk.atRiskStudents || []).filter((s) => riskFilter === 'ALL' || (s.flags || []).includes(riskFilter)).length === 0 ? (
+                  <p className="text-slate-400 py-3 text-center">No students currently flagged in this filter.</p>
+                ) : (atRisk.atRiskStudents || []).filter((s) => riskFilter === 'ALL' || (s.flags || []).includes(riskFilter)).map((s) => (
+                  <div key={s.studentId} className="py-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <strong>{s.fullName}</strong> <span className="text-slate-500">({s.sectionLabel} · {s.admissionNo})</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 tabular-nums text-[10.5px]">
+                      <span className={`rounded px-1.5 py-0.5 font-bold ${Number(s.attendance30dPct) < 75 ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-50 text-slate-600 border border-slate-200'}`}>Att {s.attendance30dPct}%</span>
+                      {s.avgMarksPct != null && (
+                        <span className={`rounded px-1.5 py-0.5 font-bold ${Number(s.avgMarksPct) < 50 ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-slate-50 text-slate-600 border border-slate-200'}`}>Avg {s.avgMarksPct}%</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">Faculty Coaching Overview ({(atRisk.facultyCoaching || []).length})</h2>
+                  <p className="text-[10.5px] text-slate-500">Sorted with coaching priorities first across all teachers</p>
+                </div>
+                <div className="flex gap-1">
+                  {[['ALL', 'All'], ['NEEDS_COACHING', 'Needs Coaching']].map(([k, lbl]) => (
+                    <button key={k} type="button" onClick={() => setFacultyFilter(k)} className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${facultyFilter === k ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-200'}`}>{lbl}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="divide-y max-h-56 overflow-y-auto">
+                {(atRisk.facultyCoaching || []).filter((f) => facultyFilter === 'ALL' || f.needsCoachingCount > 0 || f.latestRating === 'NEEDS_COACHING').length === 0 ? (
+                  <p className="text-slate-400 py-3 text-center">No faculty rows match this filter.</p>
+                ) : (atRisk.facultyCoaching || []).filter((f) => facultyFilter === 'ALL' || f.needsCoachingCount > 0 || f.latestRating === 'NEEDS_COACHING').map((f) => (
+                  <div key={f.teacherId} className="py-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <strong>{f.fullName}</strong>
+                      <p className="text-[10px] text-slate-500">{f.observationCount} walkthroughs · {f.pendingLeavesCount} pending leaves</p>
+                    </div>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${f.latestRating === 'NEEDS_COACHING' ? 'bg-rose-50 text-rose-700 border-rose-200' : f.latestRating === 'EXEMPLARY' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
+                      {f.latestRating || 'UNRATED'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </>
       )}
       <div className={`grid grid-cols-1 ${activeTab === 'pulse' ? 'lg:grid-cols-2' : ''} gap-4`}>
         {showObs && (

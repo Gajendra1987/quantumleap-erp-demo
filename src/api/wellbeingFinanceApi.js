@@ -20,6 +20,13 @@ export const wellbeingFinanceApi = {
   listRefunds: () => apiRequest('/api/v1/finance/refunds'),
   createRefund: (payload) => apiRequest('/api/v1/finance/refunds', { method: 'POST', body: payload }),
 
-  // Principal 8:30 AM Morning Cockpit
+  // Principal 8:30 AM Morning Cockpit & Campus-Wide At-Risk / Coaching Overview
   getMorningCockpit: () => apiRequest('/api/v1/principal/morning-cockpit'),
+  getAtRiskOverview: () => apiRequest('/api/v1/principal/at-risk-overview'),
+
+  // 1:1 Teacher <-> Parent Direct Messages (Quiet Hours, zero phone exposure)
+  listMessageContacts: () => apiRequest('/api/v1/messages/contacts'),
+  listMessages: (peerUserId = '') =>
+    apiRequest(`/api/v1/messages${peerUserId ? `?peerUserId=${encodeURIComponent(peerUserId)}` : ''}`),
+  sendMessage: (payload) => apiRequest('/api/v1/messages', { method: 'POST', body: payload }),
 }

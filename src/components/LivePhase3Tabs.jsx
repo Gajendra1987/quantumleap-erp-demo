@@ -226,7 +226,7 @@ export function LiveDpdpTab({ can, notify, fail }) {
     <div className="space-y-4 text-xs">
       <div>
         <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><ShieldAlert className="h-5 w-5 text-indigo-700" /> DPDP Privacy &amp; Rights</h1>
-        <p className="text-xs text-slate-500">DPDP Act 2023 · DPO registry, Sec. 11/12 DSAR &amp; grievance tracking{can('DPDP_ADMIN') ? ', 72-hr breach SLA' : ''}</p>
+        <p className="text-xs text-slate-500">DPDP Act 2023 · DPO registry, Sec. 11/12 data requests &amp; grievances{can('DPDP_ADMIN') ? ', 72-hr breach SLA' : ''}</p>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="rounded-xl border bg-white p-4 space-y-2.5">
@@ -246,13 +246,13 @@ export function LiveDpdpTab({ can, notify, fail }) {
         </div>
 
         <div className="rounded-xl border bg-white p-4 space-y-2.5">
-          <h2 className="text-sm font-bold">Submit DPDP Sec. 11/12 DSAR / Grievance</h2>
+          <h2 className="text-sm font-bold">Submit DPDP Sec. 11/12 Data Request / Grievance</h2>
           <div className="flex flex-wrap gap-1.5">
             <select value={dsar.requestType} onChange={(e) => setDsar({ ...dsar, requestType: e.target.value })} className="rounded border px-2 py-1">
               <option>ACCESS_SUMMARY</option><option>CORRECTION</option><option>ERASURE</option><option>GRIEVANCE</option>
             </select>
             <input value={dsar.description} onChange={(e) => setDsar({ ...dsar, description: e.target.value })} placeholder="Request details..." className="rounded border px-2 py-1 flex-1 min-w-[140px]" />
-            <button onClick={async () => { try { await phase3Api.submitDsar(dsar); notify('DSAR request submitted!'); setDsar({ ...dsar, description: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-slate-900 text-white px-3 py-1 font-bold">Submit</button>
+            <button onClick={async () => { try { await phase3Api.submitDsar(dsar); notify('Data request submitted!'); setDsar({ ...dsar, description: '' }); load() } catch (e) { fail(e) } }} className="rounded bg-slate-900 text-white px-3 py-1 font-bold">Submit</button>
           </div>
         </div>
       </div>
@@ -275,13 +275,13 @@ export function LiveDpdpTab({ can, notify, fail }) {
       </div>
 
       <div className="rounded-xl border bg-white p-4 space-y-2">
-        <h3 className="font-bold">DSAR &amp; Grievance Queue ({data.dsarRequests?.length || 0})</h3>
+        <h3 className="font-bold">Data Rights &amp; Grievance Queue ({data.dsarRequests?.length || 0})</h3>
         {(data.dsarRequests || []).length === 0 && <p className="text-slate-400">No DPDP requests submitted yet.</p>}
         {(data.dsarRequests || []).map((r) => (
           <div key={r.id} className="border-b py-1.5 flex flex-wrap justify-between items-center gap-2">
             <div><strong>{r.requestCode}</strong> · {r.requestType} · <span className="font-semibold">{r.status}</span><p className="text-[11px] text-slate-600">{r.description}</p></div>
             {can('DPDP_ADMIN') && r.status === 'OPEN' && (
-              <button onClick={async () => { try { await phase3Api.resolveDsar(r.id, 'COMPLETED', ''); notify('DSAR completed!'); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold">Complete</button>
+              <button onClick={async () => { try { await phase3Api.resolveDsar(r.id, 'COMPLETED', ''); notify('Request marked completed!'); load() } catch (e) { fail(e) } }} className="rounded bg-emerald-700 text-white px-2.5 py-1 font-bold">Complete</button>
             )}
           </div>
         ))}

@@ -240,7 +240,7 @@ export default function SidebarNav({
               </span>
               {!crmOnlyMode && (
                 <span className="block text-[10px] font-semibold text-indigo-700 capitalize truncate">
-                  {personaId} view {showAllModules ? '(All)' : '· RBAC'}
+                  {personaId.replace('_', ' ')} view {showAllModules ? '(All)' : '· Scoped'}
                 </span>
               )}
             </div>
@@ -378,7 +378,7 @@ export default function SidebarNav({
                   {showAllModules ? '⚠ Exit Demo Override (RBAC)' : 'Demo Override: Show All'}
                 </button>
               )}
-              <p className="font-semibold text-slate-600">{isLiveMode ? 'QuantumLeap v7.9 · Live PG16' : 'QuantumLeap v7.9 · Verified'}</p>
+              <p className="font-semibold text-slate-600">{isLiveMode ? 'QuantumLeap v7.9 · Live' : 'QuantumLeap v7.9 · Verified'}</p>
               <div className="flex items-center justify-between gap-2">
                 {onOpenRoadmap ? (
                   <button onClick={onOpenRoadmap} className="font-semibold text-indigo-700 hover:underline text-left">
@@ -402,7 +402,7 @@ export default function SidebarNav({
     <>
       {/* Desktop Sticky Collapsible Rail */}
       <aside
-        className={`no-print hidden md:flex flex-col shrink-0 border-r border-slate-200 bg-white transition-all duration-200 sticky top-[57px] h-[calc(100vh-57px-34px)] ${
+        className={`no-print hidden md:flex flex-col shrink-0 border-r border-slate-200 bg-white transition-all duration-200 sticky top-[53px] z-10 h-[calc(100vh-53px)] overflow-hidden ${
           collapsed ? 'w-16' : 'w-60'
         }`}
       >

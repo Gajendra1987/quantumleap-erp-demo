@@ -142,7 +142,7 @@ export default function LiveFinanceViews({ activeTab = 'counter', can, notify, f
 
   const headerMap = {
     counter: ['Fee Counter (F8)', IndianRupee, 'Collect exempt school fees, taxable store SKUs, print A4/thermal receipts & request waivers'],
-    students: ['Student Master', Users, 'Unified PostgreSQL student sub-ledger snapshots, RTE flags, dues & advance liability'],
+    students: ['Student Master', Users, 'Unified student fee balances, RTE flags, dues & advance liability'],
     dues: ['Dues & RTE Claims', Landmark, 'Overdue balance tracker, Maker-Checker waivers & RTE Sec. 12(1)(c) claim batches'],
     daybook: ['Daybook (F9)', Receipt, 'Immutable posted receipts, GST splits, receipt cancel (REV-) & cheque bounce (BNC-) reversals'],
     tally: ['Tally XML', FileSpreadsheet, 'Balanced double-entry trial balance (Dr == Cr), Tally Prime XML & safe CSV exports'],

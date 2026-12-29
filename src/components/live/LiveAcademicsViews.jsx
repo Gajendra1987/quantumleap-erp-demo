@@ -12,6 +12,7 @@ import { sprint9Api } from '../../api/sprint9Api'
 import { enterpriseAiApi } from '../../api/enterpriseAiApi'
 import RichTextEditor, { FormattedText } from '../RichTextEditor'
 import AttachmentPicker, { AttachmentChips } from '../AttachmentPicker'
+import DirectMessagesPanel from './DirectMessagesPanel'
 import { maskPhone, sortSectionsNaturally } from '../../utils/formatters'
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
@@ -292,7 +293,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${offlineMode ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}
               >
-                {offlineMode ? <><WifiOff className="h-3.5 w-3.5" /> Offline Sim ON{queuedCount ? ` (${queuedCount})` : ''}</> : <><Wifi className="h-3.5 w-3.5" /> Online · PG16</>}
+                {offlineMode ? <><WifiOff className="h-3.5 w-3.5" /> Offline Sim ON{queuedCount ? ` (${queuedCount})` : ''}</> : <><Wifi className="h-3.5 w-3.5" /> Online · Synced</>}
               </button>
             </div>
 
@@ -453,7 +454,8 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
             </div>
           </div>
 
-          <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 space-y-2.5 h-fit">
+          <div className="lg:col-span-5 space-y-4 h-fit">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
             <h2 className="text-sm font-bold">Student Leave Requests ({leaves.length})</h2>
             {leaves.length === 0 ? <p className="text-slate-400">No leave requests right now.</p> : (
               <div className="divide-y">{leaves.map((lv) => (
@@ -468,6 +470,8 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
                 </div>
               ))}</div>
             )}
+          </div>
+          <DirectMessagesPanel isParent={false} notify={notify} fail={fail} />
           </div>
         </div>
       )}
@@ -597,7 +601,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
           <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-slate-900">Weekly Period Grid (Mon–Sat)</h2>
-              <p className="text-[11px] text-slate-500">Zero teacher clashes enforced in PostgreSQL</p>
+              <p className="text-[11px] text-slate-500">Zero teacher clashes automatically checked</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => setMyOnlyTimetable((v) => !v)} className={`rounded-lg border px-2.5 py-1.5 font-bold ${myOnlyTimetable ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-300'}`}>{myOnlyTimetable ? 'My Timetable: ON' : 'My Timetable'}</button>

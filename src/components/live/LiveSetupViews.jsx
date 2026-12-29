@@ -50,7 +50,7 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
     staff: ['Staff & HR Master', Users, 'Employee codes, departments, tax regimes & payroll bank linkage'],
     store: ['Store SKUs & HSN', ShoppingBag, '0% Textbooks (HSN 4901), 5%/12% uniforms & stationery inventory'],
     exams: ['Exam Terms & Scales', Award, 'Term weightages & server-enforced Marks Grid locks'],
-    rbac: ['Users & Permissions', UserCog, 'Need-to-Know RBAC directory & instant account activation/deactivation'],
+    rbac: ['Users & Permissions', UserCog, 'Role-based access directory & instant account activation/deactivation'],
   }
   const [title, Icon, desc] = meta[activeTab] || meta.campuses
 
@@ -58,7 +58,7 @@ export default function LiveSetupViews({ activeTab = 'campuses', campusId, can, 
     <div className="space-y-4 text-xs">
       <div>
         <h1 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2"><Icon className="h-5 w-5 text-indigo-700" /> {title}</h1>
-        <p className="text-xs text-slate-500">{desc} · Live PostgreSQL 16 + Segregation of Duties</p>
+        <p className="text-xs text-slate-500">{desc} · Role-based access &amp; approval controls</p>
       </div>
 
       {activeTab === 'campuses' && (
