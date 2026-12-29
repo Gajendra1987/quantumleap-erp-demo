@@ -595,7 +595,15 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
                   </div>
                 )
               ) : (
-                <KpiHorizonCards data={myTeacherKpi} />
+                <KpiHorizonCards
+                  data={myTeacherKpi}
+                  campusId={defaultCampusId}
+                  notify={notify}
+                  fail={fail}
+                  onGoalsChanged={async () => {
+                    if (selectedTeacherKpiId) setMyTeacherKpi(await sprint9Api.getTeacherKpi(selectedTeacherKpiId))
+                  }}
+                />
               )}
             </div>
           )}

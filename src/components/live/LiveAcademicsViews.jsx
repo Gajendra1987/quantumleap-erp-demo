@@ -14,6 +14,7 @@ import RichTextEditor, { FormattedText } from '../RichTextEditor'
 import AttachmentPicker, { AttachmentChips, DEFAULT_ACCEPT_EXT } from '../AttachmentPicker'
 import DirectMessagesPanel from './DirectMessagesPanel'
 import { TeacherMyDayPanel, TeacherMySchedulePanel, DiaryDetailDrawer } from './TeacherWorkspacePanels'
+import LiveTeacherKpiPanel from './LiveTeacherKpiPanel'
 import { maskPhone, sortSectionsNaturally, formatSectionLabel, DEFAULT_TZ_LABEL, getTodayIstIso } from '../../utils/formatters'
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
@@ -42,48 +43,16 @@ const dayCodeForDate = (dateStr) => {
   return ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][idx] || 'MON'
 }
 
-export function KpiHorizonCards({ data }) {
-  if (!data) return <p className="text-slate-400">KPI aggregation ready once attendance &amp; marks accumulate.</p>
-  const cards = [
-    { key: 'shortTerm', title: 'Short-Term', accent: 'border-l-emerald-600' },
-    { key: 'mediumTerm', title: 'Medium-Term', accent: 'border-l-indigo-600' },
-    { key: 'longTerm', title: 'Long-Term', accent: 'border-l-amber-500' },
-  ]
+export function KpiHorizonCards({ data, campusId, notify, fail, onGoalsChanged }) {
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-bold text-slate-900">{data.teacherName || 'Faculty Member'}</p>
-        <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800">
-          {data.assignedSections ?? 0} assigned section{data.assignedSections === 1 ? '' : 's'}
-        </span>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        {cards.map(({ key, title, accent }) => {
-          const item = data[key] || {}
-          const score = Number(item.score ?? 0)
-          return (
-            <div key={key} className={`rounded-xl border border-slate-200 border-l-4 ${accent} bg-white p-4 space-y-2`}>
-              <div className="flex items-center justify-between">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</p>
-                <span className="text-xl font-extrabold tabular-nums text-slate-900">{score}%</span>
-              </div>
-              <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full rounded-full bg-indigo-600" style={{ width: `${Math.min(100, Math.max(0, score))}%` }} />
-              </div>
-              <p className="text-[11px] text-slate-600">{item.label || item.summary || 'Live database metric'}</p>
-            </div>
-          )
-        })}
-      </div>
-      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-        <p className="font-bold text-slate-900">Coaching Goals ({data.goals?.length || 0})</p>
-        {!data.goals?.length ? (
-          <p className="text-slate-400">No coaching goals assigned yet.</p>
-        ) : (
-          <div className="divide-y">{data.goals.map((g, i) => <div key={g.id || i} className="py-1.5 flex justify-between"><span>{g.title}</span><span className="font-semibold text-indigo-700">{g.status || (g.completed ? 'Done' : 'Active')}</span></div>)}</div>
-        )}
-      </div>
-    </div>
+    <LiveTeacherKpiPanel
+      mode="self"
+      data={data}
+      campusId={campusId}
+      notify={notify}
+      fail={fail}
+      onGoalsChanged={onGoalsChanged}
+    />
   )
 }
 
@@ -133,6 +102,7 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
   const [freeSubs, setFreeSubs] = useState([])
   const [myKpi, setMyKpi] = useState(null)
   const [classKpis, setClassKpis] = useState([])
+  const [kpiSectionFilter, setKpiSectionFilter] = useState('ALL')
   const [blueprint, setBlueprint] = useState(null)
   const [bpMarks, setBpMarks] = useState(80)
   const [student360, setStudent360] = useState(null)
@@ -204,11 +174,12 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
     if (activeTab === 'my-kpi' && user?.id && can('KPI_READ')) {
       sprint9Api.getTeacherKpi(user.id).then(setMyKpi).catch(() => setMyKpi(null))
     }
-    if (activeTab === 'class-kpi' && sectionId && can('KPI_READ')) {
+    if (activeTab === 'class-kpi' && can('KPI_READ')) {
       setKpiError('')
-      sprint9Api.getSectionStudentKpis(sectionId)
+      sprint9Api.getMyClassesStudentKpis()
         .then((r) => setClassKpis(r || []))
         .catch((err) => { setClassKpis([]); setKpiError(err?.message || 'Access restricted to your assigned class sections.') })
+      if (user?.id) sprint9Api.getTeacherKpi(user.id).then(setMyKpi).catch(() => {})
     }
   }, [activeTab, sectionId, attDate])
 
@@ -955,45 +926,54 @@ export default function LiveAcademicsViews({ activeTab = 'attendance', user, cam
         </div>
       )}
 
-      {/* 6. MY KPIs */}
-      {activeTab === 'my-kpi' && <KpiHorizonCards data={myKpi} />}
+      {/* 6. MY KPIs (Demo-faithful 3-Horizon Self-Coaching View — QLV2-171) */}
+      {activeTab === 'my-kpi' && (
+        <LiveTeacherKpiPanel
+          mode="self"
+          data={myKpi}
+          classes={classes}
+          campusId={classes[0]?.campusId || campusId}
+          notify={notify}
+          fail={fail}
+          onGoalsChanged={async () => {
+            if (user?.id) setMyKpi(await sprint9Api.getTeacherKpi(user.id))
+          }}
+          onSwitchToMyClasses={(secId) => {
+            setKpiSectionFilter(secId || 'ALL')
+            onNavigate?.({ tab: 'class-kpi', sectionId: secId })
+          }}
+        />
+      )}
 
-      {/* 7. CLASS STUDENT KPIs (Visual Cards!) */}
+      {/* 7. CLASS STUDENT KPIs (Demo-faithful Cohort Strip + Sparkline Table — QLV2-172) */}
       {activeTab === 'class-kpi' && (
-        <div className="space-y-3 text-xs">
-          <div className="flex items-center justify-between">
-            <p className="font-bold text-slate-700">Class Student KPIs ({classKpis.length})</p>
-            <select value={sectionId} onChange={(e) => setSectionId(e.target.value)} className="rounded-lg border px-2.5 py-1.5 font-semibold bg-white">{classes.map((c) => <option key={c.id} value={c.id}>{formatSectionLabel(c.label)}</option>)}</select>
-          </div>
-          {classKpis.length === 0 ? <div className="rounded-xl border bg-white p-6 text-center text-slate-500">{kpiError || 'No class KPI records yet for this section.'}</div> : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {classKpis.map((k, i) => {
-                const att = k.shortAttendancePct ?? k.attendancePct ?? k.shortTermAttPct
-                const avg = k.mediumScorePct ?? k.avgScorePct ?? k.mediumTermScorePct
-                return (
-                  <div key={k.studentId || i} className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <button type="button" onClick={() => setStudent360({ id: k.studentId, fullName: k.studentName, admissionNo: k.admissionNo || 'Active', attendancePct: att, avgScorePct: avg, sectionLabel: classes.find((c) => c.id === sectionId)?.label })} className="font-bold text-slate-900 hover:text-indigo-700 hover:underline text-left">{k.studentName}</button>
-                      <span className="text-[10px] font-semibold text-indigo-700">360° →</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-center">
-                      <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2">
-                        <p className="text-[10px] text-emerald-700 font-semibold">Attendance</p>
-                        <p className="text-base font-bold text-emerald-800 tabular-nums">{att != null ? `${att}%` : '—'}</p>
-                        <div className="mt-1 h-1.5 rounded-full bg-emerald-100 overflow-hidden"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${Math.min(100, Math.max(0, Number(att || 0)))}%` }} /></div>
-                      </div>
-                      <div className="rounded-lg bg-indigo-50 border border-indigo-200 p-2">
-                        <p className="text-[10px] text-indigo-700 font-semibold">Marks Avg</p>
-                        <p className="text-base font-bold text-indigo-800 tabular-nums">{avg != null ? `${avg}%` : '—'}</p>
-                        <div className="mt-1 h-1.5 rounded-full bg-indigo-100 overflow-hidden"><div className="h-full rounded-full bg-indigo-600" style={{ width: `${Math.min(100, Math.max(0, Number(avg || 0)))}%` }} /></div>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
+        kpiError ? (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-center text-xs text-rose-800">{kpiError}</div>
+        ) : (
+          <LiveTeacherKpiPanel
+            mode="students"
+            data={myKpi}
+            studentRows={classKpis}
+            classes={classes}
+            campusId={classes[0]?.campusId || campusId}
+            selectedClassId={kpiSectionFilter}
+            onChangeClass={setKpiSectionFilter}
+            notify={notify}
+            fail={fail}
+            onOpenStudent360={(k) => setStudent360({
+              id: k.studentId,
+              fullName: k.studentName,
+              admissionNo: k.admissionNo || 'Active',
+              attendancePct: k.shortAttendancePct,
+              avgScorePct: k.mediumScorePct,
+              sectionLabel: k.sectionLabel,
+            })}
+            onOpenHpc={(k) => {
+              if (k.classSectionId) setSectionId(k.classSectionId)
+              onNavigate?.({ tab: 'marks', sectionId: k.classSectionId })
+            }}
+          />
+        )
       )}
 
       {selectedDiaryId && (

@@ -14,9 +14,12 @@ export const sprint9Api = {
   getNeftAdviceUrl: (runId) => `/api/v1/payroll/runs/${encodeURIComponent(runId)}/neft-advice.csv`,
   getForm24QUrl: (runId) => `/api/v1/payroll/runs/${encodeURIComponent(runId)}/form-24q.csv`,
 
-  // 3-Horizon KPIs (QLV2-64)
+  // 3-Horizon KPIs (QLV2-64, QLV2-171, QLV2-172)
   getTeacherKpi: (teacherId) => apiRequest(`/api/v1/kpis/teachers/${encodeURIComponent(teacherId)}`),
   getSectionStudentKpis: (sectionId) => apiRequest(`/api/v1/kpis/sections/${encodeURIComponent(sectionId)}/students`),
+  getMyClassesStudentKpis: () => apiRequest('/api/v1/kpis/my-classes/students'),
+  sendStudentCheckIn: (studentId, horizon = 'MEDIUM') =>
+    apiRequest(`/api/v1/kpis/students/${encodeURIComponent(studentId)}/check-in`, { method: 'POST', body: { horizon } }),
   addKpiGoal: (payload) => apiRequest('/api/v1/kpis/goals', { method: 'POST', body: payload }),
   toggleKpiGoal: (goalId, completed) => apiRequest(`/api/v1/kpis/goals/${encodeURIComponent(goalId)}`, { method: 'PATCH', body: { completed } }),
 
