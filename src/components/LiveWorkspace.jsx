@@ -14,6 +14,7 @@ import { sprint9Api } from '../api/sprint9Api'
 import { portalApi } from '../api/portalApi'
 import { i18nPushApi } from '../api/i18nPushApi'
 import { planApi } from '../api/planApi'
+import { applyBrandTheme } from '../data/brandTheme'
 import { LANGUAGES, t } from '../i18n/translations'
 import { formatSectionLabel } from '../utils/formatters'
 import LiveFinanceViews from './live/LiveFinanceViews'
@@ -158,7 +159,7 @@ function LiveRoiEstimator() {
   )
 }
 
-export default function LiveWorkspace({ user, brand, onLogout }) {
+export default function LiveWorkspace({ user, brand, onBrandingSynced, onLogout }) {
   const role = (user?.role || '').toUpperCase()
   const personaId = role.toLowerCase()
   const perms = useMemo(() => new Set(user?.permissions || []), [user?.permissions])
@@ -166,7 +167,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
 
   const [refreshKey, setRefreshKey] = useState(0)
 
-  // Live plan entitlement state (refreshes cleanly from /api/v1/plan/current so Control Plane upgrades appear immediately)
+  // Live plan entitlement + white-label branding state (refreshes cleanly from /api/v1/plan/current so Control Plane updates appear immediately)
   const [planInfo, setPlanInfo] = useState(() => (user?.planCode ? {
     planCode: user.planCode,
     planDisplayName: user.planDisplayName,
@@ -174,18 +175,48 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
     entitlements: user.entitlements || [],
     readOnlyFeatures: user.readOnlyFeatures || [],
     limits: user.limits || null,
+    branding: user.branding || null,
     impersonation: user.impersonation || { active: false },
   } : null))
   useEffect(() => {
     let active = true
-    planApi.getCurrent().then((res) => { if (active && res?.planCode) setPlanInfo(res) }).catch(() => {})
+    planApi.getCurrent().then((res) => {
+      if (active && res?.planCode) {
+        setPlanInfo(res)
+        if (res.branding && onBrandingSynced) onBrandingSynced(res.branding)
+      }
+    }).catch(() => {})
     return () => { active = false }
-  }, [user?.tenantId, refreshKey])
+  }, [user?.tenantId, refreshKey, onBrandingSynced])
+
+  const effectiveBrand = useMemo(() => {
+    const b = planInfo?.branding || user?.branding
+    if (b?.primary || b?.schoolName) {
+      return {
+        schoolName: b.schoolName || user?.tenantName || 'QuantumLeap School ERP',
+        tagline: b.tagline || 'K-12 Multi-Board School OS',
+        crest: b.crest || (user?.tenantCode || 'QL').slice(0, 2).toUpperCase(),
+        affiliation: b.affiliation || '',
+        primary: b.primary || '#3730A3',
+      }
+    }
+    return {
+      schoolName: user?.tenantName || brand?.schoolName || 'QuantumLeap School ERP',
+      tagline: brand?.tagline || 'K-12 Multi-Board School OS',
+      crest: (user?.tenantCode || brand?.crest || 'QL').slice(0, 2).toUpperCase(),
+      affiliation: brand?.affiliation || '',
+      primary: brand?.primary || '#3730A3',
+    }
+  }, [planInfo?.branding, user?.branding, user?.tenantName, user?.tenantCode, brand])
+
+  useEffect(() => {
+    applyBrandTheme(effectiveBrand)
+  }, [effectiveBrand])
 
   const entitledSet = useMemo(() => new Set(planInfo?.entitlements || user?.entitlements || []), [planInfo, user?.entitlements])
   const readOnlySet = useMemo(() => new Set(planInfo?.readOnlyFeatures || user?.readOnlyFeatures || []), [planInfo, user?.readOnlyFeatures])
   const hasPlanInfo = Boolean(planInfo?.planCode || user?.planCode)
-  const isDecisionMaker = personaId === 'trustee' || personaId === 'principal' || personaId === 'accountant' || personaId === 'rbac_admin'
+  const isDecisionMaker = personaId === 'trustee' || personaId === 'principal' || personaId === 'accountant' || personaId === 'rbac_admin' || personaId === 'school_admin'
 
   const featureForTab = useCallback((modId, tabId) => {
     if (modId === 'trustee' && (tabId === 'overview' || tabId === 'governance')) return { key: 'MULTI_BRANCH', minPlan: 'ENTERPRISE' }
@@ -501,12 +532,12 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
             <button aria-label="Open menu" onClick={() => setMobileNavOpen(true)} className="md:hidden shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50">
               <Menu className="h-4 w-4" />
             </button>
-            <div className="h-8 w-8 shrink-0 rounded-lg shadow-xs flex items-center justify-center text-xs font-bold text-white" style={{ backgroundColor: brand?.primary || '#3730A3' }}>
-              {brand?.crest || 'QL'}
+            <div className="h-8 w-8 shrink-0 rounded-lg shadow-xs flex items-center justify-center text-xs font-bold text-white" style={{ backgroundColor: effectiveBrand?.primary || '#3730A3' }}>
+              {effectiveBrand?.crest || 'QL'}
             </div>
             <div className="min-w-0">
-              <span className="text-sm font-bold tracking-tight text-slate-900 truncate block">{brand?.schoolName || 'QuantumLeap School ERP'}</span>
-              <p className="text-[10px] text-slate-500 hidden sm:block truncate">{brand?.tagline || 'K-12 Multi-Board School OS'} · Powered by QuantumLeap</p>
+              <span className="text-sm font-bold tracking-tight text-slate-900 truncate block">{effectiveBrand?.schoolName || 'QuantumLeap School ERP'}</span>
+              <p className="text-[10px] text-slate-500 hidden sm:block truncate">{effectiveBrand?.tagline || 'K-12 Multi-Board School OS'} · Powered by QuantumLeap</p>
             </div>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -703,7 +734,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
                     <select value={termId} onChange={(e) => setTermId(e.target.value)} className="rounded-lg border px-2.5 py-1.5">{terms.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
                     <select value={board} onChange={(e) => setBoard(e.target.value)} className="rounded-lg border px-2.5 py-1.5"><option>CBSE</option><option>ICSE</option><option>IB</option></select>
                     <button onClick={async () => { try { setRegister(await academicsApi.getRegister(sectionId, termId, board)) } catch (e) { fail(e) } }} className="rounded-lg bg-slate-900 text-white px-3 py-1.5 font-semibold">Compute Register</button>
-                    {can('HPC_RENDER') && <button onClick={async () => { try { const j = await academicsApi.preRenderHpcBatch({ examTermId: termId, sectionId, board, brandName: brand?.schoolName, brandColorHex: brand?.primary }); notify(`Pre-rendered ${j.renderedCount} HPC PDF(s) → ${j.status}`); setHpcDocs(await academicsApi.listHpcDocuments(sectionId, termId)) } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Pre-Render HPC PDFs</button>}
+                    {can('HPC_RENDER') && <button onClick={async () => { try { const j = await academicsApi.preRenderHpcBatch({ examTermId: termId, sectionId, board, brandName: effectiveBrand?.schoolName, brandColorHex: effectiveBrand?.primary }); notify(`Pre-rendered ${j.renderedCount} HPC PDF(s) → ${j.status}`); setHpcDocs(await academicsApi.listHpcDocuments(sectionId, termId)) } catch (e) { fail(e) } }} className="rounded-lg bg-indigo-700 text-white px-3 py-1.5 font-bold">Pre-Render HPC PDFs</button>}
                   </div>
                   {register && (
                     <div className="rounded-xl border bg-white p-4">
@@ -803,7 +834,7 @@ export default function LiveWorkspace({ user, brand, onLogout }) {
         </main>
         {/* Clean Branded Footer inside right column so sticky sidebar never gets pushed under header */}
         <footer className="no-print border-t border-slate-200 bg-white px-4 py-3 pb-4 text-center text-[11px] text-slate-500">
-          {brand?.schoolName || 'QuantumLeap School ERP'}{brand?.affiliation && !brand.affiliation.trim().startsWith('·') ? ` (${brand.affiliation})` : ''} · Powered by QuantumLeap School ERP · DPDP Act 2023 Compliant
+          {effectiveBrand?.schoolName || 'QuantumLeap School ERP'}{effectiveBrand?.affiliation && !effectiveBrand.affiliation.trim().startsWith('·') ? ` (${effectiveBrand.affiliation})` : ''} · Powered by QuantumLeap School ERP · DPDP Act 2023 Compliant
         </footer>
         </div>
       </div>

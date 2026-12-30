@@ -98,7 +98,9 @@ export default function App() {
     return () => { active = false; try { bc?.close() } catch {} }
   }, [liveUser?.id])
 
-  const brand = state.brand || DEFAULT_BRAND
+  const brand = IS_DEMO_MODE
+    ? (state.brand || DEFAULT_BRAND)
+    : (liveUser?.branding || { schoolName: liveUser?.tenantName || 'QuantumLeap School ERP', tagline: 'K-12 Multi-Board School OS', crest: 'QL', affiliation: '', primary: '#3730A3' })
 
   // Live White-Label CSS theme injection!
   useEffect(() => {
@@ -108,6 +110,17 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)) } catch {}
   }, [state])
+
+  const handleBrandingSynced = useCallback((b) => {
+    setLiveUser((prev) => {
+      if (!prev || !b) return prev
+      const cur = prev.branding
+      if (cur && cur.primary === b.primary && cur.schoolName === b.schoolName && cur.tagline === b.tagline && cur.crest === b.crest) {
+        return prev
+      }
+      return { ...prev, branding: b }
+    })
+  }, [])
 
   const notify = useCallback((msg) => {
     setToast(msg)
@@ -445,6 +458,7 @@ export default function App() {
           <LiveWorkspace
             user={liveUser}
             brand={brand}
+            onBrandingSynced={handleBrandingSynced}
             onLogout={() => { setSessionDrift(false); setLiveUser(null); setShowLogin(true) }}
           />
         </Suspense>

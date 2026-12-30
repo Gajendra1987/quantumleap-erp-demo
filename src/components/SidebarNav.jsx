@@ -140,9 +140,19 @@ export const NAV_TREE = [
 export const ROLE_MODULES = {
   trustee: ['trustee', 'principal', 'kpis', 'reports', 'finance', 'crm', 'ops', 'setup'],
   principal: ['principal', 'kpis', 'reports', 'teacher', 'crm', 'ops', 'setup'],
+  vice_principal: ['principal', 'kpis', 'reports', 'teacher', 'ops', 'setup'],
+  school_admin: ['ops', 'reports', 'setup'],
+  exam_coordinator: ['reports', 'teacher', 'setup'],
+  hr_admin: ['setup', 'ops'],
   accountant: ['finance', 'reports', 'ops', 'setup'],
+  fee_clerk: ['finance'],
   counsellor: ['crm'],
+  admissions_officer: ['crm'],
   teacher: ['teacher'],
+  librarian: [],
+  transport_manager: ['ops', 'setup'],
+  gate_security: ['ops'],
+  hostel_warden: [],
   parent: ['parent'],
 }
 
